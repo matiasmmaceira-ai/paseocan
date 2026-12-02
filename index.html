@@ -2552,7 +2552,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-11-27i";
+const APP_VER = "2026-12-02f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -6243,6 +6243,22 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-02f", fecha: "02/12/2026", items: [
+            "Vacunas: al tocar + Dosis, el formulario se abre ahí mismo, abajo de esa vacuna (antes aparecía al final de la lista y parecía que no pasaba nada). La podés cargar el día que te la pasan, aunque todavía no haya vencido."
+        ] },
+    { ver: "2026-12-02e", fecha: "02/12/2026", items: [
+            "Cuánto de la app usás (Configuración): la Base (clientes, agenda y plata) y dos cosas que prendés o apagás por separado: los mensajes de WhatsApp armados (con informes, acuerdos y avisos de cumpleaños y vacunas) y Rutas y km. Apagar no borra nada.",
+            "\"Rutas y km\" ya no está en Qué servicios das: ahora se prende ahí. Si lo tenías apagado, sigue apagado."
+        ] },
+    { ver: "2026-12-02a", fecha: "02/12/2026", items: [
+            "Te deben: tocalo arriba y ves quién te debe, con un botón Cobrar al lado de cada uno.",
+            "⭐ Mis atajos (en la Agenda, al lado de Cargar): cuatro botones que abren lo que más usás. Con \"Cambiar atajos\" tocás uno, vas a la pantalla que querés (un cliente, Stats, Cobros, tus mensajes, o un formulario para cargar: cliente nuevo, paseo, estadía, clase, venta, perro nuevo de un cliente) y tocás ⭐ Guardar acá. También podés elegir de una lista y ponerle nombre.",
+            "Perro nuevo: la fecha del primer paseo ya no es obligatoria. Si la dejás vacía, empieza hoy.",
+            "Sin \"Rutas y km\": el recorrido es la lista de tus perros. Al editar solo los ordenás con las flechas, sin minutos ni lugares."
+        ] },
+    { ver: "2026-11-27j", fecha: "27/11/2026", items: [
+            "Stats, Para mirar: las cancelaciones ahora miran las últimas 4 semanas. Avisa si el cliente canceló 3 o más y es al menos 1 de cada 4 paseos, con los días y lo que quedó sin cobrar. Se va solo cuando el perro sale 2 veces seguidas, o con \"Ya lo hablé\" (vuelve si cancela otra vez). Tocándolo vas a la ficha del perro."
+        ] },
     { ver: "2026-11-27a", fecha: "27/11/2026", items: [
             "Si a un perro le faltan tiempos del recorrido (por ejemplo, uno nuevo), o si todavía no cargaste ninguno y ya tenés 2 perros en el recorrido, te avisa en Para tener en cuenta y te deja cargarlos ahí, con el mapa de cada tramo y tu ritmo por km.",
             "Al mover un paseo podés elegir \"Solo esta vez\" o \"De ahora en más\": el plan cambia ese día desde la fecha del paseo, no desde hoy. En Editar perro, si cambiás los días, te pregunta desde cuándo.",
@@ -6381,7 +6397,7 @@ function tramosDelRecorrido({ routes, gg, mDogs, paseos, edgeMemory, lugares, cl
 // (2) nunca se cargó ninguno → "Cargá los tiempos de <recorrido>", recién con 2 perros o más en el recorrido (Matías:
 // "si me parece bien que aparezca cuando tenga 2 perros en un mismo grupo"; Primeros pasos no).
 function avisosTramos({ routes, gg, mDogs, paseos, edgeMemory, lugares, clients, cfg, T }) {
-    if (cfg && cfg.servicios && cfg.servicios.rut === false)
+    if (!usoDe(cfg).rut)
         return [];
     const out = [];
     (gg || []).forEach(g => {
@@ -6416,12 +6432,15 @@ function avisosAgenda({ paseos, clients, mDogs, cfg, adiestramiento, congeladas,
         out.push({ k: "deuda", tipo: "deuda", firma: deben.map(c => (c.cl && c.cl.id) || "").sort().join(","), ic: "💰", t: deben.length + (deben.length === 1 ? " cliente con deuda vencida" : " clientes con deuda vencida"), d: "Total " + $(tot) + " · tocá para cobrar", col: C.amb });
     }
     ((cfg && cfg.vacaciones) || []).filter(v => v && v.hasta >= T && v.desde <= addDays(T, 7)).forEach(v => out.push({ k: "vac" + v.id, tipo: "misvac", firma: v.desde + ":" + v.hasta, desde: v.desde, hasta: v.hasta, ic: "🌴", t: "Mis vacaciones", d: v.desde <= T ? ("hasta el " + fdm(v.hasta)) : ("del " + fdm(v.desde) + " al " + fdm(v.hasta)), col: C.amb }));
-    seguimientosPendientes(adiestramiento, T).forEach(({ a }) => {
-        const d = dogsM.find(x => x.id === a.dogId) || {};
-        const cl = (clients || []).find(c => c.id === d.cid);
-        const fin = finCurso(a);
-        out.push({ k: "seg" + a.id, tipo: "seg", id: a.id, firma: String(fin || "") + "|" + String((a.seg && a.seg.fecha) || ""), ic: "🔔", t: "Seguimiento de " + (d.name || "Perro") + (cl ? (" (" + String(cl.name || "").trim() + ")") : ""), d: (fin ? ("Terminó el curso el " + fdm(fin) + " · ") : "") + (cl && cl.archivado ? "cliente archivado · " : "") + "tocá para ver", col: C.amb });
-    });
+    // Sin mensajes armados (02/12/2026): sin los avisos que son para mandar un mensaje (seguimiento, vacunas, cumpleaños).
+    const sinWa = !usoDe(cfg).wa;
+    if (!sinWa)
+        seguimientosPendientes(adiestramiento, T).forEach(({ a }) => {
+            const d = dogsM.find(x => x.id === a.dogId) || {};
+            const cl = (clients || []).find(c => c.id === d.cid);
+            const fin = finCurso(a);
+            out.push({ k: "seg" + a.id, tipo: "seg", id: a.id, firma: String(fin || "") + "|" + String((a.seg && a.seg.fecha) || ""), ic: "🔔", t: "Seguimiento de " + (d.name || "Perro") + (cl ? (" (" + String(cl.name || "").trim() + ")") : ""), d: (fin ? ("Terminó el curso el " + fdm(fin) + " · ") : "") + (cl && cl.archivado ? "cliente archivado · " : "") + "tocá para ver", col: C.amb });
+        });
     const lim = addDays(T, 7);
     const aus = [];
     dogsM.forEach(d => (d.ausencias || []).forEach(a => { if (a && !a.vac && a.hasta >= T && a.desde <= lim)
@@ -6429,20 +6448,23 @@ function avisosAgenda({ paseos, clients, mDogs, cfg, adiestramiento, congeladas,
     aus.sort((x, y) => x.a.desde.localeCompare(y.a.desde)).forEach(({ d, a }) => out.push({ k: "au" + a.id, tipo: "au", dogId: d.id, firma: a.desde + ":" + a.hasta, ic: "🌴", t: d.name, d: a.motivo + (a.desde <= T ? (" hasta el " + fdm(a.hasta)) : (" del " + fdm(a.desde) + " al " + fdm(a.hasta))), col: C.amb }));
     // 25/11/2026 (Matías): en la Agenda, las vacunas recién desde 7 días antes (la ficha sigue avisando a 15).
     // La firma tiene tres estados: vence → hoy → vencida; el aviso sacado vuelve el DÍA que vence y cuando venció.
-    avisosSalud(dogsM, cfg, T).filter(v => v.estado === "vencida" || diasEntre(T, v.proxima) <= SALUD_DIAS_AGENDA).forEach(v => {
-        const cl = (clients || []).find(c => c.id === v.cid);
-        const venc = v.estado === "vencida";
-        const hoy = !venc && v.proxima === T;
-        const f = fdm(v.proxima);
-        out.push({ k: "v" + v.dogId + v.tipoId, tipo: "vacuna", dogId: v.dogId, firma: (venc ? "vencida" : hoy ? "hoy" : "vence") + ":" + v.proxima, ic: "💉", t: v.dogName, d: v.nombre + (venc ? (" venció el " + f) : hoy ? " vence hoy" : (" vence el " + f)), col: venc || hoy ? C.red : C.amb,
-            wa: cl && cl.phone && !waArchivado(waTpl, "vacuna", cl.id) ? waLink(cl.phone, fillTemplate(tplWa(waTpl, "vacuna"), { cliente: cl.name, perro: v.dogName, vacuna: v.nombre.toLowerCase(), fecha: f })) : null });
-    });
+    if (!sinWa)
+        avisosSalud(dogsM, cfg, T).filter(v => v.estado === "vencida" || diasEntre(T, v.proxima) <= SALUD_DIAS_AGENDA).forEach(v => {
+            const cl = (clients || []).find(c => c.id === v.cid);
+            const venc = v.estado === "vencida";
+            const hoy = !venc && v.proxima === T;
+            const f = fdm(v.proxima);
+            out.push({ k: "v" + v.dogId + v.tipoId, tipo: "vacuna", dogId: v.dogId, firma: (venc ? "vencida" : hoy ? "hoy" : "vence") + ":" + v.proxima, ic: "💉", t: v.dogName, d: v.nombre + (venc ? (" venció el " + f) : hoy ? " vence hoy" : (" vence el " + f)), col: venc || hoy ? C.red : C.amb,
+                wa: cl && cl.phone && !waArchivado(waTpl, "vacuna", cl.id) ? waLink(cl.phone, fillTemplate(tplWa(waTpl, "vacuna"), { cliente: cl.name, perro: v.dogName, vacuna: v.nombre.toLowerCase(), fecha: f })) : null });
+        });
     if (routes && gg)
         avisosTramos({ routes, gg, mDogs: dogsM, paseos, edgeMemory, lugares: cfgLugares(cfg), clients, cfg, T }).forEach(x => out.push(x));
     return out;
 }
 // Cumpleaños y aniversarios "en la manada" del día que se mira (en el círculo cuentan los de hoy).
-function avisosCumple({ dogs, paseos, clients, waTpl, dia, T }) {
+function avisosCumple({ dogs, paseos, clients, waTpl, dia, T, cfg }) {
+    if (!usoDe(cfg).wa)
+        return [];
     const avs = [...aniversariosDelDia(dogs, paseos, dia).map(({ dog, anios }) => ({ key: dog.id + "-m", dog, nombre: dog.name, tipo: "manada", anios })),
         ...cumplesDelDia(dogs, dia).map(({ dog, anios }) => ({ key: dog.id + "-c", dog, nombre: dog.name, tipo: "cumple", anios }))];
     return avs.map(av => {
@@ -8939,7 +8961,7 @@ function mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg,
     const wk = wkRange(T);
     const tienePaseo = cd.some(d => (d.groups || []).length > 0);
     // Servicios que das: sin "Rutas y km" no se ofrece el informe de ruta.
-    const sinRutas = !!(cfg && cfg.servicios && cfg.servicios.rut === false);
+    const sinRutas = !usoDe(cfg).rut;
     if (tienePaseo && !sinRutas) {
         const n = (paseos || []).filter(p => p.fecha >= wk.from && p.fecha <= wk.to && cd.some(d => d.id === p.dogId) && p.status === "completado").length;
         add("paseos", "ruta", "🐕", "Informe de ruta de la semana", n + (n === 1 ? " paseo" : " paseos") + " · tiempos, km e informes diarios", () => msgInformeRuta([c, mDogs, paseos, wk, routes, gg, edgeMemory, undefined, cfgLugares(cfg), (cfg && cfg.minPorKm) || 15, partes, incidentesCfg(cfg), parteItemsCfg(cfg)], cfg));
@@ -10701,11 +10723,12 @@ function buildStatsViewModel({ clients, mDogs, paseos, selWk, selMo, hoy, congel
             return p.status !== "programado" || p.fecha < hoy;
         }).length;
         const cxlCli = dp.filter(p => p.status === "cancelado" && p.cancelBy === "client" && !compensadosIds.has(p.id)).length;
+        const cxlRec = cxlRecientesPerro(dp, compensadosIds, hoy);
         const pct = total > 0 ? Math.round((r / total) * 100) : 0;
         const ult = dp.filter(p => p.status === "completado").map(p => p.fecha).sort().slice(-1)[0] || null;
         const cob = dp.filter(p => p.status === "completado" || ((p.status === "programado" || p.status === "ausente") && (p.pa || 0) > 0) || (cxlCobrable(p) && (p.pa || 0) > 0))
             .reduce((s, p) => s + (p.pa || 0), 0);
-        return { dog, cl, grupos: gruposReales(dog).length, r, cxlCli, pct, ult, cob };
+        return { dog, cl, grupos: gruposReales(dog).length, r, cxlCli, cxlRec, pct, ult, cob };
     }).filter(x => x.grupos > 0).sort((a, b) => b.pct - a.pct || b.r - a.r);
     return {
         // Temporal
@@ -11704,7 +11727,7 @@ function EmojiElegir({ valor, onChange, id }) {
 // usaban) = TODO activado: la app se ve igual que antes. Un servicio con algo pendiente (estadía por
 // venir o con saldo, serie de clases activa o con saldo, ventas este mes) nunca se esconde: así nadie deja
 // de ver plata que le deben. Esconder no borra nada. Puras.
-const SERVICIOS = [["est", "🏠", "Guardería y estadías", "Perros que se quedan con vos: días sueltos, guardería fija, comida y remedios"], ["cla", "🎓", "Adiestramiento", "Series de clases, temas, cómo le fue"], ["ven", "🛍️", "Ventas de artículos", "Collares, snacks, pipetas: lo que vendés aparte"], ["rut", "🗺️", "Rutas y kilómetros", "Recorrido de ida y vuelta, km, informe"]];
+const SERVICIOS = [["est", "🏠", "Guardería y estadías", "Perros que se quedan con vos: días sueltos, guardería fija, comida y remedios"], ["cla", "🎓", "Adiestramiento", "Series de clases, temas, cómo le fue"], ["ven", "🛍️", "Ventas de artículos", "Collares, snacks, pipetas: lo que vendés aparte"]];
 // SvcCtx (06/11/2026): qué servicios das, para cualquier pantalla sin pasarlo de mano en mano.
 // null = sin dato (tests, pantallas sueltas) = se ve todo. useSvc() devuelve {est,cla,ven,rut} o null.
 const SvcCtx = React.createContext ? React.createContext(null) : null;
@@ -11730,16 +11753,37 @@ function serviciosConDatos({ guarderias, adiestramiento, ventas, dogs }, T) {
 // y en ese período vale 0. Si hay plata, se ve siempre: esconder nunca hace desaparecer números.
 const SVC_DE_ORIGEN = { est: "est", adi: "cla", ven: "ven" };
 function verOrigen(k, svc, valor) { const sk = SVC_DE_ORIGEN[k]; return !sk || !svc || svc[sk] !== false || (Number(valor) || 0) !== 0; }
+// USO (02/12/2026). Primero fueron tres niveles base/medio/full; Matías: "Podemos hacer que pueda elegir base y full. Y
+// dejar fuera WhatsApp?" → "La a": Base siempre (clientes, agenda y plata) + dos interruptores independientes:
+//   wa  = mensajes de WhatsApp armados, informes, acuerdos, avisos de cumpleaños/vacunas/seguimientos. Apagado: el 💬
+//         abre el chat SIN texto.
+//   rut = rutas con horarios, kilómetros e informe de ruta.
+// Se guarda en cfg.uso {wa,rut}. Sin dato (los que ya usaban la app): todo prendido, o sin rutas si tenían "Rutas y km"
+// apagado en servicios (ven lo mismo que antes). cfg.nivel (de la 02d, nunca subida) se sigue leyendo. Nunca se borra
+// nada: apagar solo esconde.
+function usoDe(cfg) {
+    const c = cfg || {};
+    const n = c.nivel;
+    const leg = n === "base" ? { wa: false, rut: false } : n === "medio" ? { wa: true, rut: false } : n === "full" ? { wa: true, rut: true } : { wa: true, rut: !(c.servicios && c.servicios.rut === false) };
+    const u = (c.uso && typeof c.uso === "object") ? c.uso : {};
+    return { wa: typeof u.wa === "boolean" ? u.wa : leg.wa, rut: typeof u.rut === "boolean" ? u.rut : leg.rut };
+}
+function setUso(cfg, k, v) { const _b = cfg || {}, { nivel } = _b, r = __rest(_b, ["nivel"]); return Object.assign(Object.assign({}, r), { uso: Object.assign(Object.assign({}, usoDe(cfg)), { [k]: !!v }) }); }
+function usoTexto(u) { return "Base" + (u && u.wa ? " + WhatsApp" : "") + (u && u.rut ? " + Rutas" : ""); }
+const USO_OPC = [["wa", "💬", "Mensajes de WhatsApp armados", "Textos listos para mandar, informes, acuerdos y avisos de cumpleaños y vacunas. Apagado, el 💬 abre el chat sin mensaje."],
+    ["rut", "🗺️", "Rutas y km", "Horarios del recorrido, kilómetros e informe de ruta."]];
 function serviciosActivos(cfg, datos, T) {
+    const u = usoDe(cfg);
+    const niv = { wa: u.wa, rut: u.rut };
     const sv = cfg && cfg.servicios;
     if (!sv)
-        return { est: true, cla: true, ven: true, rut: true, todos: true, trabados: {} };
+        return Object.assign(Object.assign({ est: true, cla: true, ven: true }, niv), { todos: true, trabados: {} });
     const cd = serviciosConDatos(datos || {}, T);
     const out = { todos: false, trabados: {} };
     SERVICIOS.forEach(([k]) => { out[k] = sv[k] !== false || !!cd[k]; if (sv[k] === false && cd[k])
         out.trabados[k] = true; });
     out.todos = SERVICIOS.every(([k]) => out[k]);
-    return out;
+    return Object.assign(Object.assign({}, out), niv);
 }
 // ── VOLVER (05/11/2026, Matías: "revisá las páginas que tienen volver atrás y dales una lógica"). Regla:
 // 1) Pantalla dentro de una pestaña (ficha de cliente, ficha de cobro): el título de la pestaña pasa a ser
@@ -12152,6 +12196,14 @@ function resumenCobro(grp) {
 // que el grupo se elige solo) un grupo con precio. Ahora se elige para qué es: el paseo pide lo
 // de siempre; estadía y clases no piden nada de paseo y al añadir se abre su formulario.
 // Devuelve {ok, falta}: falta = texto corto de lo que impide añadir (null si ok).
+// Fecha del primer paseo OPCIONAL (02/12/2026, Matías: "podemos dejar opcional y si no se completa tomar la fecha de
+// alta?"). Vacía = arranca hoy: makePaseos ya arranca en hoy sin fecha futura, y la antigüedad cae en createdAt (la fecha
+// del alta). Si el perro arranca otro día conviene ponerla: si no, hoy se arma un paseo que capaz no va (BUG-009).
+function textoPrimerPaseo(f, T) {
+    if (!f)
+        return "Si la dejás vacía, empieza hoy (la fecha del alta). Si arranca otro día, ponelo: así no se arma un paseo que no va.";
+    return f > T ? "No se generan paseos antes de esa fecha." : "Ya lo venías paseando: sirve para la antigüedad. No se generan paseos hacia atrás.";
+}
 function puedeAnadirPerro(nDog, para, svc) {
     const d = nDog || {}, pa = para || {};
     if (!(d.name || "").trim())
@@ -12159,8 +12211,6 @@ function puedeAnadirPerro(nDog, para, svc) {
     if (!pa.paseo && !pa.estadia && !pa.clases)
         return { ok: false, falta: "Elegí para qué es: " + listaServ(svc, ["paseo", "estadía", "clases"], "o") + " (podés marcar varios)." };
     if (pa.paseo) {
-        if (!d.inicioManual)
-            return { ok: false, falta: "Falta la fecha del primer paseo." };
         if (!(d.groups || []).length)
             return { ok: false, falta: "Falta el plan del paseo: días, precio y cómo te paga." };
         if ((d.groups || []).some(grpSinPrecio))
@@ -12424,8 +12474,8 @@ function SaludPerro({ draft, set, cfg, setCfg, T, cliente, waTpl, sinTitulo }) {
         return "Venció el " + dm(prox); if (dd === 0)
         return "Vence hoy"; return (e === "pronto" ? "Vence el " : "Próxima: ") + dm(prox) + (e === "pronto" ? (" (en " + dd + (dd === 1 ? " día)" : " días)")) : ""); };
     const setDosis = fn => set(d => (Object.assign(Object.assign({}, d), { salud: Object.assign(Object.assign({}, (d.salud || {})), { dosis: fn(((d.salud && d.salud.dosis) || [])) }) })));
-    const abrirNueva = tipoId => { const f = T; setForm({ tipo: tipoId || tipos[0].id, fecha: f, proxima: proximaSugerida(tipos, tipoId || tipos[0].id, f), tocada: false, nota: "" }); };
-    const abrirEditar = x => setForm({ id: x.id, tipo: x.tipo, fecha: x.fecha, proxima: proximaDeDosis(tipos, x), tocada: !!x.proxima, nota: x.nota || "" });
+    const abrirNueva = tipoId => { const f = T; setForm({ ancla: tipoId || tipos[0].id, tipo: tipoId || tipos[0].id, fecha: f, proxima: proximaSugerida(tipos, tipoId || tipos[0].id, f), tocada: false, nota: "" }); };
+    const abrirEditar = x => setForm({ ancla: x.tipo, id: x.id, tipo: x.tipo, fecha: x.fecha, proxima: proximaDeDosis(tipos, x), tocada: !!x.proxima, nota: x.nota || "" });
     const guardar = () => {
         if (!form || !form.tipo || !form.fecha)
             return;
@@ -12443,6 +12493,32 @@ function SaludPerro({ draft, set, cfg, setCfg, T, cliente, waTpl, sinTitulo }) {
         setNTipo(null);
     };
     const ftipo = form && tipos.find(t => t.id === form.tipo);
+    // 02/12/2026 (Matías: "No puedo aplicar la dosis nueva"): el formulario salía al final de la lista, fuera de la pantalla,
+    // y parecía que + Dosis no hacía nada. Ahora se abre adentro de la vacuna que tocaste (`ancla`) y la pantalla baja hasta él.
+    const formRef = useRef(null);
+    useEffect(() => { if (form && formRef.current && formRef.current.scrollIntoView) {
+        try {
+            formRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+        catch (e) { }
+    } }, [form && form.ancla, form && form.id, !!form]);
+    const formDosis = () => (React.createElement("div", { ref: formRef, id: "pc-dosis-form", style: { margin: "10px 12px 12px", padding: 12, borderRadius: 12, border: `1px solid ${C.blu}88`, background: C.card } },
+        React.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.txt, marginBottom: 10 } }, form.id ? "Editar dosis" : "Nueva dosis"),
+        React.createElement("label", { style: LBL }, "Tipo"),
+        React.createElement("select", { value: form.tipo, onChange: e => { const v = e.target.value; setForm(f => (Object.assign(Object.assign({}, f), { tipo: v, proxima: f.tocada ? f.proxima : proximaSugerida(tipos, v, f.fecha) }))); }, style: Object.assign(Object.assign({}, INP), { marginBottom: 10 }) }, tipos.map(t => React.createElement("option", { key: t.id, value: t.id }, t.nombre))),
+        React.createElement(CamposFila, { style: { marginBottom: 10 } },
+            React.createElement("div", { style: { flex: "1 1 130px", minWidth: 0 } },
+                React.createElement("label", { style: LBL }, "Aplicada el"),
+                React.createElement("input", { type: "date", value: form.fecha, max: T, onChange: e => { const v = e.target.value; setForm(f => (Object.assign(Object.assign({}, f), { fecha: v, proxima: f.tocada ? f.proxima : proximaSugerida(tipos, f.tipo, v) }))); }, style: Object.assign(Object.assign({}, INP), { width: "100%", minWidth: 0, boxSizing: "border-box" }) })),
+            React.createElement("div", { style: { flex: "1 1 130px", minWidth: 0 } },
+                React.createElement("label", { style: LBL }, "Próxima dosis"),
+                React.createElement("input", { type: "date", value: form.proxima, onChange: e => setForm(f => (Object.assign(Object.assign({}, f), { proxima: e.target.value, tocada: true }))), style: Object.assign(Object.assign({}, INP), { width: "100%", minWidth: 0, boxSizing: "border-box" }) }))),
+        React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: -4, marginBottom: 10, lineHeight: 1.4 } }, (ftipo && ftipo.meses ? ("Se calcula sola: " + ftipo.meses + (ftipo.meses === 1 ? " mes" : " meses") + " después. ") : "") + "Si el veterinario indicó otra fecha, cambiala."),
+        React.createElement("label", { style: LBL }, "Nota (opcional)"),
+        React.createElement("input", { value: form.nota, onChange: e => setForm(f => (Object.assign(Object.assign({}, f), { nota: e.target.value }))), placeholder: "ej: marca, veterinaria, lote", style: Object.assign(Object.assign({}, INP), { marginBottom: 12 }) }),
+        React.createElement("div", { style: { display: "flex", gap: 8 } },
+            React.createElement("button", { onClick: () => setForm(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, fontSize: 13 }) }, "Cancelar"),
+            React.createElement("button", { onClick: guardar, disabled: !form.fecha, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, fontSize: 13 }) }, form.id ? "Guardar cambios" : "Agregar dosis"))));
     return (React.createElement("div", { style: sinTitulo ? {} : { marginTop: 14 } },
         !sinTitulo && React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.txt, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 } }, "💉 Vacunas y desparasitación"),
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } }, est.filter(e => !e.tipo.huerfano || e.dosis.length).map(e => {
@@ -12470,25 +12546,10 @@ function SaludPerro({ draft, set, cfg, setCfg, T, cliente, waTpl, sinTitulo }) {
                         React.createElement("button", { onClick: () => setBorrarTipo(t), style: Object.assign(Object.assign({}, BR("peligro", false)), { flex: 1, fontSize: 12, padding: "6px" }) }, "Borrar tipo")))),
                 propio && !ab && !e.dosis.length && React.createElement("div", { style: { display: "flex", gap: 8, padding: "0 12px 10px" } },
                     React.createElement("button", { onClick: () => setNTipo({ id: t.id, nombre: t.nombre, meses: String(t.meses || "") }), style: { background: "transparent", border: "none", color: C.blu, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 } }, "editar tipo"),
-                    React.createElement("button", { onClick: () => setBorrarTipo(t), style: { background: "transparent", border: "none", color: C.red, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 } }, "borrar tipo"))));
+                    React.createElement("button", { onClick: () => setBorrarTipo(t), style: { background: "transparent", border: "none", color: C.red, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 } }, "borrar tipo")),
+                form && form.ancla === t.id && formDosis()));
         })),
-        form && (React.createElement("div", { style: { marginTop: 10, padding: 12, borderRadius: 12, border: `1px solid ${C.blu}44`, background: C.bg } },
-            React.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.txt, marginBottom: 10 } }, form.id ? "Editar dosis" : "Nueva dosis"),
-            React.createElement("label", { style: LBL }, "Tipo"),
-            React.createElement("select", { value: form.tipo, onChange: e => { const v = e.target.value; setForm(f => (Object.assign(Object.assign({}, f), { tipo: v, proxima: f.tocada ? f.proxima : proximaSugerida(tipos, v, f.fecha) }))); }, style: Object.assign(Object.assign({}, INP), { marginBottom: 10 }) }, tipos.map(t => React.createElement("option", { key: t.id, value: t.id }, t.nombre))),
-            React.createElement(CamposFila, { style: { marginBottom: 10 } },
-                React.createElement("div", { style: { flex: "1 1 130px", minWidth: 0 } },
-                    React.createElement("label", { style: LBL }, "Aplicada el"),
-                    React.createElement("input", { type: "date", value: form.fecha, max: T, onChange: e => { const v = e.target.value; setForm(f => (Object.assign(Object.assign({}, f), { fecha: v, proxima: f.tocada ? f.proxima : proximaSugerida(tipos, f.tipo, v) }))); }, style: Object.assign(Object.assign({}, INP), { width: "100%", minWidth: 0, boxSizing: "border-box" }) })),
-                React.createElement("div", { style: { flex: "1 1 130px", minWidth: 0 } },
-                    React.createElement("label", { style: LBL }, "Próxima dosis"),
-                    React.createElement("input", { type: "date", value: form.proxima, onChange: e => setForm(f => (Object.assign(Object.assign({}, f), { proxima: e.target.value, tocada: true }))), style: Object.assign(Object.assign({}, INP), { width: "100%", minWidth: 0, boxSizing: "border-box" }) }))),
-            React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: -4, marginBottom: 10, lineHeight: 1.4 } }, (ftipo && ftipo.meses ? ("Se calcula sola: " + ftipo.meses + (ftipo.meses === 1 ? " mes" : " meses") + " después. ") : "") + "Si el veterinario indicó otra fecha, cambiala."),
-            React.createElement("label", { style: LBL }, "Nota (opcional)"),
-            React.createElement("input", { value: form.nota, onChange: e => setForm(f => (Object.assign(Object.assign({}, f), { nota: e.target.value }))), placeholder: "ej: marca, veterinaria, lote", style: Object.assign(Object.assign({}, INP), { marginBottom: 12 }) }),
-            React.createElement("div", { style: { display: "flex", gap: 8 } },
-                React.createElement("button", { onClick: () => setForm(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, fontSize: 13 }) }, "Cancelar"),
-                React.createElement("button", { onClick: guardar, disabled: !form.fecha, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, fontSize: 13 }) }, form.id ? "Guardar cambios" : "Agregar dosis")))),
+        form && !est.some(e => e.tipo.id === form.ancla) && formDosis(),
         nTipo ? (React.createElement("div", { style: { marginTop: 10, padding: 12, borderRadius: 12, border: `1px solid ${C.blu}44`, background: C.bg } },
             React.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.txt, marginBottom: 10 } }, nTipo.id ? "Editar tipo" : "Nuevo tipo"),
             React.createElement(CamposFila, { style: { marginBottom: 6 } },
@@ -12543,8 +12604,10 @@ function msgInformeRuta(args, cfg) {
 // 27/11/2026 (Matías: "cuando apretás cualquier WhatsApp, si el cliente tiene más contactos, se elige a quién"): abrir el
 // chat a secas también pregunta a quién si el cliente tiene otro contacto con WhatsApp (lo sabe App: waDestinosHost).
 let waDestinosHost = null;
+// Nivel Base (02/12/2026): sin mensajes armados. Toda la app abre WhatsApp por abrirWa: acá el texto se saca y abre el chat.
+let waArmadosHost = true;
 function abrirWa(phone, texto, tit, ic, onEnv, extra) {
-    const t = String(texto || "");
+    const t = waArmadosHost === false ? "" : String(texto || "");
     if (!t.trim() && abrirWaHost && waDestinosHost && waDestinosHost(phone).length > 1) {
         abrirWaHost({ phone, onEnv, msg: Object.assign(Object.assign({}, (extra || {})), { id: "directo:" + Date.now(), ic: ic || "💬", tit: tit || "Abrir el chat", texto: "" }) });
         return;
@@ -12972,7 +13035,122 @@ function juntarSalenJuntos(lista, mismo) {
     });
     return out;
 }
-function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes, setPartes, paseos, setPaseos, dogs, setDogs, clients, gg, setGG, setCfg, onAdd, onAddEstadia, onEditSerie, onGoCobros, mDogs, routes, setRoutes, edgeMemory, setEdgeMemory, globalRoute, waTpl, guarderias, setGuarderias, onGoFicha, cfg, onEstadiaConfirm, adiestramiento, setAdiestramiento, onAddClase, onEditClase, onRutaInforme, congeladas, ventas, setVentas, articulos, setArticulos, enPC }) {
+// Día del Paseador (02/12/2026, Matías: "Los 28 de noviembre es el día del paseador de perros"): una tarjeta en la Agenda
+// solo ese día, cada año desde 2027. La ✕ la saca hasta el año siguiente (cfg.diaPaseadorVisto = año).
+function diaPaseadorHoy(T, cfg) { const f = String(T || ""); return f.slice(5, 10) === "11-28" && f.slice(0, 4) >= "2027" && (cfg && cfg.diaPaseadorVisto) !== f.slice(0, 4); }
+// Mis atajos (02/12/2026, Matías: "Mis atajos. Dentro tenés cuatro botones editables para decidir qué abren"; "capaz un
+// acceso a clientes/WhatsApp/mensajes, o stats/plata"). Se guardan en cfg.atajos (viajan con la nube y el backup).
+const ATAJOS = [["clientes", "👥", "Clientes"], ["wa", "💬", "Mandar un WhatsApp"], ["mensajes", "✉️", "Mis mensajes"], ["cobros", "💰", "Cobros"], ["plata", "📊", "Stats: Plata"], ["resumen", "📈", "Stats: Resumen"]];
+const ATAJOS_DEF = ["clientes", "wa", "cobros", "plata"];
+// 02/12/2026 (Matías: "que seleccione desde la pantalla que quiere… navega por la app y selecciona la pantalla"): un atajo
+// es una opción de la lista (texto, como antes) o una PANTALLA guardada navegando: {nav:{tab,sec,cliModo,cid,menu},nombre,ic}.
+const STATS_SEC_TXT = { resumen: "Resumen", plata: "Plata", clientes: "Clientes", rutas: "Rutas" };
+// 02/12/2026 (Matías: "si quiero guardar Clientes/+Añadir… que toque y salga el editor"): los formularios para CARGAR
+// algo nuevo también se guardan; el atajo los abre vacíos. Los de editar algo que ya existe, no.
+const ATAJO_FORMS = ["cliente", "paseo", "estadia", "clase", "venta", "perro"];
+function atajoValido(a) {
+    if (typeof a === "string")
+        return ATAJOS.some(x => x[0] === a);
+    return !!(a && typeof a === "object" && a.nav && typeof a.nav === "object" && (a.nav.menu === "mensajes" || a.nav.menu === "config" || ATAJO_FORMS.includes(a.nav.form) || ["agenda", "clientes", "cobros", "stats"].includes(a.nav.tab)));
+}
+function atajosDe(cfg) { const a = (cfg && Array.isArray(cfg.atajos)) ? cfg.atajos : []; return ATAJOS_DEF.map((d, i) => atajoValido(a[i]) ? a[i] : d); }
+function setAtajo(cfg, i, v) { const a = atajosDe(cfg).slice(); if (i >= 0 && i < 4 && atajoValido(v))
+    a[i] = v; return Object.assign(Object.assign({}, (cfg || {})), { atajos: a }); }
+function renombrarAtajo(cfg, i, nombre) {
+    const a = atajosDe(cfg).slice();
+    const x = a[i];
+    if (!x || typeof x === "string")
+        return cfg || {};
+    const n = String(nombre || "").trim().slice(0, 30);
+    a[i] = Object.assign(Object.assign({}, x), { nombre: n || undefined });
+    if (!n)
+        delete a[i].nombre;
+    return Object.assign(Object.assign({}, (cfg || {})), { atajos: a });
+}
+// Nivel Base (02/12/2026): los atajos de WhatsApp armado (Mandar un WhatsApp, Mis mensajes) no se ven; en su lugar
+// va una pantalla que sí está. Lo guardado no se toca: al volver a Medio o Full, vuelven.
+function atajoEsWa(a) { return a === "wa" || a === "mensajes" || !!(a && typeof a === "object" && a.nav && (a.nav.menu === "mensajes" || a.nav.cliModo === "wa")); }
+function atajosVer(cfg) {
+    const a = atajosDe(cfg);
+    if (usoDe(cfg).wa)
+        return a;
+    const usados = new Set(a.filter(x => typeof x === "string"));
+    const libres = ["clientes", "cobros", "plata", "resumen"].filter(k => !usados.has(k));
+    return a.map(x => atajoEsWa(x) ? (libres.shift() || "clientes") : x);
+}
+function atajoInfo(k) { return ATAJOS.find(x => x[0] === k) || ATAJOS[0]; }
+// Qué pantalla es (para guardarla y para mostrarla): nombre automático, ícono y si sigue existiendo.
+function pantallaDe(nav, clients) {
+    const n = nav || {};
+    const cl = n.cid ? (clients || []).find(c => c && c.id === n.cid) : null;
+    const falta = !!n.cid && (!cl || !!cl.archivado);
+    const nom = cl ? cl.name : "cliente";
+    if (n.form === "cliente")
+        return { ic: "➕", t: "Cliente nuevo", falta: false };
+    if (n.form === "paseo")
+        return { ic: "🐾", t: "Paseo nuevo", falta: false };
+    if (n.form === "estadia")
+        return { ic: "🏠", t: "Estadía nueva", falta: false };
+    if (n.form === "clase")
+        return { ic: "🎓", t: "Clase nueva", falta: false };
+    if (n.form === "venta")
+        return { ic: "🛍️", t: "Venta nueva", falta: false };
+    if (n.form === "perro")
+        return { ic: "🐶", t: "Perro nuevo de " + nom, falta };
+    if (n.menu === "mensajes")
+        return { ic: "✉️", t: "Mensajes de WhatsApp", falta: false };
+    if (n.menu === "config")
+        return { ic: "⚙️", t: "Configuración", falta: false };
+    if (n.tab === "agenda")
+        return { ic: "📅", t: "Agenda", falta: false };
+    if (n.tab === "stats")
+        return { ic: "📊", t: "Stats: " + (STATS_SEC_TXT[n.sec] || "Resumen"), falta: false };
+    if (n.tab === "cobros")
+        return n.cid ? { ic: "💰", t: "Cobros: " + nom, falta } : { ic: "💰", t: "Cobros", falta: false };
+    if (n.tab === "clientes")
+        return n.cid ? { ic: "👤", t: nom, falta } : n.cliModo === "wa" ? { ic: "💬", t: "Clientes: WhatsApp", falta: false } : { ic: "👥", t: "Clientes", falta: false };
+    return { ic: "⭐", t: "Atajo", falta: false };
+}
+// Lo que muestra el botón: ícono, nombre (el propio si lo cambió) y si quedó en gris (el cliente ya no está).
+function atajoVista(a, clients) {
+    if (typeof a === "string") {
+        const [, ic, t] = atajoInfo(a);
+        return { ic, t, falta: false };
+    }
+    const p = pantallaDe(a && a.nav, clients);
+    const t = (a && a.nombre) || p.t;
+    return { ic: p.ic, t: p.falta ? t + " (ya no está)" : t, falta: p.falta };
+}
+// La pantalla en la que está el usuario ahora (App la arma con lo que le cuentan Clientes y Cobros).
+function navActual({ tab, sec, showWaTpl, showCfg, sub, forms }) {
+    const f = forms || {};
+    if (f.cliente)
+        return { form: "cliente" };
+    if (f.paseo)
+        return { form: "paseo" };
+    if (f.estadia)
+        return { form: "estadia" };
+    if (f.clase)
+        return { form: "clase" };
+    const x = (sub && sub[tab]) || {};
+    if (tab === "agenda" && x.form === "venta")
+        return { form: "venta" };
+    if (tab === "clientes" && x.form === "perro" && x.cid)
+        return { form: "perro", cid: x.cid };
+    if (showWaTpl)
+        return { menu: "mensajes" };
+    if (showCfg)
+        return { menu: "config" };
+    if (tab === "stats")
+        return { tab, sec: sec || "resumen" };
+    if (tab === "clientes")
+        return x.cid ? { tab, cid: x.cid } : { tab, cliModo: x.cliModo === "wa" ? "wa" : "lista" };
+    if (tab === "cobros")
+        return x.cid ? { tab, cid: x.cid } : { tab };
+    return { tab: "agenda" };
+}
+function Agenda({ abrirForm, onAbrirFormUsado, onPantalla, onAtajo, onCapturarAtajo, abrirAtajos, onAbrirAtajosUsado, svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes, setPartes, paseos, setPaseos, dogs, setDogs, clients, gg, setGG, setCfg, onAdd, onAddEstadia, onEditSerie, onGoCobros, mDogs, routes, setRoutes, edgeMemory, setEdgeMemory, globalRoute, waTpl, guarderias, setGuarderias, onGoFicha, cfg, onEstadiaConfirm, adiestramiento, setAdiestramiento, onAddClase, onEditClase, onRutaInforme, congeladas, ventas, setVentas, articulos, setArticulos, enPC }) {
+    const waOk = svcVe(svc, "wa"); // Nivel Base: sin mensajes armados (02/12/2026)
     // Minutos por km del paseador: UN solo dato, de la config. Ver BUG-016.
     const velMin = (cfg && cfg.minPorKm) || 15;
     // ┌── SUB-BLOQUE 1/4: hooks/cálculos (fechas, byGrp, próximo paseo/clase/
@@ -13227,6 +13405,16 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
     // Agenda nueva: "✏️ Editar recorrido" por grupo y el menú ⋯ de un paseo ({items:[{p,dog}],paso}).
     const [editRuta, setEditRuta] = useState({});
     const [menuPaseo, setMenuPaseo] = useState(null);
+    const [atajosM, setAtajosM] = useState(false);
+    const [atajoEd, setAtajoEd] = useState(null);
+    const [atajoLista, setAtajoLista] = useState(false);
+    useEffect(() => { if (abrirAtajos) {
+        setAtajosM(true);
+        setAtajoEd(null);
+        setAtajoLista(false);
+        if (onAbrirAtajosUsado)
+            onAbrirAtajosUsado();
+    } }, [abrirAtajos]); // atajoEd: null / "todos" (cambiando) / 0-3 (eligiendo)
     // Al cambiar de día, siempre arranca en Ida (evita quedar "pegado" en Vuelta/Informe
     // sin darse cuenta al navegar a otro día). Y sale de "Editar recorrido".
     useEffect(() => { setRutaModo({}); setEditRuta({}); }, [sel]);
@@ -13426,6 +13614,14 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
         }
     }
     catch (e) { } }, 60); };
+    // Mis atajos (02/12): la Agenda cuenta si está abierta la venta nueva, y la abre cuando el atajo lo pide.
+    useEffect(() => { if (onPantalla)
+        onPantalla({ form: agTab === "ventas" && agSelK === "v" ? "venta" : null }); }, [agTab, agSelK]);
+    useEffect(() => { if (abrirForm === "venta") {
+        irDetalle("ventas", "v");
+        if (onAbrirFormUsado)
+            onAbrirFormUsado();
+    } }, [abrirForm]);
     const puntos = (fecha, iS) => {
         const dp = byDate[fecha] || [];
         const pend = dp.some(p => p.status === "programado");
@@ -13449,7 +13645,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
         const sacar = x => setCfg(c => (Object.assign(Object.assign({}, c), { avisosCerrados: cerrarAviso(c && c.avisosCerrados, x, pendientes) })));
         const base = avisosBase || [];
         const iCum = base.findIndex(x => x.tipo !== "sinconf" && x.tipo !== "deuda");
-        const cumple = avisosCumple({ dogs, paseos, clients, waTpl, dia: sel, T });
+        const cumple = avisosCumple({ dogs, paseos, clients, waTpl, dia: sel, T, cfg });
         const todos = [...(avisosApp || []), ...(iCum < 0 ? base.concat(cumple) : base.slice(0, iCum).concat(cumple, base.slice(iCum)))];
         const irAviso = x => x.tipo === "sinconf" ? () => setSinConfM(true) : x.tipo === "tramos" ? () => { setTramosM(x.gid); setTramosV({}); } : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
             : x.tipo === "misvac" ? () => { } : x.tipo === "seg" ? () => setSegPreg({ id: x.id, modo: "aviso" }) : (x.tipo === "au" || x.tipo === "vacuna") ? () => onGoFicha && onGoFicha(x.dogId) : x.go;
@@ -13494,7 +13690,9 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                 React.createElement("span", { style: { width: 6, height: 6, borderRadius: "50%", background: c, flexShrink: 0 } }),
                 l)))),
             React.createElement("div", { id: "pc-ag-cargar", style: { marginBottom: 12 } },
-                React.createElement("div", { style: { fontSize: 12, fontWeight: 800, color: C.mut, marginBottom: 6 } }, "＋ Cargar"),
+                React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 } },
+                    React.createElement("div", { style: { fontSize: 12, fontWeight: 800, color: C.mut } }, "＋ Cargar"),
+                    onAtajo && React.createElement("button", { id: "pc-atajos-abrir", onClick: () => { setAtajosM(true); setAtajoEd(null); }, style: { background: "transparent", border: `1px solid ${C.amb}88`, borderRadius: 999, color: "#fcd34d", fontSize: 12, fontWeight: 800, padding: "4px 10px", cursor: "pointer", fontFamily: "inherit" } }, "⭐ Mis atajos")),
                 React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(" + Math.min(normScale(cfg && cfg.textScale) >= 1.3 ? 2 : 4, 1 + (svc ? (svc.est ? 1 : 0) + (svc.cla ? 1 : 0) + (svc.ven ? 1 : 0) : 3)) + ",minmax(0,1fr))", gap: 6 } }, [["paseo", "🐾", "Paseo", C.grn, () => onAdd(sel)], ["estadia", "🏠", "Estadía", C.amb, () => onAddEstadia && onAddEstadia(sel)], ["clase", "🎓", "Clase", C.blu, () => onAddClase && onAddClase(sel)], ["venta", "🛍️", "Venta", colTipo.ventas, () => irDetalle("ventas", "v")]].filter(([k]) => !svc || (k === "estadia" ? svc.est : k === "clase" ? svc.cla : k === "venta" ? svc.ven : true)).map(([k, ic, t, col, fn]) => (React.createElement("button", { key: k, className: "pc-ag-cargar", "data-k": k, onClick: fn, style: { minWidth: 0, padding: "8px 2px", borderRadius: 12, border: `1.5px solid ${col}66`, background: C.cl, cursor: "pointer", textAlign: "center" } },
                     React.createElement("span", { style: { display: "block", fontSize: 20, lineHeight: 1.2 } }, ic),
                     React.createElement("span", { style: { display: "block", fontSize: 12, fontWeight: 800, color: C.txt, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, t))))),
@@ -13806,6 +14004,10 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
             const tl = gg2 ? buildRouteTimeline(route, allStops, cxlIdsRuta, edgeMemory, mDogs, nodeIdaOf, nodeVtaOf, cfgLugares(cfg)) : null;
             // Servicios que das: sin "Rutas y km" el grupo muestra solo la lista de retiro (sin vuelta ni informe de km).
             const modo = svc && !svc.rut ? "ida" : (rutaModo[gid] || "ida");
+            // Sin "Rutas y km" (02/12/2026, Matías: "quien no selecciona ruta no tiene que ver en el editor los tiempos entre
+            // punto y punto, solo puede mover los perros arriba o abajo. Y en ruta se ve la lista de perros"; "puntos fijos
+            // tampoco"): sin horarios por perro, sin Salís/Plaza, sin minutos, sin lugares ni mapa. Queda la hora de salida.
+            const sinTiempos = !!svc && !svc.rut;
             // caminar: Agenda nueva fuera de "Editar recorrido" → líneas cortas, sin minutos ni flechas.
             const caminar = !!gg2 && !editRuta[gid];
             // 28/10/2026: "Editar recorrido" / "✓ Listo": UN solo botón para Ida y Vuelta, en el mismo
@@ -14062,7 +14264,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                     // arriba las acciones (mapa, avisar) iguales y abajo las 3 vistas en UNA barra pareja
                                     // (Matías 28/10: mapa y avisar arriba, la barra pegada a la lista).
                                     const segs = [["ida", "→ Ida"], ["vuelta", "← Vuelta"], ["informe", "Informe"]];
-                                    const verMapa = modo === "ida" ? (origenR && destinoR && oa.length > 0 ? () => window.open(mapsRoute([origenR, ...oa.map(d => dirIdaR(d) || "").filter(Boolean), destinoR]), "_blank") : null)
+                                    const verMapa = sinTiempos ? null : modo === "ida" ? (origenR && destinoR && oa.length > 0 ? () => window.open(mapsRoute([origenR, ...oa.map(d => dirIdaR(d) || "").filter(Boolean), destinoR]), "_blank") : null)
                                         : modo === "vuelta" ? (origenR && destinoR && ra.length > 0 ? () => window.open(mapsRoute([destinoR, ...ra.map(d => dirVtaR(d) || "").filter(Boolean), finishR]), "_blank") : null) : null;
                                     const acc = { flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 6px", borderRadius: 10, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
                                     const puedeEditar = !!gg2 && caminar && modo !== "informe";
@@ -14071,13 +14273,13 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                             verMapa && React.createElement("button", { "aria-label": modo === "ida" ? "Ver ida en el mapa" : "Ver vuelta en el mapa", onClick: verMapa, style: BR("secundario", false, acc) },
                                                 React.createElement(PinIcon, { size: 13 }),
                                                 "Mapa"),
-                                            oa.length > 0 && React.createElement("button", { className: "pc-ag-aviso-grupo", "aria-label": "Avisar a todo el recorrido", title: "Avisar a todo el recorrido", onClick: () => { const i0 = Math.max(0, AVISOS_GRUPO.findIndex(([, k]) => !k || !waArchivado(waTpl, k))); const k0 = AVISOS_GRUPO[i0][1]; setAvisoG({ fecha: sel, grupo: gg2 ? gg2.name : "", gid: gg2 ? gg2.id : null, dogIds0: oa.map(d => d.id), dogIds: oa.map(d => d.id), tpl: k0 ? tplWa(waTpl, k0) : "", sel: i0, enviados: [] }); }, style: BR("secundario", false, acc) }, "📢 Avisar"),
+                                            waOk && oa.length > 0 && React.createElement("button", { className: "pc-ag-aviso-grupo", "aria-label": "Avisar a todo el recorrido", title: "Avisar a todo el recorrido", onClick: () => { const i0 = Math.max(0, AVISOS_GRUPO.findIndex(([, k]) => !k || !waArchivado(waTpl, k))); const k0 = AVISOS_GRUPO[i0][1]; setAvisoG({ fecha: sel, grupo: gg2 ? gg2.name : "", gid: gg2 ? gg2.id : null, dogIds0: oa.map(d => d.id), dogIds: oa.map(d => d.id), tpl: k0 ? tplWa(waTpl, k0) : "", sel: i0, enviados: [] }); }, style: BR("secundario", false, acc) }, "📢 Avisar"),
                                             puedeEditar && React.createElement("button", { id: "pc-ag-editar-ruta", "data-editar-gid": gid, "aria-label": "Editar recorrido (orden, minutos, plaza)", onClick: () => setEditRuta(e => (Object.assign(Object.assign({}, e), { [gid]: true }))), style: BR("secundario", false, acc) }, "✏️ Editar")),
                                         (!svc || svc.rut) && React.createElement("div", { id: "pc-ag-vistas", style: { display: "flex", gap: 3, padding: 3, borderRadius: 12, background: C.cl, border: `1px solid ${C.bdr}` } }, segs.map(([k, l]) => React.createElement("button", { key: k, className: "pc-ag-vista", "data-k": k, onClick: () => { setRutaModo(r => (Object.assign(Object.assign({}, r), { [gid]: k }))); if (k === "informe" && onRutaInforme)
                                                 onRutaInforme(); }, style: { flex: 1, minWidth: 0, padding: "8px 2px", borderRadius: 9, border: "none", background: modo === k ? C.grn + "26" : "transparent", color: modo === k ? C.grn : C.mut, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, l)))));
                                 })(),
                                 editRuta[gid] && modo !== "informe" && (React.createElement("div", { id: "pc-ag-editando", style: { display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", marginBottom: 10, borderRadius: 10, background: C.blu + "1a", border: `1px solid ${C.blu}55` } },
-                                    React.createElement("span", { style: { flex: 1, fontSize: 12, color: C.blu, fontWeight: 700 } }, "✏️ Editando el recorrido: orden, minutos y lugares. Al terminar, ✓ Listo abajo."))),
+                                    React.createElement("span", { style: { flex: 1, fontSize: 12, color: C.blu, fontWeight: 700 } }, sinTiempos ? "✏️ Ordená los perros con las flechas. Al terminar, ✓ Listo abajo." : "✏️ Editando el recorrido: orden, minutos y lugares. Al terminar, ✓ Listo abajo."))),
                                 modo === "informe" && tl && (() => {
                                     var _b;
                                     const toMins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
@@ -14138,7 +14340,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                             React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                                                 React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, grupo.map(d => d.name).join(" y ")),
                                                 React.createElement("div", { style: { fontSize: 12, color: C.mut } }, (cl && cl.name) || "")),
-                                            cl && cl.phone && (() => {
+                                            waOk && cl && cl.phone && (() => {
                                                 const ya = grupo.every(d => ((partes || {})[sel] || {})[d.id] && partes[sel][d.id].enviado);
                                                 return (React.createElement("button", { className: "pc-parte-btn", "aria-label": "Informe diario del paseo", onClick: () => setParteM({ cid: cl.id, fecha: sel, gid, dogIds: grupo.map(d => d.id) }), style: { height: 36, padding: "0 10px", borderRadius: 18, border: `1.5px solid ${ya ? C.grn : C.bdr}`, background: ya ? C.grn + "22" : "transparent", color: ya ? C.grn : C.txt, fontSize: 13, fontWeight: 800, cursor: "pointer", flexShrink: 0 } }, ya ? "📝 ✓" : "📝 Informe"));
                                             })(),
@@ -14240,11 +14442,11 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                             React.createElement("div", { style: { fontSize: 12, color: C.mut } }, ((cl === null || cl === void 0 ? void 0 : cl.name) || "") + (edadTxt(dog.fechaNacimiento) ? (" · " + edadTxt(dog.fechaNacimiento)) : "")),
                                             dog.med && React.createElement("div", { style: { fontSize: 12, color: "#fca5a5" } }, "Med: " + dog.med)),
                                         mostrarRuta ? (React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6, flexShrink: 0 } },
-                                            React.createElement("div", { style: { fontWeight: 800, color: C.grn, fontSize: 13 } }, tl.arrivals[activeIdx]),
+                                            !sinTiempos && React.createElement("div", { style: { fontWeight: 800, color: C.grn, fontSize: 13 } }, tl.arrivals[activeIdx]),
                                             cl && React.createElement(WaBtn, { tit: "Aviso de llegada", href: waLink(cl.phone, fillTemplate(tplUso(waTpl, "agenda"), { cliente: cl.name, perro: dog.name })) }))) : (React.createElement("span", { style: { background: sc.bg, color: sc.fg, fontSize: 12, padding: "2px 7px", borderRadius: 20, fontWeight: 700, flexShrink: 0 } }, p.status === "completado" ? "Completado" : p.status === "cancelado" ? ("Cancelado" + (CXL_TXT[p.cancelBy] ? (" · " + CXL_TXT[p.cancelBy]) : "")) : "Programado"))),
-                                    mostrarRuta && renderAddrPickR(dog, "pickAddrId", "Recogida:"),
+                                    mostrarRuta && !sinTiempos && renderAddrPickR(dog, "pickAddrId", "Recogida:"),
                                     p.status === "programado" && (React.createElement("div", { style: { display: "flex", gap: 5, alignItems: "center", paddingLeft: 42, flexWrap: "wrap" } },
-                                        mostrarRuta && (mismoLugar ? (React.createElement("span", { style: { fontSize: 12, color: C.mut, minWidth: 56, textAlign: "center", padding: "5px 6px", border: `1px dashed ${C.bdr}`, borderRadius: 8 } }, "igual")) : (React.createElement(React.Fragment, null,
+                                        mostrarRuta && !sinTiempos && (mismoLugar ? (React.createElement("span", { style: { fontSize: 12, color: C.mut, minWidth: 56, textAlign: "center", padding: "5px 6px", border: `1px dashed ${C.bdr}`, borderRadius: 8 } }, "igual")) : (React.createElement(React.Fragment, null,
                                             desdDir && hastaDir && React.createElement(MapsBtn, { href: mapsLink(desdDir, hastaDir), size: 26 }),
                                             React.createElement("input", { type: "number", min: "0", value: legMinFor(activeIdx), onChange: e => setLegMinFor(activeIdx, Number(e.target.value)), style: { width: 38, padding: "5px 4px", fontSize: 12, textAlign: "center", background: C.cl, border: `1px solid ${C.bdr}`, borderRadius: 7, color: C.txt } }),
                                             React.createElement("span", { style: { fontSize: 12, color: C.mut } }, "min")))),
@@ -14291,7 +14493,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                 // Remedios del perro (28/10/2026): los de "Comida y remedios" vigentes hoy + la nota vieja suelta.
                                 const meds = items.map(x => { const ms = normMeds(((x.dog.cuidados) || {}).medicaciones).filter(m => medVigente(m, sel)); const t = [...ms.map(m => m.nombre + (m.horarios.length ? " " + horariosTxt(m.horarios) : "")), String(x.dog.med || "").trim()].filter(Boolean).join(" · "); return t ? { dog: x.dog, t } : null; }).filter(Boolean);
                                 return (React.createElement("div", { key: items.map(x => x.p.id).join("-"), className: "pc-ag-linea", style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: `1px solid ${C.bdr}` } },
-                                    React.createElement("div", { style: { width: 44, fontWeight: 800, fontSize: 13, color: hecho ? C.mut : C.grn, flexShrink: 0 } }, hecho ? "✓" : (ai >= 0 && tl ? tl.arrivals[ai] : "")),
+                                    React.createElement("div", { className: "pc-ag-hora", style: { width: sinTiempos ? 18 : 44, fontWeight: 800, fontSize: 13, color: hecho ? C.mut : C.grn, flexShrink: 0 } }, hecho ? "✓" : (ai >= 0 && tl && !sinTiempos ? tl.arrivals[ai] : "")),
                                     React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                                         React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, nombres),
                                         React.createElement("div", { style: { fontSize: 12, color: C.mut } }, ((cl && cl.name) || "") + (hecho ? " · hecho" : "")),
@@ -14304,13 +14506,13 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                 return false; const da = mDogs.find(d => d.id === a.dogId), db = mDogs.find(d => d.id === b.dogId); return !!(da && db && da.cid === db.cid && nodeIdaOf(da) === nodeIdaOf(db)); }) : null;
                             return (React.createElement(React.Fragment, null,
                                 caminar && modo === "ida" && (React.createElement("div", { id: "pc-ag-ida-corta", style: Object.assign(Object.assign({}, CARD), { padding: "4px 12px", marginBottom: 8 }) },
-                                    React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0" } },
+                                    !sinTiempos && (React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0" } },
                                         React.createElement("div", { style: { width: 44, fontWeight: 800, fontSize: 13, color: C.blu, flexShrink: 0 } }, route.startTime || "08:00"),
                                         React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                                             React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: C.txt } }, "🚩 Salís"),
-                                            (() => { const lugs = cfgLugares(cfg); const h = route.originId ? lugs.find(l => l.id === route.originId) : null; const t = h ? (h.label || h.texto) : origenR; return t ? React.createElement("div", { style: { fontSize: 12, color: C.mut } }, t) : null; })())),
+                                            (() => { const lugs = cfgLugares(cfg); const h = route.originId ? lugs.find(l => l.id === route.originId) : null; const t = h ? (h.label || h.texto) : origenR; return t ? React.createElement("div", { style: { fontSize: 12, color: C.mut } }, t) : null; })()))),
                                     gruposCaminar.map(lineaCaminar),
-                                    tl && (React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: `1px solid ${C.bdr}` } },
+                                    tl && !sinTiempos && (React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: `1px solid ${C.bdr}` } },
                                         React.createElement("div", { style: { width: 44, fontWeight: 800, fontSize: 13, color: C.amb, flexShrink: 0 } }, tl.plazaArrival),
                                         React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                                             React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: C.txt } }, "📍 Plaza"),
@@ -14318,10 +14520,10 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                 !caminar && enRuta && modo === "ida" && (React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { marginBottom: 8, padding: "10px 12px", background: C.blu + "14", border: `1px solid ${C.blu}55` }) },
                                     React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 6 } },
                                         React.createElement("div", { style: { fontSize: 14 } }, "🚩"),
-                                        React.createElement("div", { style: { flex: 1, fontWeight: 700, color: C.blu, fontSize: 13 } }, "Inicio"),
+                                        React.createElement("div", { style: { flex: 1, fontWeight: 700, color: C.blu, fontSize: 13 } }, sinTiempos ? "Salís a las" : "Inicio"),
                                         React.createElement("input", { type: "time", value: pendDe("startTime") ? pendDe("startTime").patch.startTime : (route.startTime || "08:00"), onChange: e => proponerAg({ startTime: e.target.value }, "startTime", "Salir " + e.target.value), style: { width: "auto", minWidth: 96, flexShrink: 0, padding: "4px 6px", fontSize: 13, fontWeight: 800, textAlign: "center", background: C.cl, border: `1px solid ${C.blu}55`, borderRadius: 8, color: C.blu } })),
                                     preguntaAg("startTime"),
-                                    renderLugarPickR("origin", "Inicio:"))),
+                                    !sinTiempos && renderLugarPickR("origin", "Inicio:"))),
                                 !(caminar && modo === "ida") && activosGps.map(renderCard),
                                 cxlGps.length > 0 && (React.createElement("div", { style: { marginBottom: 8 } },
                                     React.createElement("button", { onClick: () => setCxlOpen(o => (Object.assign(Object.assign({}, o), { [cxlKey]: !cxlAbierto }))), style: BR("secundario", false, { width: "100%", padding: "8px 12px", fontSize: 12, borderRadius: 10, display: "flex", alignItems: "center", gap: 8, textAlign: "left" }) },
@@ -14329,7 +14531,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                         React.createElement("span", null, cxlAbierto ? "▲" : "▼")),
                                     cxlAbierto && React.createElement("div", { style: { marginTop: 8 } }, cxlGps.map(renderCard)))),
                                 modo === "ida" && botonEditarListo(),
-                                !caminar && enRuta && modo === "ida" && tl && (() => {
+                                !caminar && enRuta && modo === "ida" && tl && !sinTiempos && (() => {
                                     var _b;
                                     const desdDir = dirIdaR(oa[oa.length - 1]);
                                     const hastaDir = destinoR;
@@ -14364,6 +14566,44 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
             if (chR.mismo)
                 return React.createElement(Confirm, { title: "No se puede volver a su día", sub: confRevert.dname + " - " + fLabel, aviso: textoChoque(chR, confRevert.dname, gg, f).replace("Elegí otro día u otro recorrido.", "Si querés, cancelá uno de los dos."), bloqueado: true, onCancel: () => setConfRevert(null) });
             return React.createElement(Confirm, { title: "¿Volver el paseo a su día?", sub: confRevert.dname + " - " + fLabel, aviso: chR.otro ? ("⚠️ " + textoChoque(chR, confRevert.dname, gg, f)) : null, onOk: () => doRevertMove(confRevert.pid), onCancel: () => setConfRevert(null) });
+        })(),
+        atajosM && (() => {
+            const at = atajosVer(cfg);
+            const cerrar = () => { setAtajosM(false); setAtajoEd(null); setAtajoLista(false); };
+            const cambiando = atajoEd !== null;
+            if (typeof atajoEd === "number") {
+                const i = atajoEd;
+                const a = at[i];
+                const v = atajoVista(a, clients);
+                const volver = () => { setAtajoEd("todos"); setAtajoLista(false); };
+                if (atajoLista)
+                    return (React.createElement(Modal, { onClose: volver, title: "Atajo " + (i + 1) + ": elegí de la lista" },
+                        React.createElement("div", { id: "pc-atajos-opciones" }, ATAJOS.filter(([k]) => waOk || !atajoEsWa(k)).map(([k, ic, t]) => (React.createElement("button", { key: k, className: "pc-atajo-op", "data-k": k, onClick: () => { setCfg(c => setAtajo(c, i, k)); volver(); }, style: { width: "100%", textAlign: "left", padding: "12px 14px", marginBottom: 6, borderRadius: 12, border: `1.5px solid ${a === k ? C.grn : C.bdr}`, background: a === k ? C.grn + "22" : C.cl, color: C.txt, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" } }, ic + " " + t))))));
+                return (React.createElement(Modal, { onClose: volver, title: "Atajo " + (i + 1) + ": " + v.ic + " " + v.t },
+                    React.createElement("div", { id: "pc-atajo-como", style: { display: "grid", gap: 8 } },
+                        React.createElement("div", { style: { fontSize: 13, color: C.mut, marginBottom: 2 } }, "¿Cómo lo elegís?"),
+                        React.createElement("button", { id: "pc-atajo-ir", onClick: () => { cerrar(); if (onCapturarAtajo)
+                                onCapturarAtajo(i); }, style: { width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 12, border: `1.5px solid ${C.grn}`, background: C.grn + "22", color: C.txt, fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" } },
+                            "🧭 Ir a la pantalla",
+                            React.createElement("span", { style: { display: "block", fontSize: 12, fontWeight: 500, color: C.mut, marginTop: 2 } }, "Navegás por la app y tocás ⭐ Guardar acá en la que querés.")),
+                        React.createElement("button", { id: "pc-atajo-lista", onClick: () => setAtajoLista(true), style: { width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 12, border: `1.5px solid ${C.bdr}`, background: C.cl, color: C.txt, fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" } }, "📋 Elegir de la lista"),
+                        typeof a !== "string" && (React.createElement("div", { id: "pc-atajo-nombre", style: { marginTop: 6 } },
+                            React.createElement("label", { style: LBL }, "✏️ Nombre del botón"),
+                            React.createElement("input", { id: "pc-atajo-nombre-in", defaultValue: (a && a.nombre) || "", placeholder: pantallaDe(a.nav, clients).t, maxLength: 30, onBlur: e => { const n = e.target.value; setCfg(c => renombrarAtajo(c, i, n)); }, style: INP }),
+                            React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 4 } }, "Vacío: usa el nombre de la pantalla."))))));
+            }
+            return (React.createElement(Modal, { onClose: cerrar, title: "⭐ Mis atajos" },
+                React.createElement("div", { id: "pc-atajos", style: { display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8 } }, at.map((a, i) => {
+                    const v = atajoVista(a, clients);
+                    return (React.createElement("button", { key: i, className: "pc-atajo", "data-k": typeof a === "string" ? a : "nav", "data-falta": v.falta ? "1" : undefined, onClick: () => { if (cambiando || v.falta) {
+                            setAtajoEd(i);
+                            return;
+                        } cerrar(); onAtajo(a); }, style: { minWidth: 0, padding: "16px 6px", borderRadius: 14, border: `1.5px ${cambiando ? "dashed" : "solid"} ${cambiando ? C.amb : C.bdr}`, background: C.cl, cursor: "pointer", textAlign: "center", fontFamily: "inherit", opacity: v.falta ? .55 : 1 } },
+                        React.createElement("span", { style: { display: "block", fontSize: 26, lineHeight: 1.2 } }, v.ic),
+                        React.createElement("span", { className: "pc-atajo-t", style: { display: "block", fontSize: 13, fontWeight: 800, color: C.txt, marginTop: 4, overflowWrap: "anywhere" } }, v.t),
+                        (cambiando || v.falta) && React.createElement("span", { style: { display: "block", fontSize: 11, color: "#fcd34d", marginTop: 2 } }, "Tocá para cambiar")));
+                })),
+                React.createElement("button", { id: "pc-atajos-cambiar", onClick: () => setAtajoEd(cambiando ? null : "todos"), style: { width: "100%", marginTop: 12, background: "transparent", border: `1px dashed ${C.bdr}`, borderRadius: 12, color: cambiando ? C.grn : C.mut, fontSize: 13, fontWeight: 700, padding: "10px", cursor: "pointer", fontFamily: "inherit" } }, cambiando ? "✓ Listo" : "✏️ Cambiar atajos")));
         })(),
         menuPaseo && (() => {
             // Menú ⋯ del paseo (30/10/2026): mismo formato que los de clase y estadía (grupos, íconos, X arriba).
@@ -14617,7 +14857,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                     est !== "cancelada" && r.esSalida && r.pensionado && (React.createElement("div", { className: "pc-est-sale", style: { background: C.amb + "1a", border: `1px solid ${C.amb}66`, borderRadius: 10, padding: "8px 10px", marginTop: 10 } },
                         React.createElement("div", { style: { fontSize: 13, fontWeight: 800, color: C.amb } }, "🚪 Se va hoy" + (gu.salida ? " a las " + gu.salida : "")),
                         React.createElement("div", { style: { fontSize: 12, color: C.mut } }, "Avisale al dueño con 💬"),
-                        cl && cl.phone && React.createElement("button", { className: "pc-est-final", onClick: () => setEstFin({ id: gu.id, nota: "" }), style: { width: "100%", marginTop: 8, padding: "9px", borderRadius: 10, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 800, cursor: "pointer" } }, "📲 Mandarle el resumen de la estadía"))),
+                        waOk && cl && cl.phone && React.createElement("button", { className: "pc-est-final", onClick: () => setEstFin({ id: gu.id, nota: "" }), style: { width: "100%", marginTop: 8, padding: "9px", borderRadius: 10, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 800, cursor: "pointer" } }, "📲 Mandarle el resumen de la estadía"))),
                     est !== "cancelada" && r.esEntrada && r.pensionado && (React.createElement("div", { style: { background: C.blu + "14", border: `1px solid ${C.blu}55`, borderRadius: 10, padding: "8px 10px", marginTop: 10, fontSize: 13, fontWeight: 800, color: C.blu } }, "👋 Llega hoy" + (gu.entrada ? " a las " + gu.entrada : ""))),
                     est !== "cancelada" && hayCui && (React.createElement("div", { style: { marginTop: 10 } },
                         (cui.alimento || "").trim() && React.createElement("div", { style: { fontSize: 13, color: C.txt, marginBottom: 6 } }, "🦴 " + cui.alimento),
@@ -14639,10 +14879,10 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                             window.location.href = u; }, style: { width: 32, height: 32, borderRadius: 8, border: `1px solid ${C.bdr}`, background: "transparent", fontSize: 15, cursor: "pointer", flexShrink: 0 } }, "⏰")));
                             }),
                             normMeds(cui.medicaciones).some(m => m.hasta && medVigente(m, sel)) && React.createElement("div", { style: { fontSize: 11, color: C.mut } }, normMeds(cui.medicaciones).filter(m => m.hasta && medVigente(m, sel)).map(m => m.nombre + ": hasta el " + Number(m.hasta.slice(8, 10)) + "/" + Number(m.hasta.slice(5, 7))).join(" · "))),
-                        cl && cl.phone && sel <= T && (String(cui.alimento || "").trim() || tomas.some(dz => dosisDada(dz, dadasDia))) && (React.createElement("button", { className: "pc-est-parte", onClick: () => abrirWa(cl.phone, parteDelDia({ waTpl, cliente: cl.name, perro: dog.name, cuidados: cui, dadasDia, fecha: sel, saludo: saludoPorHora(new Date()) }), "Contarle cómo va", "📲"), style: { width: "100%", marginTop: 8, padding: "8px", borderRadius: 10, border: `1.5px solid ${C.grn}88`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 800, cursor: "pointer" } }, "📲 Contarle a " + String(cl.name || "").trim() + " cómo va")))),
+                        waOk && cl && cl.phone && sel <= T && (String(cui.alimento || "").trim() || tomas.some(dz => dosisDada(dz, dadasDia))) && (React.createElement("button", { className: "pc-est-parte", onClick: () => abrirWa(cl.phone, parteDelDia({ waTpl, cliente: cl.name, perro: dog.name, cuidados: cui, dadasDia, fecha: sel, saludo: saludoPorHora(new Date()) }), "Contarle cómo va", "📲"), style: { width: "100%", marginTop: 8, padding: "8px", borderRadius: 10, border: `1.5px solid ${C.grn}88`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 800, cursor: "pointer" } }, "📲 Contarle a " + String(cl.name || "").trim() + " cómo va")))),
                     est !== "cancelada" && !hayCui && (React.createElement("button", { className: "pc-est-cui", onClick: () => setCuiEdit({ dogId: gu.dogId }), style: { width: "100%", marginTop: 10, padding: "8px", borderRadius: 10, border: `1px dashed ${C.bdr}`, background: "transparent", color: C.mut, fontSize: 12, fontWeight: 700, cursor: "pointer" } }, "+ Anotar comida o remedios")),
                     est !== "cancelada" && hayCui && (React.createElement("button", { className: "pc-est-cui", onClick: () => setCuiEdit({ dogId: gu.dogId }), style: { background: "transparent", border: "none", color: C.mut, fontSize: 12, fontWeight: 700, textDecoration: "underline", cursor: "pointer", padding: "6px 0 0" } }, "✏️ Cambiar comida o remedios")),
-                    est === "programada" && cl && cl.phone && (() => {
+                    waOk && est === "programada" && cl && cl.phone && (() => {
                         const fe = faltanEstadia(gu, dog, pideOff(waTpl, "datosEst"));
                         return fe.total > 0 && (React.createElement("button", { className: "pc-est-pedir", onClick: () => abrirPedido(cl.phone, "dest:" + gu.id, "Solicitar datos para la estadía", pedidoEst(gu, dog, cl, waTpl, saludoPorHora(new Date()))), style: { width: "100%", marginTop: 10, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${C.grn}66`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left" } }, "📋 Solicitar datos al cliente (" + fe.total + (fe.total === 1 ? " dato)" : " datos)")));
                     })(),
@@ -14675,8 +14915,8 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                 d && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, d)));
             const tit = t => (React.createElement("div", { key: "t" + t, className: "pc-est-menu-grupo", style: { fontSize: 12, color: C.mut, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", margin: "12px 2px 6px" } }, t));
             const cl = clients.find(c => c.id === dog.cid);
-            const tel = !!(cl && cl.phone);
-            const resum = s !== "cancelada" && estadiaNoches(g) > 0 && g.desde <= T;
+            const tel = !!(cl && cl.phone) && waOk;
+            const resum = waOk && s !== "cancelada" && estadiaNoches(g) > 0 && g.desde <= T;
             const opina = s !== "cancelada" && g.desde <= T && tel;
             const fe = s !== "cancelada" && tel ? faltanEstadia(g, ensureDogCuidados(dog), pideOff(waTpl, "datosEst")) : null;
             return (React.createElement(Modal, { onClose: () => setEstChooser(null), title: (dog.name || "Estadía") },
@@ -14808,7 +15048,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                     r.de > 1 && React.createElement("div", { style: { height: 6, borderRadius: 4, background: C.cl, overflow: "hidden" } },
                         React.createElement("div", { style: { height: "100%", width: pct + "%", background: C.blu } })),
                     String(a.objetivo || "").trim() && React.createElement("div", { className: "pc-clase-objetivo", style: { fontSize: 13, color: C.txt, marginTop: 8 } }, "🎯 " + String(a.objetivo).trim()),
-                    !cancel && r.dadas === 0 && cl && cl.phone && (() => {
+                    waOk && !cancel && r.dadas === 0 && cl && cl.phone && (() => {
                         const fc = faltanClase(a, dog, cl, pideOff(waTpl, "datosCla"));
                         return fc.total > 0 && (React.createElement("button", { className: "pc-clase-pedir", onClick: () => abrirPedido(cl.phone, "dcla:" + a.id, "Solicitar datos para las clases", pedidoCla(a, dog, cl, waTpl, saludoPorHora(new Date()))), style: { width: "100%", marginTop: 10, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${C.grn}66`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left" } }, "📋 Solicitar datos al cliente (" + fc.total + (fc.total === 1 ? " dato)" : " datos)")));
                     })(),
@@ -14824,11 +15064,11 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                                 rg.comoTxt && React.createElement("div", { style: { color: C.mut } }, rg.comoTxt),
                                 rg.tarea && React.createElement("div", null, "🏠 " + rg.tarea),
                                 rg.nota && React.createElement("div", { style: { color: C.mut, fontSize: 12, marginTop: 2 } }, "📝 " + rg.nota + " (solo para vos)")),
-                            tiene && cl && cl.phone && React.createElement("button", { className: "pc-clase-resumen", onClick: () => abrirWa(cl.phone, fillTemplate(tplWa(waTpl, "resumenCla"), { cliente: cl.name, perro: dog.name, resumen: cuerpoClase(rg, { num: r.num, de: r.de, proxima: r.proxima, hora: a.horaDesde }) }), "Resumen de la clase", "🎓"), style: { width: "100%", marginTop: 10, padding: "10px", borderRadius: 12, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle el resumen a " + String(cl.name || "").trim()),
+                            waOk && tiene && cl && cl.phone && React.createElement("button", { className: "pc-clase-resumen", onClick: () => abrirWa(cl.phone, fillTemplate(tplWa(waTpl, "resumenCla"), { cliente: cl.name, perro: dog.name, resumen: cuerpoClase(rg, { num: r.num, de: r.de, proxima: r.proxima, hora: a.horaDesde }) }), "Resumen de la clase", "🎓"), style: { width: "100%", marginTop: 10, padding: "10px", borderRadius: 12, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle el resumen a " + String(cl.name || "").trim()),
                             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 10, marginTop: 6 } },
                                 React.createElement("button", { className: "pc-clase-cambiar", onClick: () => abrirClaseForm(a, sel), style: { background: "transparent", border: "none", color: C.blu, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: "6px 0" } }, tiene ? "✏️ Cambiar" : "✏️ Completar la clase"),
                                 React.createElement("button", { onClick: () => doMarcarDada(a.id, sel, false), style: { background: "transparent", border: "none", color: C.mut, fontSize: 12, textDecoration: "underline", cursor: "pointer", padding: "6px 0" } }, "Desmarcar (no se dio)")),
-                            r.num === r.de && cl && cl.phone && React.createElement("button", { className: "pc-clase-renovar", onClick: () => abrirWa(cl.phone, renovarClasesTexto(a, { waTpl, cliente: cl.name, perro: dog.name, saludo: saludoPorHora(new Date()) }), "Ofrecerle renovar", "🔁"), style: { width: "100%", marginTop: 6, padding: "10px", borderRadius: 12, border: `1.5px dashed ${C.blu}`, background: "transparent", color: C.blu, fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "🔁 Fue la última: ofrecerle renovar"),
+                            waOk && r.num === r.de && cl && cl.phone && React.createElement("button", { className: "pc-clase-renovar", onClick: () => abrirWa(cl.phone, renovarClasesTexto(a, { waTpl, cliente: cl.name, perro: dog.name, saludo: saludoPorHora(new Date()) }), "Ofrecerle renovar", "🔁"), style: { width: "100%", marginTop: 6, padding: "10px", borderRadius: 12, border: `1.5px dashed ${C.blu}`, background: "transparent", color: C.blu, fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "🔁 Fue la última: ofrecerle renovar"),
                             r.num === r.de && React.createElement("button", { className: "pc-clase-seg", onClick: () => setSegPreg({ id: a.id, modo: "manual" }), style: { width: "100%", marginTop: 6, padding: "10px", borderRadius: 12, border: `1.5px dashed ${C.amb}`, background: "transparent", color: C.amb, fontWeight: 800, fontSize: 13, cursor: "pointer" } }, segDe(a) && segDe(a).fecha ? ("🔔 Seguimiento: " + fechaDiaCorto(segDe(a).fecha) + " (cambiar)") : "🔔 Hacer un seguimiento más adelante")));
                     })(),
                     !cancel && (React.createElement("div", { className: "pc-clase-plata", style: { display: "flex", alignItems: "center", gap: 10, background: C.bg, borderRadius: 10, padding: "8px 10px", marginTop: 10 } },
@@ -14897,7 +15137,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                 d && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, d)));
             const tit = t => (React.createElement("div", { key: "t" + t, className: "pc-clase-menu-grupo", style: { fontSize: 12, color: C.mut, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", margin: "12px 2px 6px" } }, t));
             const cl = clients.find(c => c.id === dog.cid);
-            const tel = !!(cl && cl.phone);
+            const tel = !!(cl && cl.phone) && waOk;
             const fc = !cancel && tel ? faltanClase(a, dog, cl, pideOff(waTpl, "datosCla")) : null;
             const esta = !cancel && (sel >= T || !dada);
             const opina = !cancel && tel && adiestraDictadas(a) > 0;
@@ -14969,7 +15209,7 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
                         React.createElement("span", { style: { fontSize: 13, color: C.mut, textDecoration: "line-through" } }, md(f)),
                         React.createElement("span", { style: { fontSize: 12, color: C.mut } }, a.omitidas[f] === "reprogramar" ? "reprogramada" : "quitada"),
                         React.createElement("button", { onClick: () => doRestaurarClase(a.id, f), style: { marginLeft: "auto", fontSize: 12, fontWeight: 700, padding: "4px 10px", borderRadius: 8, cursor: "pointer", border: `1px solid ${C.blu}66`, background: "transparent", color: C.blu } }, "Restaurar")))))),
-                (() => {
+                waOk && (() => {
                     const cl = clients.find(c => c.id === dog.cid);
                     const hay = fechas.some(f => { const rg = claseRegistro(a, f); return rg.dada && claseTieneRegistro(rg); });
                     return cl && cl.phone && hay && (React.createElement("button", { className: "pc-clase-curso", onClick: () => abrirWa(cl.phone, resumenCurso(a, { waTpl, cliente: cl.name, perro: dog.name, saludo: saludoPorHora(new Date()) }), "Resumen de todo el curso", "📚"), style: { width: "100%", marginTop: 14, padding: "11px", borderRadius: 12, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle el resumen de todo el curso"));
@@ -15169,11 +15409,11 @@ function Agenda({ svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes
             const elegir = n => { setAdiestramiento(as => (as || []).map(x => x.id === a.id ? setSeguimiento(x, n, T) : x)); setSegPreg(null); };
             return (React.createElement(Modal, { onClose: () => setSegPreg(null), title: fin ? ("🎓 Terminó el curso de " + nom) : ("🔔 Seguimiento de " + nom) },
                 React.createElement("div", { id: "pc-seg", "data-modo": segPreg.modo },
-                    fin && cl && cl.phone && React.createElement("button", { className: "pc-seg-renovar", onClick: () => abrirWa(cl.phone, renovarClasesTexto(ensureAdiestra(a), { waTpl, cliente: cl.name, perro: nom, saludo: saludoPorHora(new Date()) }), "Ofrecerle renovar", "🔁"), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginBottom: 14 }) }, "🔁 Ofrecerle renovar a " + String(cl.name || "").trim()),
+                    waOk && fin && cl && cl.phone && React.createElement("button", { className: "pc-seg-renovar", onClick: () => abrirWa(cl.phone, renovarClasesTexto(ensureAdiestra(a), { waTpl, cliente: cl.name, perro: nom, saludo: saludoPorHora(new Date()) }), "Ofrecerle renovar", "🔁"), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginBottom: 14 }) }, "🔁 Ofrecerle renovar a " + String(cl.name || "").trim()),
                     fin && React.createElement("div", { style: { fontSize: 14, color: C.txt, marginBottom: 12 } }, (cl && cl.phone ? "Y si no renueva: " : "") + "¿querés hacer un seguimiento más adelante? Ese día te aviso en la Agenda."),
                     aviso && React.createElement("div", { style: { fontSize: 14, color: C.txt, marginBottom: 12 } }, (fc ? ("Terminó el curso el " + fechaDiaCorto(fc) + ". ") : "") + "Es el día que elegiste para ver cómo sigue" + (cl ? (" con " + String(cl.name || "").trim()) : "") + "." + (cl && cl.archivado ? " (Está archivado: igual le podés escribir.)" : "")),
                     !fin && !aviso && React.createElement("div", { style: { fontSize: 14, color: C.txt, marginBottom: 12 } }, sg && sg.fecha ? ("Tenés un seguimiento para el " + fechaDiaCorto(sg.fecha) + ". Podés cambiarlo.") : "Elegí cuándo querés que te avise en la Agenda."),
-                    aviso && cl && cl.phone && React.createElement("button", { className: "pc-seg-chat", onClick: () => abrirWa(cl.phone, waArchivado(waTpl, "segCla", cl.id) ? "" : seguimientoTexto({ waTpl, cliente: cl.name, perro: nom, saludo: saludoPorHora(new Date()) }), "Seguimiento después del curso", "🔔"), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginBottom: 14 }) }, "💬 Escribirle a " + String(cl.name || "").trim()),
+                    waOk && aviso && cl && cl.phone && React.createElement("button", { className: "pc-seg-chat", onClick: () => abrirWa(cl.phone, waArchivado(waTpl, "segCla", cl.id) ? "" : seguimientoTexto({ waTpl, cliente: cl.name, perro: nom, saludo: saludoPorHora(new Date()) }), "Seguimiento después del curso", "🔔"), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginBottom: 14 }) }, "💬 Escribirle a " + String(cl.name || "").trim()),
                     aviso && React.createElement("div", { style: { fontSize: 13, color: C.mut, fontWeight: 700, marginBottom: 8 } }, "¿Volvés a hacer un seguimiento?"),
                     React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
                         SEG_OPC.map(o => (React.createElement("button", { key: o[0], className: "pc-seg-op", "data-n": o[0], onClick: () => elegir(o[0]), style: Object.assign(Object.assign({}, BR("secundario", false)), { width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }) },
@@ -15480,7 +15720,8 @@ function AjusteUnico({ cl, wk, paseos, mDogs, ajPeriodo, setAjPeriodo, tienePase
             return React.createElement(Confirm, { title: titulo, sub: sub, onOk: () => { guardar(x, conf.quitar ? 0 : sumarAjuste(x, d)); setConf(null); setMonto(""); }, onCancel: () => setConf(null) });
         })()));
 }
-function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, estPend = 0, estSenas = 0, showHistorial, setShowHistorial, mDogs, ajPeriodo, setAjPeriodo, periodoLbl, ajEsts = [], ajSeries = [], setGuarderias, setAdiestramiento }) {
+function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobrar, onAutoCobrarUsado, estPend = 0, estSenas = 0, showHistorial, setShowHistorial, mDogs, ajPeriodo, setAjPeriodo, periodoLbl, ajEsts = [], ajSeries = [], setGuarderias, setAdiestramiento }) {
+    const waOk = svcVe(useSvc(), "wa");
     const { cl, items, ids, adj, wIds, wAdj, historialOrdenado, totalHistorico } = data;
     const wBase = items.reduce((s, x) => s + x.wCharge, 0);
     const fin = adjTotal(cl.id, wBase), dif = fin - wBase;
@@ -15596,6 +15837,13 @@ function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, estPend =
     const nVacias = semanasMes.filter(s => !semActiva(s)).length;
     const semVisibles = semanasMes.filter(s => verVacias || semActiva(s));
     const cobroNetoSem = c => descuento > 0 ? Math.round(c * (1 - descuento / 100)) : c;
+    // Lo que manda "Cobrar". El "Te deben" de arriba (02/12/2026) abre esta ficha con autoCobrar: es el MISMO cobro.
+    const infoCobro = () => ({ payParams: { cl, amount: fin, base: wBase, ids: wIds.length > 0 ? wIds : ids, adj: wAdj.length > 0 ? wAdj : adj, cid: cl.id }, legacyAdj: (!wAdj || wAdj.length === 0), fin, cl, hist: totalHistorico, historialOrdenado });
+    useEffect(() => { if (autoCobrar) {
+        onCobrar(infoCobro());
+        if (onAutoCobrarUsado)
+            onAutoCobrarUsado();
+    } }, [autoCobrar]);
     return (React.createElement("div", null,
         React.createElement("div", { style: { marginBottom: 18 } },
             React.createElement("div", { style: { fontSize: 24, fontWeight: 800, color: C.txt, marginBottom: 4 } }, cl.name),
@@ -15687,8 +15935,8 @@ function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, estPend =
                             h.perros.map(pr => (React.createElement("div", { key: pr.dogId, style: { fontSize: 12, color: C.mut, paddingLeft: 8 } }, pr.dogName + ": " + $(pr.debe)))))))))))));
         })(),
         React.createElement(AjusteUnico, { cl: cl, wk: wk, paseos: paseos, mDogs: mDogs, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, tienePaseos: items.length > 0, wBase: wBase, periodoLbl: periodoLbl, ajEsts: ajEsts, ajSeries: ajSeries, setGuarderias: setGuarderias, setAdiestramiento: setAdiestramiento }),
-        React.createElement("button", { id: "pc-cobrar", onClick: () => onCobrar({ payParams: { cl, amount: fin, base: wBase, ids: wIds.length > 0 ? wIds : ids, adj: wAdj.length > 0 ? wAdj : adj, cid: cl.id }, legacyAdj: (!wAdj || wAdj.length === 0), fin, cl, hist: totalHistorico, historialOrdenado }), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontWeight: 800, fontSize: 16, padding: "15px" }) }, "Cobrar"),
-        cl.phone && React.createElement("button", { id: "pc-wa-debe", onClick: () => { const txt = buildReporteFinanciero(cl, mDogs, paseos, wk, (periodoLbl === "mes" ? "Este mes" : "Semana del " + Number(wk.from.slice(8, 10)) + "/" + Number(wk.from.slice(5, 7)) + " al " + Number(wk.to.slice(8, 10)) + "/" + Number(wk.to.slice(5, 7)))); abrirWa(cl.phone, txt, "Lo que debe", "💰"); }, style: { width: "100%", marginTop: 12, background: "transparent", border: `1.5px solid ${C.grn}88`, color: C.grn, borderRadius: 12, padding: "11px", fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle lo que debe por WhatsApp")));
+        React.createElement("button", { id: "pc-cobrar", onClick: () => onCobrar(infoCobro()), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontWeight: 800, fontSize: 16, padding: "15px" }) }, "Cobrar"),
+        waOk && cl.phone && React.createElement("button", { id: "pc-wa-debe", onClick: () => { const txt = buildReporteFinanciero(cl, mDogs, paseos, wk, (periodoLbl === "mes" ? "Este mes" : "Semana del " + Number(wk.from.slice(8, 10)) + "/" + Number(wk.from.slice(5, 7)) + " al " + Number(wk.to.slice(8, 10)) + "/" + Number(wk.to.slice(5, 7)))); abrirWa(cl.phone, txt, "Lo que debe", "💰"); }, style: { width: "100%", marginTop: 12, background: "transparent", border: `1.5px solid ${C.grn}88`, color: C.grn, borderRadius: 12, padding: "11px", fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle lo que debe por WhatsApp")));
 }
 // Tarjeta de cobro de UNA estadía. Estado local del input (monto/tipo). Se re-keya por
 // `pagado` en el padre, asi tras cada cobro el input se resetea al saldo nuevo.
@@ -15755,7 +16003,7 @@ function ClaseCobroCard({ a, dog, setAdiestramiento, T }) {
             React.createElement("button", { onClick: cobrar, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", padding: "13px", fontWeight: 800, fontSize: 15 }) }, "Cobrar " + $(monto)))),
         saldo > 0 && precio <= 0 && (React.createElement("div", { style: { marginTop: 10, fontSize: 12, color: C.mut } }, "Poné un precio por clase en la serie para cobrarla."))));
 }
-function Cobros({ svc, paseos, setPaseos, clients, clienteFoco, onVolverClientes, mDogs, guarderias, setGuarderias, adiestramiento, setAdiestramiento, onUse, ajustes, setAjustes, congeladas, ajPeriodo, setAjPeriodo, ventas, enPC }) {
+function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobrarFoco, onCobrarFocoUsado, onVolverClientes, mDogs, guarderias, setGuarderias, adiestramiento, setAdiestramiento, onUse, ajustes, setAjustes, congeladas, ajPeriodo, setAjPeriodo, ventas, enPC }) {
     const T = td();
     const [confPay, setConfPay] = useState(null);
     const [claseCobro, setClaseCobro] = useState(null);
@@ -15770,6 +16018,8 @@ function Cobros({ svc, paseos, setPaseos, clients, clienteFoco, onVolverClientes
     const [verCobradas, setVerCobradas] = useState(false);
     useEffect(() => { if (clienteFoco)
         setExpandido(clienteFoco); }, [clienteFoco]);
+    useEffect(() => { if (onPantalla)
+        onPantalla({ cid: expandido || null }); }, [expandido]);
     // ajustes/setAjustes ya no se declaran acá (usePersist propio, desconectado de
     // App) — vienen como prop desde App, que es la ÚNICA fuente. Antes había DOS
     // usePersist("pc_ajustes") independientes (uno acá, otro en App): como
@@ -16087,7 +16337,7 @@ function Cobros({ svc, paseos, setPaseos, clients, clienteFoco, onVolverClientes
         })(),
         byClient.length === 0 && React.createElement(EmptyTip, { titulo: "Sin cobros pendientes", mensaje: "Cuando completes paseos, los cobros aparecen acá solos." })));
     const cobFicha = (React.createElement(React.Fragment, null,
-        expandido && byClient.find(x => x.cl.id === expandido) && React.createElement(CobrosFicha, { data: byClient.find(x => x.cl.id === expandido), paseos: paseos, wk: wk, adjTotal: adjTotalLocal, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, periodoLbl: modoPeriodo === "mes" ? "mes" : "semana", ajEsts: estadiasDeCliente(expandido), ajSeries: seriesDeClienteTodas(expandido), setGuarderias: setGuarderias, setAdiestramiento: setAdiestramiento, onVolver: () => setExpandido(null), onCobrar: onCobrarDispatch, estPend: deudaEstadiaCliente(expandido), estSenas: senasCliente(expandido), showHistorial: showHistorial, setShowHistorial: setShowHistorial, mDogs: mDogs }),
+        expandido && byClient.find(x => x.cl.id === expandido) && React.createElement(CobrosFicha, { data: byClient.find(x => x.cl.id === expandido), paseos: paseos, wk: wk, adjTotal: adjTotalLocal, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, periodoLbl: modoPeriodo === "mes" ? "mes" : "semana", ajEsts: estadiasDeCliente(expandido), ajSeries: seriesDeClienteTodas(expandido), setGuarderias: setGuarderias, setAdiestramiento: setAdiestramiento, onVolver: () => setExpandido(null), onCobrar: onCobrarDispatch, autoCobrar: !!cobrarFoco && cobrarFoco === expandido, onAutoCobrarUsado: onCobrarFocoUsado, estPend: deudaEstadiaCliente(expandido), estSenas: senasCliente(expandido), showHistorial: showHistorial, setShowHistorial: setShowHistorial, mDogs: mDogs }),
         expandido && !byClient.find(x => x.cl.id === expandido) && (() => {
             const cl = clients.find(c => c.id === expandido);
             // 26/10/2026: misma cuenta que la lista (quienTeDebe): lo del período + lo de antes; el
@@ -16867,9 +17117,10 @@ function compararClientesAZ(a, b) {
         return -1;
     return na.localeCompare(nb, "es", { sensitivity: "base", numeric: true });
 }
-function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos, setWaTpl, partes, setPartes, dogs, setDogs, clients, setClients, paseos, setPaseos, gg, setGG, onAdd, onGoCobros, clienteInicial, onClienteInicialUsado, dogEditInicial, onDogEditConsumed, mDogs, routes, edgeMemory, waTpl, cfg, guarderias, adiestramiento, congeladas, onEditSerie, onEditClase, onEditEstadia, onAddEstadia, onAddClase, setCfg, ajustes, ajPeriodo }) {
+function Clientes({ perroNuevoDe, onPerroNuevoUsado, modoInicial, onModoInicialUsado, fichaInicial, onFichaInicialUsado, onPantalla, enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos, setWaTpl, partes, setPartes, dogs, setDogs, clients, setClients, paseos, setPaseos, gg, setGG, onAdd, onGoCobros, clienteInicial, onClienteInicialUsado, dogEditInicial, onDogEditConsumed, mDogs, routes, edgeMemory, waTpl, cfg, guarderias, adiestramiento, congeladas, onEditSerie, onEditClase, onEditEstadia, onAddEstadia, onAddClase, setCfg, ajustes, ajPeriodo }) {
+    const waOk = svcVe(svc, "wa");
     const [sel, setSel] = useState(null);
-    const [modoCli, setModoCli] = useState("lista");
+    const [modoCli, setModoCli] = useState(modoInicial || "lista");
     const [waCli, setWaCli] = useState(null);
     const [waMsg, setWaMsg] = useState(null);
     const [waArchMsg, setWaArchMsg] = useState(null);
@@ -16878,6 +17129,25 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
     const [fichaWaOpen, setFichaWaOpen] = useState(false);
     const [waVista, setWaVista] = useState("cliente");
     const [waTipo, setWaTipo] = useState(null);
+    useEffect(() => { if (modoInicial) {
+        setModoCli(modoInicial);
+        setWaCli(null);
+        if (onModoInicialUsado)
+            onModoInicialUsado();
+    } }, [modoInicial]);
+    useEffect(() => { if (fichaInicial) {
+        setModoCli("lista");
+        setSel(fichaInicial);
+        if (onFichaInicialUsado)
+            onFichaInicialUsado();
+    } }, [fichaInicial]);
+    useEffect(() => { if (perroNuevoDe) {
+        setModoCli("lista");
+        setSel(perroNuevoDe);
+        setAddD(true);
+        if (onPerroNuevoUsado)
+            onPerroNuevoUsado();
+    } }, [perroNuevoDe]);
     const aplicadoRef = useRef(null);
     useEffect(() => {
         if (clienteInicial && aplicadoRef.current !== clienteInicial) {
@@ -16893,6 +17163,8 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
     const [editFoco, setEditFoco] = useState(null);
     const [delD, setDelD] = useState(null);
     const [addD, setAddD] = useState(false);
+    useEffect(() => { if (onPantalla)
+        onPantalla({ cliModo: modoCli, cid: sel || null, form: addD && sel ? "perro" : null }); }, [modoCli, sel, addD]);
     const [altaMas, setAltaMas] = useState(false);
     const [verHistPrecios, setVerHistPrecios] = useState(false);
     const [openEmg, setOpenEmg] = useState(false);
@@ -17184,8 +17456,8 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
     const ctxWa = c => ({ mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, partes, routes, gg, edgeMemory, T,
         // Lo que debe: de la cuenta de TODOS ya hecha para la lista (ecL), no una cuenta entera por cliente.
         ec: (ecL && ecL[c.id]) || estadoCobroCliente({ cid: c.id, clients, mDogs, paseos, wk, ajustes: ajustes || {}, congeladas, ajPeriodo: ajPeriodo || {}, adiestramiento, guarderias }) });
-    const tabsModo = (React.createElement("div", { id: "pc-cli-modo", style: { display: "flex", gap: 4, background: C.cl, borderRadius: 10, padding: 3, marginBottom: 10 } }, [["lista", "👥 Lista"], ["wa", "💬 WhatsApp"]].map(([k, l]) => React.createElement("button", { key: k, className: "pc-cli-modo", "data-k": k, onClick: () => { setModoCli(k); setWaCli(null); }, style: { flex: 1, padding: "8px 4px", borderRadius: 8, border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer", background: modoCli === k ? C.grn : "transparent", color: modoCli === k ? "#0f1a14" : C.mut } }, l))));
-    if (!sel && modoCli === "wa") {
+    const tabsModo = !waOk ? null : (React.createElement("div", { id: "pc-cli-modo", style: { display: "flex", gap: 4, background: C.cl, borderRadius: 10, padding: 3, marginBottom: 10 } }, [["lista", "👥 Lista"], ["wa", "💬 WhatsApp"]].map(([k, l]) => React.createElement("button", { key: k, className: "pc-cli-modo", "data-k": k, onClick: () => { setModoCli(k); setWaCli(null); }, style: { flex: 1, padding: "8px 4px", borderRadius: 8, border: "none", fontWeight: 800, fontSize: 13, cursor: "pointer", background: modoCli === k ? C.grn : "transparent", color: modoCli === k ? "#0f1a14" : C.mut } }, l))));
+    if (!sel && modoCli === "wa" && waOk) {
         const cW = waCli && clients.find(x => x.id === waCli);
         const todosWa = () => activosL.map(c => ({ c, items: mensajesDelCliente(c, ctxWa(c)) }));
         const subTabs = (React.createElement("div", { id: "pc-wa-vista", style: { display: "flex", gap: 4, marginBottom: 10 } }, [["cliente", "Por cliente"], ["mensaje", "Por mensaje"]].map(([k, l]) => React.createElement("button", { key: k, className: "pc-wa-vista", "data-k": k, onClick: () => { setWaVista(k); setWaTipo(null); setWaCli(null); }, style: { flex: 1, padding: "7px 4px", borderRadius: 16, border: `1.5px solid ${waVista === k ? C.blu : C.bdr}`, background: waVista === k ? C.blu + "22" : "transparent", color: waVista === k ? C.blu : C.mut, fontWeight: 800, fontSize: 12, cursor: "pointer" } }, l))));
@@ -17516,7 +17788,7 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                     React.createElement("span", { style: { opacity: 0.7 } }, "👤"),
                     React.createElement("span", { style: { flex: 1 } }, (ct.name || "Contacto") + (ct.phone ? (" · " + ct.phone) : "")),
                     ct.phone && React.createElement(WaBtn, { href: waLink(ct.phone, "") })))),
-                (c === null || c === void 0 ? void 0 : c.phone) && (() => {
+                waOk && (c === null || c === void 0 ? void 0 : c.phone) && (() => {
                     const f = faltanDatos(c, cd, pideOff(waTpl, "datos"));
                     const ok = f.total > 0;
                     return (React.createElement("button", { id: "pc-ficha-pedir-datos", disabled: !ok, onClick: () => { const ped = pedidoDatos(c, cd, waTpl, saludoPorHora(new Date())); setWaMsg({ id: "datos", ic: "📋", tit: "Solicitar datos al cliente", texto: ped.texto, pide: ped.pide }); }, style: { background: "transparent", border: `1px dashed ${ok ? C.grn + "66" : C.bdr}`, borderRadius: 10, color: ok ? C.grn : C.mut, fontSize: 13, fontWeight: 700, padding: "8px 10px", cursor: ok ? "pointer" : "default", textAlign: "left", marginTop: 2 } }, ok ? ("📋 Solicitar datos al cliente (" + f.total + (f.total === 1 ? " dato)" : " datos)")) : "✓ Tiene todos los datos cargados"));
@@ -17571,9 +17843,9 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                     (ec.paquete || 0) > (ec.clases || 0) && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, "Paquete de clases: " + $(ec.paquete) + " sin pagar en total")),
                 React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 6, flexShrink: 0 } },
                     onGoCobros && React.createElement("button", { onClick: () => onGoCobros(c.id), style: { background: C.grn + "22", border: `1px solid ${C.grn}88`, color: C.grn, fontWeight: 800, borderRadius: 12, padding: "9px 12px", fontSize: 13, cursor: "pointer", flexShrink: 0 } }, "💰 Cobrar"),
-                    c.phone && (debe || ec.estadias > 0 || ec.clases > 0) && React.createElement("button", { className: "pc-ficha-recordar", onClick: () => { const pv = Object.assign(Object.assign({}, pagoVarsDeEc(ec, td())), { cliente: c.name, saludo: saludoPorHora(new Date()), alias: cfg && cfg.alias }); const ops = pagoOpciones(pv); abrirWa(c.phone, recordatorioPagoTexto(Object.assign(Object.assign({}, pv), { waTpl })), "Recordarle el pago", "💰", undefined, ops.length ? { pago: { vars: pv, ops, tpl: tplWa(waTpl, "pago") } } : undefined); }, style: { background: "transparent", border: `1px solid ${C.bdr}`, color: C.txt, fontWeight: 700, borderRadius: 12, padding: "7px 10px", fontSize: 12, cursor: "pointer" } }, "💬 Recordarle"))));
+                    waOk && c.phone && (debe || ec.estadias > 0 || ec.clases > 0) && React.createElement("button", { className: "pc-ficha-recordar", onClick: () => { const pv = Object.assign(Object.assign({}, pagoVarsDeEc(ec, td())), { cliente: c.name, saludo: saludoPorHora(new Date()), alias: cfg && cfg.alias }); const ops = pagoOpciones(pv); abrirWa(c.phone, recordatorioPagoTexto(Object.assign(Object.assign({}, pv), { waTpl })), "Recordarle el pago", "💰", undefined, ops.length ? { pago: { vars: pv, ops, tpl: tplWa(waTpl, "pago") } } : undefined); }, style: { background: "transparent", border: `1px solid ${C.bdr}`, color: C.txt, fontWeight: 700, borderRadius: 12, padding: "7px 10px", fontSize: 12, cursor: "pointer" } }, "💬 Recordarle"))));
         })(),
-        c && (() => {
+        waOk && c && (() => {
             const items = mensajesDelCliente(c, ctxWa(c));
             const nh = items.filter(x => x.sec === "hoy").length;
             return (React.createElement("div", { id: "pc-ficha-mensajes", style: CARD },
@@ -17584,7 +17856,7 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                 waMsg && React.createElement(PreviaWa, { key: waMsg.id, msg: waMsg, onTraer: setGuarderias ? ((ids, sel) => setGuarderias(gs => setTraerEstadias(gs, ids, sel))) : null, phone: c.phone, buenos: parteItemsObj(cfg), onBuenos: setCfg ? (l => setCfg(x => (Object.assign(Object.assign({}, x), { parteItems: l })))) : null, incidentes: incidentesCfg(cfg), onIncidentes: setCfg ? (l => setCfg(x => (Object.assign(Object.assign({}, x), { incidentes: l })))) : null, partes: partes, onParte: setPartes ? (f, id, cambio) => setPartes(ps => setParte(ps, f, id, cambio)) : null, onClose: () => setWaMsg(null), onEnviado: m => { if (m.inst && !m.hecho)
                         setWaTpl(w => setWaHecho(w, c.id, m.inst, T)); }, onArch: m => { setWaMsg(null); setWaArchMsg(m); }, onHecho: (m, on) => setWaTpl(w => setWaHecho(w, c.id, m.inst, on ? T : null)), onPide: (t, k, v) => setWaTpl(w => setPideOff(w, t, k, v)), onPideExtra: (t, k, l, add, tx, em) => setWaTpl(w => add === "edit" ? editPideExtra(w, t, k, l, tx, em) : (add ? addPideExtra(w, t, k, l, tx, em) : delPideExtra(w, t, k))), onAbrirAcuerdos: onAbrirAcuerdos, onSecPropio: (id, v) => setWaTpl(w => setPropio(w, id, { sec: v.length === 1 ? v[0] : v })), onAcuerdo: id => setClients(cs => cs.map(x => x.id === c.id ? conAcuerdoId(x, id) : x)) })));
         })(),
-        c && (() => {
+        waOk && c && (() => {
             const ea = estadoAcuerdo(c, cfg);
             const ac = acuerdoDe(c, cfg);
             const lista = listaAcuerdos(cfg);
@@ -17610,7 +17882,7 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                     ea === "ok" && React.createElement("button", { className: "pc-acuerdo-deshacer", onClick: () => setClients(cs => cs.map(x => { if (x.id !== c.id)
                             return x; const { acuerdo } = x, rest = __rest(x, ["acuerdo"]); return rest; })), style: { background: "transparent", border: "none", color: C.mut, fontSize: 11, textDecoration: "underline", cursor: "pointer" } }, "deshacer"))));
         })(),
-        (c === null || c === void 0 ? void 0 : c.phone) && (() => {
+        waOk && (c === null || c === void 0 ? void 0 : c.phone) && (() => {
             const cdIds = cd.map(d => d.id);
             // Universo del cliente: fechas con actividad de SUS perros (para saltar dias vacios)
             const fechasActCl = new Set(paseos.filter(p => cdIds.includes(p.dogId) && p.status !== "cancelado").map(p => p.fecha));
@@ -17731,7 +18003,7 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                         const dg = cd.find(d => d.name === dogN);
                         const u = dg ? aumentoReciente(dg, T) : null;
                         const psU = u ? (aumentosRecientesCliente(cd, T)[u.desde] || []) : [];
-                        return u && c.phone && (React.createElement("button", { className: "pc-ficha-aviso-aumento", onClick: () => abrirWa(c.phone, aumentoTexto({ waTpl, cliente: c.name, saludo: saludoPorHora(new Date()), perros: psU, desde: u.desde, dc: c.descuento }), "Avisarle el aumento", "📈"), style: { marginBottom: 6, background: "transparent", border: `1px dashed ${C.amb}88`, color: C.amb, fontSize: 12, fontWeight: 700, borderRadius: 10, padding: "5px 10px", cursor: "pointer" } }, "📲 Avisarle el aumento a " + $(u.monto)));
+                        return waOk && u && c.phone && (React.createElement("button", { className: "pc-ficha-aviso-aumento", onClick: () => abrirWa(c.phone, aumentoTexto({ waTpl, cliente: c.name, saludo: saludoPorHora(new Date()), perros: psU, desde: u.desde, dc: c.descuento }), "Avisarle el aumento", "📈"), style: { marginBottom: 6, background: "transparent", border: `1px dashed ${C.amb}88`, color: C.amb, fontSize: 12, fontWeight: 700, borderRadius: 10, padding: "5px 10px", cursor: "pointer" } }, "📲 Avisarle el aumento a " + $(u.monto)));
                     })(),
                     ts.map((t, i) => {
                         const flecha = t.ant != null ? (t.monto > t.ant ? "\u2191" : t.monto < t.ant ? "\u2193" : "") : "";
@@ -18025,10 +18297,10 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                     React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(" + (1 + (svcVe(svc, "est") ? 1 : 0) + (svcVe(svc, "cla") ? 1 : 0)) + ",1fr)", gap: 6 } }, [["paseo", "🐾 Paseo", C.grn], ["estadia", "🏠 Estadía", C.amb], ["clases", "🎓 Clases", C.blu]].filter(([k]) => k === "paseo" || svcVe(svc, k === "estadia" ? "est" : "cla")).map(([k, l, col]) => (React.createElement("button", { key: k, onClick: () => togglePara(k), style: { padding: "11px 4px", borderRadius: 12, border: `1.5px solid ${para[k] ? col : C.bdr}`, background: para[k] ? col + "22" : "transparent", color: para[k] ? col : C.mut, fontSize: 13, fontWeight: 800, cursor: "pointer" } }, l)))),
                     React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 4 } }, "Podés marcar varios.")),
                 para.paseo && React.createElement("div", { id: "pc-alta-primer", style: { scrollMarginTop: 16 } },
-                    React.createElement("label", { style: LBL }, "Fecha del primer paseo"),
-                    React.createElement("input", { id: "pc-alta-primer-in", type: "date", value: nDog.inicioManual || "", onChange: e => setNDog(d => (Object.assign(Object.assign({}, d), { inicioManual: e.target.value }))), style: Object.assign(Object.assign({}, INP), { border: nDog.inicioManual ? INP.border : `1px solid ${C.amb}` }) }),
+                    React.createElement("label", { style: LBL }, "Fecha del primer paseo (opcional)"),
+                    React.createElement("input", { id: "pc-alta-primer-in", type: "date", value: nDog.inicioManual || "", onChange: e => setNDog(d => (Object.assign(Object.assign({}, d), { inicioManual: e.target.value }))), style: INP }),
                     React.createElement("div", { id: "pc-alta-primer-atajos", style: { display: "flex", gap: 6, marginTop: 6 } }, [["Hoy", T], ["Mañana", addDays(T, 1)]].map(([t, f]) => (React.createElement("button", { key: t, type: "button", className: "pc-alta-primer-atajo", "data-f": f, onClick: () => setNDog(d => (Object.assign(Object.assign({}, d), { inicioManual: f }))), style: { padding: "6px 12px", borderRadius: 999, border: `1.5px solid ${nDog.inicioManual === f ? C.grn : C.bdr}`, background: nDog.inicioManual === f ? C.grn + "22" : "transparent", color: nDog.inicioManual === f ? C.grn : C.mut, fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, t)))),
-                    React.createElement("div", { style: { fontSize: 12, color: nDog.inicioManual ? C.mut : C.amb, marginTop: 4, lineHeight: 1.4 } }, nDog.inicioManual ? (nDog.inicioManual > T ? "No se generan paseos antes de esa fecha." : "Ya lo venías paseando: sirve para la antigüedad. No se generan paseos hacia atrás.") : "Obligatorio. Si todavía no empieza, poné el día que arranca.")),
+                    React.createElement("div", { id: "pc-alta-primer-ayuda", style: { fontSize: 12, color: C.mut, marginTop: 4, lineHeight: 1.4 } }, textoPrimerPaseo(nDog.inicioManual, T))),
                 para.paseo && React.createElement(DogGrpsEd, { draft: nDog, set: setNDog, gg: gg, setGG: setGG, cfg: cfg, abierto: true, embebido: true, enLinea: true, habitual: cobroHabitual(mDogs, cfg) }),
                 React.createElement("button", { id: "pc-alta-mas", onClick: () => setAltaMas(v => !v), style: { display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", textAlign: "left", gap: 8, padding: "10px 12px", borderRadius: 10, border: `1px dashed ${C.bdr}`, background: "transparent", color: C.mut, fontSize: 13, fontWeight: 700, cursor: "pointer" } },
                     React.createElement("span", null, "Más datos (opcional): raza, notas, nacimiento"),
@@ -18041,17 +18313,7 @@ function Clientes({ enPC, svc, setGuarderias, setAdiestramiento, onAbrirAcuerdos
                         React.createElement("label", { style: LBL }, "Fecha de nacimiento (opcional)"),
                         React.createElement("input", { type: "date", value: nDog.fechaNacimiento || "", max: T, onChange: e => setNDog(d => (Object.assign(Object.assign({}, d), { fechaNacimiento: e.target.value }))), style: INP }),
                         nDog.fechaNacimiento && edadTxt(nDog.fechaNacimiento) && React.createElement("div", { style: { fontSize: 12, color: C.grn, marginTop: 4, fontWeight: 700 } }, "Edad: " + edadTxt(nDog.fechaNacimiento))))),
-            !altaOk.ok && nDog.name && (() => {
-                const aFecha = para.paseo && !nDog.inicioManual;
-                return (React.createElement("div", { id: "pc-alta-falta", onClick: aFecha ? () => { try {
-                        const el = document.getElementById("pc-alta-primer");
-                        if (el)
-                            el.scrollIntoView({ block: "start", behavior: "smooth" });
-                        setTimeout(() => { const i = document.getElementById("pc-alta-primer-in"); if (i)
-                            i.focus(); }, 350);
-                    }
-                    catch (e) { } } : undefined, style: { fontSize: 12, color: C.amb, background: C.amb + "11", border: `1px solid ${C.amb}44`, borderRadius: 10, padding: "9px 11px", marginTop: 12, lineHeight: 1.4, cursor: aFecha ? "pointer" : "default" } }, altaOk.falta + (aFecha ? " Está arriba, en 🐾 Paseo: tocá acá para ir." : "")));
-            })(),
+            !altaOk.ok && nDog.name && React.createElement("div", { id: "pc-alta-falta", style: { fontSize: 12, color: C.amb, background: C.amb + "11", border: `1px solid ${C.amb}44`, borderRadius: 10, padding: "9px 11px", marginTop: 12, lineHeight: 1.4 } }, altaOk.falta),
             React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 16 } },
                 React.createElement("button", { onClick: () => setAddD(false), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar"),
                 React.createElement("button", { onClick: () => doAddDog(sel), disabled: !altaOk.ok, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, opacity: altaOk.ok ? 1 : .45, cursor: altaOk.ok ? "pointer" : "not-allowed" }) }, para.estadia ? "Añadir y cargar estadía" : (para.clases ? "Añadir y cargar clases" : "Añadir"))))),
@@ -18306,10 +18568,54 @@ function metricasPaseosPorMes(paseos, mDogs) {
     });
     return m;
 }
-// avisosStats: "Para mirar" del Resumen. El cliente que se enfrió (pasó más del
-// doble de su ritmo sin pasear, mínimo 7 días) y el perro con más cancelaciones
-// del cliente. Misma regla que antes tenían Stats > Clientes y Stats > Perros.
-function avisosStats(clStats, dogStats, hoy) {
+// cxlRecientesPerro (27/11/2026, Matías: "esta hace un montón y el perro ya está saliendo con normalidad"). Antes el
+// aviso contaba TODA la historia y salía con 1 sola cancelación: no se iba nunca. Ahora mira las últimas 4 semanas
+// (hoy incluido), sin las compensadas con +Paseo. `prog` = los paseos que tenían que salir en esa ventana (misma
+// cuenta que el % de asistencia). `sinCobrar` = precio de las que no se cobraron (los planes fijos tienen precio 0:
+// ahí no se pierde plata). `despues` = paseos hechos después de la última cancelación. `firma` = id de la última.
+const CXL_VENTANA = 28, CXL_MIN = 3, CXL_NORMAL = 2;
+function cxlRecientesPerro(dp, comp, hoy) {
+    const desde = addDays(hoy, -(CXL_VENTANA - 1));
+    const esComp = p => !!(comp && comp.has && comp.has(p.id));
+    const en = (dp || []).filter(p => p && p.fecha >= desde && p.fecha <= hoy);
+    const cxl = en.filter(p => p.status === "cancelado" && p.cancelBy === "client" && !esComp(p)).sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+    const prog = en.filter(p => {
+        if (p.status === "ausente")
+            return false;
+        if (p.status === "cancelado" && p.cancelBy === "me")
+            return false;
+        if (esCxlExterna(p))
+            return false;
+        if (p.status === "cancelado" && esComp(p))
+            return false;
+        return p.status !== "programado" || p.fecha < hoy;
+    }).length;
+    const ult = cxl.length ? cxl[cxl.length - 1] : null;
+    const despues = ult ? (dp || []).filter(p => p && p.status === "completado" && p.fecha > ult.fecha && p.fecha <= hoy).length : 0;
+    const sinCobrar = cxl.filter(p => !cxlCobrable(p)).reduce((s, p) => s + (Number(p.price) || 0), 0);
+    return { n: cxl.length, prog, fechas: cxl.map(p => p.fecha), sinCobrar, despues, firma: ult ? String(ult.id) : "" };
+}
+// Avisa con 3 o más en 4 semanas, si son al menos 1 de cada 4 paseos, y mientras no haya 2 paseos hechos después.
+function cxlParaMirar(r) { return !!r && r.n >= CXL_MIN && r.n * 4 >= r.prog && r.despues < CXL_NORMAL; }
+function listaFechasCortas(fs) { const a = (fs || []).map(fechaCorta); return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " y " + a[a.length - 1]; }
+// Los clientes que vienen cancelando (cxlParaMirar), con sus perros juntos. Sin mirar "Ya lo hablé".
+function gruposCxl(dogStats) {
+    const porCli = {};
+    (dogStats || []).forEach(x => {
+        if (!x || !x.dog || x.dog.baja || !cxlParaMirar(x.cxlRec))
+            return;
+        const k = "cxl:" + ((x.cl && x.cl.id) || ("d" + x.dog.id));
+        (porCli[k] = porCli[k] || { k, cl: x.cl || null, xs: [] }).xs.push(x);
+    });
+    return Object.values(porCli).map(g => {
+        const xs = g.xs.slice().sort((a, b) => b.cxlRec.n - a.cxlRec.n);
+        return Object.assign(Object.assign({}, g), { xs, top: xs[0].cxlRec, firma: xs.map(x => x.dog.id + ":" + x.cxlRec.firma).sort().join(","), fechas: [...new Set([].concat(...xs.map(x => x.cxlRec.fechas)))].sort(), sinCobrar: xs.reduce((s, x) => s + x.cxlRec.sinCobrar, 0) });
+    });
+}
+// avisosStats: "Para mirar" del Resumen. El cliente que se enfrió (pasó más del doble de su ritmo sin pasear,
+// mínimo 7 días) y el cliente que viene cancelando (cxlParaMirar, juntando sus perros). `hablado` =
+// cfg.mirarHablado {clave: firma}: "Ya lo hablé" lo saca hasta que el cliente vuelva a cancelar.
+function avisosStats(clStats, dogStats, hoy, hablado) {
     const out = [];
     // Los perros que "Dejaron de venir" (dog.baja, BUG-098) no cuentan: ni en el nombre ni en las veces (21/11/2026).
     const vivos = cs => (cs.cd || []).filter(d => d && !d.baja);
@@ -18328,11 +18634,31 @@ function avisosStats(clStats, dogStats, hoy) {
         out.push({ tipo: "enfrio", cl: c.cs.cl, perros: vivos(c.cs).map(x => x.name).join(", "),
             texto: vivos(c.cs).map(x => x.name).join(", ") + " no pasea hace " + c.dias + " días", detalle: "Venía " + c.veces + " veces por semana." });
     }
-    const peor = (dogStats || []).filter(x => !(x && x.dog && x.dog.baja)).slice().sort((a, b) => (b.cxlCli || 0) - (a.cxlCli || 0))[0];
-    if (peor && peor.cxlCli > 0)
-        out.push({ tipo: "cancela", cl: peor.cl || null, perros: peor.dog.name,
-            texto: peor.dog.name + ": " + peor.cxlCli + (peor.cxlCli === 1 ? " cancelación" : " cancelaciones") + " del cliente", detalle: "Capaz vale la pena hablarlo." });
+    const hab = hablado || {};
+    const peso = g => g.top.n / Math.max(1, g.top.prog);
+    const gs = gruposCxl(dogStats)
+        .filter(g => hab[g.k] !== g.firma).sort((a, b) => peso(b) - peso(a) || b.top.n - a.top.n);
+    if (gs.length) {
+        const g = gs[0];
+        const nom = g.xs.map(x => x.dog.name);
+        const nombres = nom.length < 2 ? nom[0] : nom.slice(0, -1).join(", ") + " y " + nom[nom.length - 1];
+        const resto = gs.length - 1;
+        out.push({ tipo: "cancela", cl: g.cl, perros: nombres, dogId: g.xs[0].dog.id, k: g.k, firma: g.firma,
+            texto: nombres + ": el cliente canceló " + g.top.n + " de " + g.top.prog + " paseos en las últimas 4 semanas",
+            detalle: "Canceló el " + listaFechasCortas(g.fechas) + "." + (g.sinCobrar > 0 ? " Sin cobrar: " + $(g.sinCobrar) + "." : "") + (resto > 0 ? " Y " + resto + (resto === 1 ? " cliente más así." : " clientes más así.") : "") });
+    }
     return out;
+}
+// "Ya lo hablé": guarda la firma de ese aviso y limpia las de clientes que ya no vienen cancelando (así cfg no
+// crece). vigentes = gruposCxl(dogStats), con los ya hablados incluidos.
+function hablarMirar(hablado, a, vigentes) {
+    const o = {};
+    const vk = new Set((vigentes || []).map(x => x && x.k).filter(Boolean));
+    Object.keys(hablado || {}).forEach(k => { if (vk.has(k))
+        o[k] = hablado[k]; });
+    if (a && a.k)
+        o[a.k] = String(a.firma);
+    return o;
 }
 // fechaCorta: "2026-09-27" → "27/9"; rangoCorto: "27/9 al 3/10".
 function fechaCorta(f) { return Number(String(f).slice(8, 10)) + "/" + Number(String(f).slice(5, 7)); }
@@ -18563,7 +18889,8 @@ function diaMasCargado(paseos, ym) {
         return { dias, perrosProm: dias ? Math.round(x.n / dias * 10) / 10 : 0, minsProm: fm.length ? Math.round(fm.reduce((a, b) => a + b, 0) / fm.length) : 0 };
     });
 }
-function Stats({ svc, waTpl, paseos, clients, selWk, onWk, selMo, onMo, sec, onSec, mDogs, routes, gg, guarderias, adiestramiento, edgeMemory, ajustes, congeladas, ajPeriodo, lugares, velMin, ventas, setVentas, enPC }) {
+function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onWk, selMo, onMo, sec, onSec, mDogs, routes, gg, guarderias, adiestramiento, edgeMemory, ajustes, congeladas, ajPeriodo, lugares, velMin, ventas, setVentas, enPC }) {
+    const waOk = svcVe(svc, "wa");
     const T = td();
     // View-model: toda la derivación global vive acá. Función pura, testeable.
     const vm = useMemo(() => buildStatsViewModel({ clients, mDogs, paseos, selWk, selMo, hoy: T, congeladas, ajPeriodo }), [clients, mDogs, paseos, selWk, selMo, T, congeladas, ajPeriodo]);
@@ -18575,7 +18902,8 @@ function Stats({ svc, waTpl, paseos, clients, selWk, onWk, selMo, onMo, sec, onS
     const rsSem = useMemo(() => resumenStatsPeriodo(dPlata, wr.from, wr.to), [dPlata, wr.from, wr.to]);
     const hist = useMemo(() => historialCobrado(dPlata, T), [dPlata, T]);
     const cmp = useMemo(() => comparaMesAnterior(dPlata, selMo, T), [dPlata, selMo, T]);
-    const avisos = useMemo(() => avisosStats(clStats, dogStats, T), [clStats, dogStats, T]);
+    const hablado = cfg && cfg.mirarHablado;
+    const avisos = useMemo(() => avisosStats(clStats, dogStats, T, hablado), [clStats, dogStats, T, hablado]);
     const isCurW = wr.from === wkRange(T).from;
     const isCurM = selMo === T.slice(0, 7);
     // ── Período (Semana / Mes) ───────────────────────────────────────────────
@@ -18648,8 +18976,10 @@ function Stats({ svc, waTpl, paseos, clients, selWk, onWk, selMo, onMo, sec, onS
         React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt, marginBottom: 4 } }, "👀 Para mirar"),
         avisos.map((a, i) => (React.createElement("div", { key: i, className: "pc-mirar-fila", style: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: i ? `1px solid ${C.amb}33` : "none" } },
             React.createElement("div", { style: { flex: 1, minWidth: 0 } },
-                React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: C.txt } }, a.texto),
-                React.createElement("div", { style: { fontSize: 12, color: "#fcd34d" } }, (a.cl && a.cl.name ? a.cl.name + ". " : "") + a.detalle)),
+                React.createElement("div", { className: a.tipo === "cancela" && onGoFicha ? "pc-mirar-ficha" : undefined, onClick: a.tipo === "cancela" && onGoFicha ? () => onGoFicha(a.dogId) : undefined, style: { cursor: a.tipo === "cancela" && onGoFicha ? "pointer" : "default" } },
+                    React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: C.txt } }, a.texto),
+                    React.createElement("div", { style: { fontSize: 12, color: "#fcd34d" } }, (a.cl && a.cl.name ? a.cl.name + ". " : "") + a.detalle)),
+                a.tipo === "cancela" && setCfg && React.createElement("button", { className: "pc-mirar-hablado", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { mirarHablado: hablarMirar(c && c.mirarHablado, a, gruposCxl(dogStats)) }))), style: { marginTop: 6, background: "transparent", border: `1px solid ${C.amb}66`, borderRadius: 14, color: "#fcd34d", fontSize: 12, fontWeight: 700, padding: "5px 12px", cursor: "pointer", fontFamily: "inherit" } }, "Ya lo hablé")),
             a.cl && a.cl.phone && React.createElement("button", { "aria-label": "Escribirle por WhatsApp", onClick: () => abrirWa(a.cl.phone, fillTemplate(tplWa(waTpl, "mirar"), { cliente: a.cl.name, perro: a.perros }), "¿Cómo anda?", "💬"), style: { flexShrink: 0, width: 40, height: 40, borderRadius: "50%", border: `1px solid ${C.grn}88`, background: "transparent", fontSize: 18, cursor: "pointer" } }, "💬")))))) : null);
     const histVisible = hist.filter(h => h.ym <= selMo).slice(-6);
     return (React.createElement("div", null,
@@ -19579,7 +19909,7 @@ function TutoCliente({ onClose, onCreate, gg }) {
     const hayGrupos = gg && gg.length > 0;
     const grp = gg && gg.find(g => g.id === gid);
     const tog = d => setSched(s => s.includes(d) ? s.filter(x => x !== d) : [...s, d].sort((a, b) => a - b));
-    const falta = (hayGrupos && (!gid || sched.length === 0 || !(monto > 0))) || !ini;
+    const falta = (hayGrupos && (!gid || sched.length === 0 || !(monto > 0)));
     const Prog = () => React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 18 } }, [0, 1, 2].map(i => React.createElement("div", { key: i, style: { flex: 1, height: 4, borderRadius: 2, background: i <= step ? C.grn : C.bdr } })));
     return (React.createElement(Modal, { onClose: onClose, title: "Tutorial: cliente y perro" },
         step === 0 && (React.createElement("div", null,
@@ -19607,9 +19937,9 @@ function TutoCliente({ onClose, onCreate, gg }) {
         step === 2 && (React.createElement("div", null,
             React.createElement(Prog, null),
             React.createElement("div", { style: { fontSize: 13, color: C.mut, marginBottom: 16, lineHeight: 1.5 } }, "Elegí qué días lo paseás y cuánto paga. Con eso se generan sus paseos solos; el recorrido lo elegís cuando quieras."),
-            React.createElement("label", { style: LBL }, "Primer paseo"),
-            React.createElement("input", { type: "date", value: ini, onChange: e => setIni(e.target.value), style: Object.assign(Object.assign({}, INP), { marginBottom: 4, border: ini ? INP.border : `1px solid ${C.amb}` }) }),
-            React.createElement("div", { style: { fontSize: 12, color: ini ? C.mut : C.amb, marginBottom: 14, lineHeight: 1.4 } }, ini ? (ini > td() ? "No se generan paseos antes de esa fecha." : "Ya lo venías paseando: sirve para la antigüedad. No se generan paseos hacia atrás.") : "Obligatorio. Si todavía no empieza, poné el día que arranca."),
+            React.createElement("label", { style: LBL }, "Primer paseo (opcional)"),
+            React.createElement("input", { type: "date", value: ini, onChange: e => setIni(e.target.value), style: Object.assign(Object.assign({}, INP), { marginBottom: 4 }) }),
+            React.createElement("div", { style: { fontSize: 12, color: C.mut, marginBottom: 14, lineHeight: 1.4 } }, textoPrimerPaseo(ini, td())),
             !hayGrupos && (React.createElement("div", { style: { fontSize: 13, color: "#fbbf24", background: "#1a1405", border: "1px dashed #fbbf2444", borderRadius: 12, padding: 12, marginBottom: 8, lineHeight: 1.4 } }, "Todavía no tenés recorridos: el perro queda sin recorrido y lo ubicás después desde la Agenda. Lo que paga no cambia.")),
             (React.createElement("div", null,
                 hayGrupos && React.createElement("label", { style: LBL }, "Recorrido (opcional)"),
@@ -19897,6 +20227,7 @@ function App() {
     }, [cfgRaw && cfgRaw.avisoNube]);
     const cfg = useMemo(() => (Object.assign(Object.assign({}, DEFAULT_CFG), (cfgRaw || {}))), [cfgRaw]);
     const svc = useMemo(() => serviciosActivos(cfg, { guarderias, adiestramiento, ventas, dogs }, T), [cfg, guarderias, adiestramiento, ventas, dogs, T]);
+    waArmadosHost = svc.wa !== false;
     // Tamaño de texto: aplica cfg.textScale como `zoom` sobre el <html>. Va sobre el
     // documento entero (no sobre #root) para que también alcance a los modales y a las
     // capas position:fixed, que si no quedarían con la letra chica.
@@ -20694,7 +21025,137 @@ function App() {
     // BUG-071 (04/11/2026): el "Te deben" del encabezado = la lista de Cobros de esta semana (quienTeDebe:
     // lo de la semana + lo de antes, paseos, estadías y clases). FUENTE ÚNICA. Antes sumaba por su lado
     // y le faltaban los paseos que quedaron debiendo de semanas anteriores (Vero, $63.000).
-    const teDebenHdr = useMemo(() => { const q = quienTeDebe({ clients, mDogs, paseos: realPs, guarderias, adiestramiento, from: wk.from, to: wk.to, ajustes, congeladas, ajPeriodo }); return q.totalPeriodo + q.totalAntes; }, [clients, mDogs, realPs, guarderias, adiestramiento, wk.from, wk.to, ajustes, congeladas, ajPeriodo]);
+    const qHdr = useMemo(() => quienTeDebe({ clients, mDogs, paseos: realPs, guarderias, adiestramiento, from: wk.from, to: wk.to, ajustes, congeladas, ajPeriodo }), [clients, mDogs, realPs, guarderias, adiestramiento, wk.from, wk.to, ajustes, congeladas, ajPeriodo]);
+    const teDebenHdr = qHdr.totalPeriodo + qHdr.totalAntes;
+    // "Te deben" desplegable (02/12/2026, Matías: "un desplegable con quienes te deben y botón de cobro"): la MISMA lista
+    // de Cobros (qHdr). "Cobrar" lleva a Cobros con la ficha de ese cliente y su cobro ya abierto (cobrarFoco).
+    const [verDeben, setVerDeben] = useState(false);
+    const [cobrarFoco, setCobrarFoco] = useState(null);
+    const cobrarDesdeHdr = cid => { setVerDeben(false); setClienteFoco(cid); setCobrarFoco(cid); setTab("cobros"); };
+    // Mis atajos: lo que abre cada botón. Una opción de la lista (texto) o una pantalla guardada navegando (nav).
+    const [cliModoFoco, setCliModoFoco] = useState(null);
+    const [cliFichaFoco, setCliFichaFoco] = useState(null);
+    const [agendaForm, setAgendaForm] = useState(null);
+    const [cliPerroFoco, setCliPerroFoco] = useState(null);
+    const irNav = n => {
+        setShowWaTpl(false);
+        setShowCfg(false);
+        if (n.form === "cliente") {
+            setTab("clientes");
+            setAddCl(true);
+            return;
+        }
+        if (n.form === "paseo") {
+            setTab("agenda");
+            setNWalk(w => (Object.assign(Object.assign({}, w), { fecha: T, que: null })));
+            setAddWalk(T);
+            return;
+        }
+        if (n.form === "estadia") {
+            setTab("agenda");
+            setNGuard(g => (Object.assign(Object.assign({}, g), { fecha: T, desde: T, hasta: T, pago: undefined, sena: "" })));
+            setAddGuard(T);
+            return;
+        }
+        if (n.form === "clase") {
+            setTab("agenda");
+            openAddClase(T);
+            return;
+        }
+        if (n.form === "venta") {
+            setTab("agenda");
+            setAgendaForm("venta");
+            return;
+        }
+        if (n.form === "perro") {
+            setCliPerroFoco(n.cid || null);
+            setTab("clientes");
+            return;
+        }
+        if (n.menu === "mensajes") {
+            setShowWaTpl(true);
+            return;
+        }
+        if (n.menu === "config") {
+            setShowCfg(true);
+            return;
+        }
+        if (n.tab === "stats") {
+            setSec(n.sec || "resumen");
+            setTab("stats");
+        }
+        else if (n.tab === "clientes") {
+            if (n.cid)
+                setCliFichaFoco(n.cid);
+            else
+                setCliModoFoco(n.cliModo === "wa" ? "wa" : "lista");
+            setTab("clientes");
+        }
+        else if (n.tab === "cobros") {
+            setClienteFoco(n.cid || null);
+            setTab("cobros");
+        }
+        else
+            setTab("agenda");
+        try {
+            window.scrollTo(0, 0);
+        }
+        catch (e) { }
+    };
+    const irAtajo = a => {
+        if (a && typeof a === "object" && a.nav) {
+            irNav(a.nav);
+            return;
+        }
+        const k = a;
+        if (k === "clientes")
+            irNav({ tab: "clientes", cliModo: "lista" });
+        else if (k === "wa")
+            irNav({ tab: "clientes", cliModo: "wa" });
+        else if (k === "mensajes")
+            irNav({ menu: "mensajes" });
+        else if (k === "cobros")
+            irNav({ tab: "cobros" });
+        else if (k === "plata")
+            irNav({ tab: "stats", sec: "plata" });
+        else if (k === "resumen")
+            irNav({ tab: "stats", sec: "resumen" });
+    };
+    // "🧭 Ir a la pantalla": barra abajo hasta que toca ⭐ Guardar acá. Clientes y Cobros cuentan qué ficha está abierta.
+    const [capturaAtajo, setCapturaAtajo] = useState(null);
+    const [subPant, setSubPant] = useState({});
+    const [abrirAtajos, setAbrirAtajos] = useState(false);
+    const avisaPantalla = (t, x) => setSubPant(s => (s[t] && s[t].cid === x.cid && s[t].cliModo === x.cliModo && s[t].form === x.form) ? s : Object.assign(Object.assign({}, s), { [t]: x }));
+    const navAhora = navActual({ tab, sec, showWaTpl, showCfg, sub: subPant, forms: { cliente: !!addCl, paseo: !!addWalk, estadia: !!addGuard, clase: addClase === "nueva" } });
+    // Otro formulario abierto (editar algo, un cobro…): no se guarda; la barra avisa que se guarda la pantalla de atrás.
+    const [otroForm, setOtroForm] = useState(false);
+    useEffect(() => {
+        if (capturaAtajo === null) {
+            setOtroForm(false);
+            return;
+        }
+        const mirar = () => { try {
+            const hay = Array.from(document.querySelectorAll("div")).some(e => e.style && e.style.position === "fixed" && /rgba\(0, 0, 0, 0\.8\)/.test(e.style.background || "") && e.id !== "pc-captura-atajo");
+            setOtroForm(hay);
+        }
+        catch (e) { } };
+        mirar();
+        const t = setInterval(mirar, 400);
+        return () => clearInterval(t);
+    }, [capturaAtajo]);
+    const guardarCaptura = () => {
+        const i = capturaAtajo;
+        setCfg(c => setAtajo(c, i, { nav: navAhora }));
+        setCapturaAtajo(null);
+        setShowWaTpl(false);
+        setShowCfg(false);
+        setAddCl(false);
+        setAddWalk(null);
+        setAddGuard(null);
+        setAddClase(null);
+        setTab("agenda");
+        setAbrirAtajos(true);
+    };
     // Aporte de ADIESTRAMIENTO (clases) al "Cobrado este mes" del header: caja del mes.
     // Mismo criterio que Cobros/Stats (buildAdiestraPeriodo). Faltaba y por eso el header
     // no coincidía con Cobros. No toca el motor.
@@ -21450,8 +21911,10 @@ function App() {
             React.createElement("button", { id: "pc-mudado-otra-vez", onClick: mudarme, disabled: mudando, style: { marginTop: 26, background: "none", border: "none", color: C.dim, fontSize: 12, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" } }, mudando ? "Pasando tus datos..." : "¿Algo salió mal? Volver a pasar mis datos")));
     if (!onboardingDone)
         return (React.createElement(Onboarding, { onComplete: () => { setOnboardingDone(true); if (!(dogs || []).length)
-                setPrimeros({ inicio: T, cerrado: false }); }, onSkip: () => { setOnboardingDone(true); if (!(dogs || []).length)
-                setPrimeros({ inicio: T, cerrado: false }); }, onServicios: sv => setCfg(c => (Object.assign(Object.assign({}, c), { servicios: sv, avisoServicios: true }))), onCobro: op => setCfg(c => (Object.assign(Object.assign({}, c), { cobroInicial: op }))), onCreateGroup: ({ name, startTime, tipoCobro }) => { const g = { id: "gg_" + uid(), name, startTime, origin: "", destination: "", minPorKm: 15 }; setGG(gs => [...gs, g]); saveLS("pc_groups", [...gg, g]); }, onCreateClient: () => { setTab("clientes"); setAddCl(true); }, onYaUso: nubeEsLink ? () => { setOnboardingDone(true); setCuentaAbierta(true); } : null, onPaso: marcarBv }));
+                setPrimeros({ inicio: T, cerrado: false }); if (!(clients || []).length)
+                setCfg(c => (c && (c.uso || c.nivel)) ? c : Object.assign(Object.assign({}, c), { uso: { wa: false, rut: false } })); }, onSkip: () => { setOnboardingDone(true); if (!(dogs || []).length)
+                setPrimeros({ inicio: T, cerrado: false }); if (!(clients || []).length)
+                setCfg(c => (c && (c.uso || c.nivel)) ? c : Object.assign(Object.assign({}, c), { uso: { wa: false, rut: false } })); }, onServicios: sv => setCfg(c => (Object.assign(Object.assign({}, c), { servicios: sv, avisoServicios: true }))), onCobro: op => setCfg(c => (Object.assign(Object.assign({}, c), { cobroInicial: op }))), onCreateGroup: ({ name, startTime, tipoCobro }) => { const g = { id: "gg_" + uid(), name, startTime, origin: "", destination: "", minPorKm: 15 }; setGG(gs => [...gs, g]); saveLS("pc_groups", [...gg, g]); }, onCreateClient: () => { setTab("clientes"); setAddCl(true); }, onYaUso: nubeEsLink ? () => { setOnboardingDone(true); setCuentaAbierta(true); } : null, onPaso: marcarBv }));
     // Auditoría 09/11 (#3, #7): con Primeros pasos a la vista, el aviso de servicios ("Nuevo:", pensado para
     // usuarios viejos) y el de backup no se muestran: ya son pasos de la lista.
     const ppVisible = mostrarPrimeros(primeros, pasosPP, cfg && cfg.avisosCerrados);
@@ -21461,7 +21924,7 @@ function App() {
         // ✕ propia solo de las sugerencias (AVISOS_OFERTA, "no me interesa"); las demás se sacan al círculo (25/11/2026).
         cerrar: a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNubeEntrar: true }))) : a.k === "nube" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))) : a.k === "svc" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))) : null })));
     const cerradosAv = (cfg && cfg.avisosCerrados) || {};
-    const pendVig = pendientesCirculo([...avisosApp, ...avisosBase, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T })], pasosPP, primeros);
+    const pendVig = pendientesCirculo([...avisosApp, ...avisosBase, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })], pasosPP, primeros);
     const pendTodos = pendVig.filter(x => !avisoBorrado(cerradosAv, x));
     const nPend = pendTodos.length;
     const sacarAv = x => setCfg(c => (Object.assign(Object.assign({}, c), { avisosCerrados: cerrarAviso(c && c.avisosCerrados, x, pendVig) })));
@@ -21600,11 +22063,32 @@ function App() {
                         React.createElement("div", { style: { textAlign: "right", flex: "1 1 90px", minWidth: 0 } },
                             React.createElement("div", { style: { fontSize: 12, color: C.mut, whiteSpace: "nowrap" } }, hdrCompacto ? "Cobrado" : "Cobrado este mes"),
                             React.createElement("div", { style: { fontSize: 18, fontWeight: 800, color: C.grn } }, $(totCob + estCobMes + adiCobMes + ventasMes)))),
-                    React.createElement("div", { id: "pc-hdr-nums", "data-compacto": hdrCompacto ? "1" : "0", style: { display: hdrCompacto ? "grid" : "flex", gridTemplateColumns: "minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.3fr)", flexWrap: "wrap", gap: hdrCompacto ? 6 : 8, marginTop: hdrCompacto ? 8 : 12 } }, [{ l: "Paseos hoy", v: hoyN, icon: "agenda" }, { l: "Clientes", v: clients.filter(c => !c.archivado).length, icon: "clientes" }, { l: "Te deben", v: $(teDebenHdr), icon: "cobros" }].map(s => (React.createElement("div", { key: s.l, style: { flex: "1 1 80px", background: "rgba(255,255,255,.07)", borderRadius: 12, padding: hdrCompacto ? "5px 4px" : "10px 6px", textAlign: "center", border: `1px solid ${C.bdr}`, minWidth: 0 } },
+                    React.createElement("div", { id: "pc-hdr-nums", "data-compacto": hdrCompacto ? "1" : "0", style: { display: hdrCompacto ? "grid" : "flex", gridTemplateColumns: "minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.3fr)", flexWrap: "wrap", gap: hdrCompacto ? 6 : 8, marginTop: hdrCompacto ? 8 : 12 } }, [{ l: "Paseos hoy", v: hoyN, icon: "agenda" }, { l: "Clientes", v: clients.filter(c => !c.archivado).length, icon: "clientes" }, { l: "Te deben", v: $(teDebenHdr), icon: "cobros" }].map(s => (React.createElement("div", { key: s.l, id: s.l === "Te deben" ? "pc-hdr-deben-btn" : undefined, role: s.l === "Te deben" ? "button" : undefined, "aria-expanded": s.l === "Te deben" ? verDeben : undefined, onClick: s.l === "Te deben" ? () => setVerDeben(v => !v) : undefined, style: { flex: "1 1 80px", background: s.l === "Te deben" && verDeben ? "rgba(255,255,255,.16)" : "rgba(255,255,255,.07)", borderRadius: 12, padding: hdrCompacto ? "5px 4px" : "10px 6px", textAlign: "center", border: `1px solid ${s.l === "Te deben" && verDeben ? "#86efac" : C.bdr}`, minWidth: 0, cursor: s.l === "Te deben" ? "pointer" : "default" } },
                         !hdrCompacto && React.createElement("div", { style: { marginBottom: 4, display: "flex", justifyContent: "center" } },
                             React.createElement(Icon, { name: s.icon, size: 20, color: "#86efac" })),
                         React.createElement("div", { style: { fontSize: hdrCompacto ? (s.l === "Te deben" ? 12 : 15) : (s.l === "Te deben" ? 13 : 18), fontWeight: 800, color: C.txt, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, s.v),
-                        React.createElement("div", { style: { fontSize: hdrCompacto ? 11 : 12, color: "#86efac", marginTop: hdrCompacto ? 0 : 2, fontWeight: 500, whiteSpace: "nowrap" } }, s.l)))))),
+                        React.createElement("div", { style: { fontSize: hdrCompacto ? 11 : 12, color: "#86efac", marginTop: hdrCompacto ? 0 : 2, fontWeight: 500, whiteSpace: "nowrap" } }, s.l + (s.l === "Te deben" ? (verDeben ? " \u25B4" : " \u25BE") : "")))))),
+                    verDeben && React.createElement("div", { id: "pc-hdr-deben", style: { marginTop: 8, background: C.card, border: `1px solid ${C.bdr}`, borderRadius: 12, padding: "6px 10px", maxHeight: "calc(var(--alto,100vh) * 0.5)", overflowY: "auto" } },
+                        qHdr.filas.length === 0 && React.createElement("div", { style: { fontSize: 13, color: C.mut, padding: "8px 2px" } }, "Nadie te debe nada esta semana."),
+                        qHdr.filas.map(f => (React.createElement("div", { key: f.cid, className: "pc-hdr-deben-fila", style: { display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: `1px solid ${C.bdr}` } },
+                            React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+                                React.createElement("div", { style: { fontSize: 14, fontWeight: 700, color: C.txt, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, f.nombre),
+                                f.perros.length > 0 && React.createElement("div", { style: { fontSize: 12, color: C.mut, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, f.perros.join(", "))),
+                            React.createElement("div", { style: { textAlign: "right", flexShrink: 0 } },
+                                React.createElement("div", { style: { fontSize: 14, fontWeight: 800, color: C.txt } }, $(f.total)),
+                                f.anterior > 0.5 && React.createElement("div", { style: { fontSize: 11, color: C.amb } }, "antes " + $(f.anterior))),
+                            React.createElement("button", { className: "pc-hdr-deben-cobrar", onClick: () => cobrarDesdeHdr(f.cid), style: { background: C.grn + "22", border: `1px solid ${C.grn}88`, color: C.grn, fontWeight: 800, borderRadius: 10, padding: "8px 10px", fontSize: 13, cursor: "pointer", flexShrink: 0 } }, "Cobrar")))),
+                        React.createElement("button", { id: "pc-hdr-deben-todo", onClick: () => { setVerDeben(false); setTab("cobros"); }, style: { width: "100%", background: "transparent", border: "none", color: C.blu, fontSize: 13, fontWeight: 700, padding: "9px 0 4px", cursor: "pointer" } }, "Ver todo en Cobros"))),
+                capturaAtajo !== null && (() => {
+                    const v = pantallaDe(navAhora, clients);
+                    return (React.createElement("div", { id: "pc-captura-atajo", style: { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: enPC ? 16 : "calc(72px + env(safe-area-inset-bottom))", width: "calc(100% - 16px)", maxWidth: 464, zIndex: 1000, background: "#1f2d24", border: `2px solid ${C.amb}`, borderRadius: 16, padding: "10px 12px", boxShadow: "0 8px 24px rgba(0,0,0,.5)" } },
+                        React.createElement("div", { style: { fontSize: 12, color: "#fcd34d", fontWeight: 700 } }, "Atajo " + (capturaAtajo + 1) + ": andá a la pantalla que querés"),
+                        React.createElement("div", { id: "pc-captura-que", style: { fontSize: 14, color: C.txt, fontWeight: 800, margin: "3px 0 8px" } }, "Se guarda: " + v.ic + " " + v.t),
+                        otroForm && !navAhora.form && !navAhora.menu && React.createElement("div", { id: "pc-captura-aviso", style: { fontSize: 12, color: "#fcd34d", margin: "-4px 0 8px", lineHeight: 1.35 } }, "Este formulario no se puede guardar: se guarda la pantalla de atrás."),
+                        React.createElement("div", { style: { display: "flex", gap: 8 } },
+                            React.createElement("button", { id: "pc-captura-cancelar", onClick: () => setCapturaAtajo(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, padding: "10px" }) }, "Cancelar"),
+                            React.createElement("button", { id: "pc-captura-guardar", onClick: guardarCaptura, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, padding: "10px", fontWeight: 800 }) }, "⭐ Guardar acá"))));
+                })(),
                 !enPC && React.createElement("div", { style: { position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: C.card, borderTop: `1px solid ${C.bdr}`, display: "flex", zIndex: 100, paddingBottom: "env(safe-area-inset-bottom,8px)" } }, NAV_TABS.map(t => {
                     const isActive = tab === t.id;
                     return (React.createElement("button", { key: t.id, onClick: () => irTab(t.id), style: { flex: 1, padding: "8px 2px 6px", border: "none", background: "none", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 } },
@@ -21635,8 +22119,14 @@ function App() {
                         React.createElement("span", { style: { fontSize: 16, flexShrink: 0 } }, guia.listo ? "✅" : "👉"),
                         React.createElement("div", { style: { flex: 1, minWidth: 0, fontSize: 13, color: C.txt, lineHeight: 1.45 } }, guia.listo || guiaPaso(guia.k)),
                         React.createElement("button", { id: "pc-guia-cerrar", "aria-label": "Cerrar", onClick: () => setGuia(null), style: { background: "none", border: "none", color: C.mut, fontSize: 15, cursor: "pointer", padding: "0 2px", flexShrink: 0 } }, "✕"))),
+                    tab === "agenda" && diaPaseadorHoy(T, cfg) && (React.createElement("div", { id: "pc-dia-paseador", style: { background: C.card, border: `1.5px solid ${C.grn}88`, borderRadius: 14, padding: "12px 12px 12px 14px", marginBottom: 14, display: "flex", alignItems: "flex-start", gap: 10 } },
+                        React.createElement("div", { style: { fontSize: 26, lineHeight: 1 } }, "🐾"),
+                        React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+                            React.createElement("div", { style: { fontSize: 15, fontWeight: 800, color: C.txt } }, "¡Feliz Día del Paseador!"),
+                            React.createElement("div", { style: { fontSize: 13, color: C.mut, marginTop: 2, lineHeight: 1.4 } }, "Hoy es tu día. Gracias por cuidar a cada perro como si fuera tuyo.")),
+                        React.createElement("button", { id: "pc-dia-paseador-cerrar", "aria-label": "Cerrar", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { diaPaseadorVisto: T.slice(0, 4) }))), style: { background: "transparent", border: "none", color: C.mut, fontSize: 18, cursor: "pointer", padding: "0 4px", flexShrink: 0 } }, "✕"))),
                     tab === "agenda" && (() => {
-                        const nov = novedadesPendientes(novVisto, (clients || []).length > 0).slice(0, 8);
+                        const nov = novedadesPendientes(novVisto, (clients || []).length > 0).slice(0, 10);
                         if (!nov.length)
                             return null;
                         return (React.createElement("div", { id: "pc-novedades", style: { background: C.card, border: `1.5px solid ${C.blu}66`, borderRadius: 14, padding: "12px 12px 8px", marginBottom: 14 } },
@@ -21666,10 +22156,11 @@ function App() {
                                 !x.hecho && React.createElement("button", { className: "pc-primeros-sacar", "aria-label": "Sacar de la Agenda", onClick: e => { e.stopPropagation(); sacarAv({ k: "pp:" + x.k, firma: "1" }); if (guia && guia.k === x.k)
                                         setGuia(null); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 15, padding: "2px 6px", cursor: "pointer", flexShrink: 0 } }, "✕"))))));
                     })(),
-                    tab === "agenda" && React.createElement(Agenda, { svc: svc, avisosApp: avisosApp, avisosBase: avisosBase, pendientes: pendVig, pide: pideAgenda, setWaTpl: setWaTpl, partes: partes, setPartes: setPartes, ventas: ventas, setVentas: setVentas, articulos: articulos, setArticulos: setArticulos, waTpl: waTpl, cfg: cfg, setCfg: setCfg, paseos: realPs, setPaseos: setPaseos, dogs: dogs, setDogs: setDogs, clients: clients, gg: gg, setGG: setGG, mDogs: mDogs, routes: routes, setRoutes: setRoutes, edgeMemory: edgeMemory, setEdgeMemory: setEdgeMemory, globalRoute: globalRoute, guarderias: guarderias, setGuarderias: setGuarderias, onGoFicha: dogId => { setDogEditFoco(dogId); setTab("clientes"); }, onAdd: f => { setNWalk(w => (Object.assign(Object.assign({}, w), { fecha: f, que: null }))); setAddWalk(f); }, onAddEstadia: f => { setNGuard(g => (Object.assign(Object.assign({}, g), { fecha: f, desde: f, hasta: f, pago: undefined, sena: "" }))); setAddGuard(f); }, onEditSerie: openEditSerie, onGoCobros: () => setTab("cobros"), onEstadiaConfirm: () => notifyUse("estadias"), adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, onAddClase: openAddClase, onEditClase: openEditClase, onRutaInforme: () => notifyUse("rutas"), congeladas: congeladas, enPC: enPC }),
-                    tab === "clientes" && React.createElement(Clientes, { cfg: cfg, setCfg: setCfg, partes: partes, setPartes: setPartes, setWaTpl: setWaTpl, svc: svc, onAbrirAcuerdos: () => { setCfgSecc("acuerdos"); setShowCfg(true); }, waTpl: waTpl, dogs: dogs, setDogs: setDogs, clients: clients, setClients: setClients, paseos: realPs, setPaseos: setPaseos, gg: gg, setGG: g => { const v = typeof g === "function" ? g(gg) : g; setGG(v); saveLS("pc_groups", v); }, mDogs: mDogs, routes: routes, edgeMemory: edgeMemory, guarderias: guarderias, setGuarderias: setGuarderias, adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, congeladas: congeladas, onEditSerie: openEditSerie, onEditClase: openEditClase, onEditEstadia: openEditEstadia, onAddEstadia: openAddEstadiaPerro, onAddClase: openAddClasePerro, onAdd: () => setAddCl(true), onGoCobros: id => { setClienteFoco(id); setTab("cobros"); }, clienteInicial: nuevoClienteId, onClienteInicialUsado: () => setNuevoClienteId(null), dogEditInicial: dogEditFoco, onDogEditConsumed: () => setDogEditFoco(null), enPC: enPC, ajustes: ajustes, ajPeriodo: ajPeriodo }),
-                    tab === "cobros" && React.createElement(Cobros, { svc: svc, ventas: ventas, paseos: realPs, setPaseos: setPaseos, clients: clients, mDogs: mDogs, guarderias: guarderias, setGuarderias: setGuarderias, adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, clienteFoco: clienteFoco, onUse: () => notifyUse("cobros"), onVolverClientes: clienteFoco ? () => { setClienteFoco(null); setTab("clientes"); } : null, ajustes: ajustes, setAjustes: setAjustes, congeladas: congeladas, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, enPC: enPC }),
-                    tab === "stats" && React.createElement(Stats, { svc: svc, waTpl: waTpl, ventas: ventas, setVentas: setVentas, velMin: (cfg && cfg.minPorKm) || 15, paseos: realPs, clients: clients, mDogs: mDogs, routes: routes, gg: gg, guarderias: guarderias, adiestramiento: adiestramiento, edgeMemory: edgeMemory, selWk: selWk, onWk: setSelWk, selMo: selMo, onMo: setSelMo, sec: sec, onSec: setSec, ajustes: ajustes, congeladas: congeladas, ajPeriodo: ajPeriodo, lugares: cfgLugares(cfg), enPC: enPC })),
+                    tab === "agenda" && React.createElement(Agenda, { onAtajo: irAtajo, onCapturarAtajo: i => { setCapturaAtajo(i); }, abrirForm: agendaForm, onAbrirFormUsado: () => setAgendaForm(null), onPantalla: x => avisaPantalla("agenda", x), abrirAtajos: abrirAtajos, onAbrirAtajosUsado: () => setAbrirAtajos(false), svc: svc, avisosApp: avisosApp, avisosBase: avisosBase, pendientes: pendVig, pide: pideAgenda, setWaTpl: setWaTpl, partes: partes, setPartes: setPartes, ventas: ventas, setVentas: setVentas, articulos: articulos, setArticulos: setArticulos, waTpl: waTpl, cfg: cfg, setCfg: setCfg, paseos: realPs, setPaseos: setPaseos, dogs: dogs, setDogs: setDogs, clients: clients, gg: gg, setGG: setGG, mDogs: mDogs, routes: routes, setRoutes: setRoutes, edgeMemory: edgeMemory, setEdgeMemory: setEdgeMemory, globalRoute: globalRoute, guarderias: guarderias, setGuarderias: setGuarderias, onGoFicha: dogId => { setDogEditFoco(dogId); setTab("clientes"); }, onAdd: f => { setNWalk(w => (Object.assign(Object.assign({}, w), { fecha: f, que: null }))); setAddWalk(f); }, onAddEstadia: f => { setNGuard(g => (Object.assign(Object.assign({}, g), { fecha: f, desde: f, hasta: f, pago: undefined, sena: "" }))); setAddGuard(f); }, onEditSerie: openEditSerie, onGoCobros: () => setTab("cobros"), onEstadiaConfirm: () => notifyUse("estadias"), adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, onAddClase: openAddClase, onEditClase: openEditClase, onRutaInforme: () => notifyUse("rutas"), congeladas: congeladas, enPC: enPC }),
+                    tab === "clientes" && React.createElement(Clientes, { cfg: cfg, setCfg: setCfg, partes: partes, setPartes: setPartes, setWaTpl: setWaTpl, svc: svc, onAbrirAcuerdos: () => { setCfgSecc("acuerdos"); setShowCfg(true); }, waTpl: waTpl, dogs: dogs, setDogs: setDogs, clients: clients, setClients: setClients, paseos: realPs, setPaseos: setPaseos, gg: gg, setGG: g => { const v = typeof g === "function" ? g(gg) : g; setGG(v); saveLS("pc_groups", v); }, mDogs: mDogs, routes: routes, edgeMemory: edgeMemory, guarderias: guarderias, setGuarderias: setGuarderias, adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, congeladas: congeladas, onEditSerie: openEditSerie, onEditClase: openEditClase, onEditEstadia: openEditEstadia, onAddEstadia: openAddEstadiaPerro, onAddClase: openAddClasePerro, onAdd: () => setAddCl(true), onGoCobros: id => { setClienteFoco(id); setTab("cobros"); }, clienteInicial: nuevoClienteId, onClienteInicialUsado: () => setNuevoClienteId(null), dogEditInicial: dogEditFoco, onDogEditConsumed: () => setDogEditFoco(null), enPC: enPC, modoInicial: cliModoFoco, onModoInicialUsado: () => setCliModoFoco(null), fichaInicial: cliFichaFoco, onFichaInicialUsado: () => setCliFichaFoco(null), perroNuevoDe: cliPerroFoco, onPerroNuevoUsado: () => setCliPerroFoco(null), onPantalla: x => avisaPantalla("clientes", x), ajustes: ajustes, ajPeriodo: ajPeriodo }),
+                    tab === "cobros" && React.createElement(Cobros, { onPantalla: x => avisaPantalla("cobros", x), cobrarFoco: cobrarFoco, onCobrarFocoUsado: () => setCobrarFoco(null), svc: svc, ventas: ventas, paseos: realPs, setPaseos: setPaseos, clients: clients, mDogs: mDogs, guarderias: guarderias, setGuarderias: setGuarderias, adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, clienteFoco: clienteFoco, onUse: () => notifyUse("cobros"), onVolverClientes: clienteFoco ? () => { setClienteFoco(null); setTab("clientes"); } : null, ajustes: ajustes, setAjustes: setAjustes, congeladas: congeladas, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, enPC: enPC }),
+                    tab === "stats" && React.createElement(Stats, { svc: svc, cfg: cfg, setCfg: setCfg, onGoFicha: dogId => { setDogEditFoco(dogId); setTab("clientes"); }, waTpl: waTpl, ventas: ventas, setVentas: setVentas, velMin: (cfg && cfg.minPorKm) || 15, paseos: realPs, clients: clients, mDogs: mDogs, routes: routes, gg: gg, guarderias: guarderias, adiestramiento: adiestramiento, edgeMemory: edgeMemory, selWk: selWk, onWk: setSelWk, selMo: selMo, onMo: setSelMo, sec: sec, onSec: setSec, ajustes: ajustes, congeladas: congeladas, ajPeriodo: ajPeriodo, lugares: cfgLugares(cfg), enPC: enPC }),
+                    capturaAtajo !== null && React.createElement("div", { id: "pc-captura-espacio", style: { height: 150 } })),
                 showTutos && (() => {
                     const pr = progresoTutos(tutosVistos, svc);
                     const abrir = k => {
@@ -21778,6 +22269,24 @@ function App() {
                                         React.createElement("button", { id: a.id === "general" ? "pc-cfg-reglas" : undefined, className: "pc-cfg-acuerdo-ver", onClick: () => setReglasWiz({ aid: a.id, i: 0, fin: rr.n > 0 }), style: Object.assign(Object.assign({}, BR(rr.n ? "secundario" : "primario", false)), { padding: "7px 12px", fontSize: 12 }) }, rr.n ? "Ver" : "Responder")));
                                 }),
                                 React.createElement("button", { id: "pc-cfg-acuerdo-nuevo", onClick: () => setReglasWiz({ nuevo: true, nombre: "" }), style: { width: "100%", marginTop: 6, padding: "9px", borderRadius: 10, border: `1px dashed ${C.grn}88`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer" } }, "＋ Crear otro acuerdo")))),
+                        G("nivel", "📶", "Cuánto de la app usás", usoTexto(svcAct), React.createElement(React.Fragment, null,
+                            React.createElement("div", { style: { fontSize: 12.5, color: C.mut, padding: "8px 0", lineHeight: 1.45 } }, "Prendé solo lo que uses. Apagar no borra nada: si lo volvés a prender, está todo como estaba."),
+                            React.createElement("div", { id: "pc-cfg-uso-base", style: FILA },
+                                React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
+                                    React.createElement("span", { style: { fontSize: 20 } }, "🌱"),
+                                    React.createElement("span", { style: { flex: 1, minWidth: 0 } },
+                                        React.createElement("span", { style: { display: "block", fontSize: 14, fontWeight: 700 } }, "Base"),
+                                        React.createElement("span", { style: { display: "block", fontSize: 12, color: C.mut } }, "Siempre: tus clientes, la agenda y la plata.")))),
+                            USO_OPC.map(([k, ic, t, d]) => {
+                                const on = !!svcAct[k];
+                                return (React.createElement("div", { key: k, style: FILA },
+                                    React.createElement("button", { className: "pc-cfg-uso", "data-k": k, "data-on": on ? "1" : "0", onClick: () => setCfg(c => setUso(c, k, !on)), style: { display: "flex", alignItems: "center", gap: 10, width: "100%", background: "transparent", border: "none", color: C.txt, cursor: "pointer", padding: 0, textAlign: "left", fontFamily: "inherit" } },
+                                        React.createElement("span", { style: { fontSize: 20 } }, ic),
+                                        React.createElement("span", { style: { flex: 1, minWidth: 0 } },
+                                            React.createElement("span", { style: { display: "block", fontSize: 14, fontWeight: 700 } }, t),
+                                            React.createElement("span", { style: { display: "block", fontSize: 12, color: C.mut } }, d)),
+                                        React.createElement("span", { style: { width: 22, height: 22, borderRadius: 6, border: `1.5px solid ${on ? C.grn : C.dim}`, background: on ? C.grn : "transparent", color: C.bg, fontWeight: 900, fontSize: 14, lineHeight: "20px", textAlign: "center", flexShrink: 0 } }, on ? "✓" : ""))));
+                            }))),
                         G("servicios", "🧩", "Servicios que das", svcAct.todos ? "Todos a la vista" : ("Paseos" + SERVICIOS.filter(([k]) => svcAct[k]).map(([, , t]) => " · " + t.split(" ")[0]).join("")), React.createElement(React.Fragment, null,
                             React.createElement("div", { style: { fontSize: 12.5, color: C.mut, padding: "8px 0", lineHeight: 1.45 } }, "La app te muestra solo lo que tildes. Esconder no borra nada: si lo volvés a tildar, aparece todo como estaba."),
                             SERVICIOS.map(([k, ic, t, d]) => {
@@ -22063,7 +22572,7 @@ function App() {
                         [{ k: "name", l: "Nombre", p: "Maria Garcia" }, { k: "phone", l: "WhatsApp", p: "11 1234-5678" }, { k: "address", l: "Dirección", p: "Av. Corrientes 1234" }].map(f => (React.createElement("div", { key: f.k },
                             React.createElement("label", { style: LBL }, f.l),
                             f.k === "phone" ? React.createElement(WaInput, { value: nCl.phone, onChange: v => setNCl(c => (Object.assign(Object.assign({}, c), { phone: v }))), placeholder: f.p }) : React.createElement("input", { value: nCl[f.k], onChange: e => setNCl(c => (Object.assign(Object.assign({}, c), { [f.k]: e.target.value }))), placeholder: f.p, style: INP })))),
-                        (() => {
+                        svc.wa !== false && (() => {
                             const ok = !!normalizarWa(nCl.phone || "").wa;
                             return (React.createElement("button", { id: "pc-alta-pedir-datos", disabled: !ok, onClick: () => { const ped = pedidoDatos({ name: nCl.name || "", address: nCl.address || "" }, [], waTpl, saludoPorHora(new Date())); setAltaPed({ phone: nCl.phone, msg: { id: "datos", ic: "📋", tit: "Solicitar datos al cliente", texto: ped.texto, pide: ped.pide } }); }, style: { background: "transparent", border: `1px dashed ${ok ? C.grn + "88" : C.bdr}`, borderRadius: 10, color: ok ? C.grn : C.mut, fontSize: 13, fontWeight: 700, padding: "9px 10px", cursor: ok ? "pointer" : "default", textAlign: "left", opacity: ok ? 1 : .6 } },
                                 "📋 Solicitar datos al cliente",
@@ -22516,14 +23025,14 @@ function App() {
                             })(),
                             [
                                 { label: "Configuración", sub: "Tu negocio, cobros, acuerdos, paseos" + (svc.est ? ", estadías" : "") + " y pantalla", icon: "⚙️", action: () => { setShowCfg(true); setShowMenu(false); } },
-                                { label: "Mensajes de WhatsApp", sub: "Los textos que se mandan a los clientes", icon: "💬", action: () => { setShowWaTpl(true); setShowMenu(false); } },
+                                svc.wa !== false && { label: "Mensajes de WhatsApp", sub: "Los textos que se mandan a los clientes", icon: "💬", action: () => { setShowWaTpl(true); setShowMenu(false); } },
                                 { label: "Mis vacaciones", sub: "Cargar tus días libres: agenda cancelada y a quién se le cobra", icon: "🌴", action: () => { setShowVac(true); setShowMenu(false); } },
                                 { label: "Primeros pasos", sub: "La lista para arrancar: perro, paseo, cobro", icon: "🧭", action: () => { setPrimeros(p => (Object.assign(Object.assign({}, (p || { inicio: T })), { cerrado: false, verTodo: true }))); setTab("agenda"); setShowMenu(false); } },
                                 { label: "Novedades", sub: "Lo nuevo de cada actualización", icon: "🎁", action: () => { setNovVisto(NOVEDADES.length ? NOVEDADES[0].ver : novVisto); setShowNov(true); setShowMenu(false); } },
                                 { label: "Tutoriales", sub: "Cómo usar cada pantalla · asistente de inicio", icon: "🎓", action: () => { setShowTutos(true); setShowMenu(false); } },
                                 { label: "Backup y restaurar", sub: "Guardar una copia o traerla de vuelta", icon: "💾", action: () => { setShowBackup(true); setShowMenu(false); } },
                                 { label: "Ayuda", sub: "Escribime por WhatsApp", icon: "🆘", action: () => { window.open(waLink(AYUDA_WA, AYUDA_MSG), "_blank", "noopener,noreferrer"); setShowMenu(false); } },
-                            ].map(item => (React.createElement("button", { key: item.label, className: "pc-menu-item", onClick: item.action, style: { display: "flex", alignItems: "center", gap: 12, padding: "12px", background: "rgba(255,255,255,.04)", border: `1px solid ${C.bdr}`, borderRadius: 12, cursor: "pointer", color: C.txt, textAlign: "left", width: "100%" } },
+                            ].filter(Boolean).map(item => (React.createElement("button", { key: item.label, className: "pc-menu-item", onClick: item.action, style: { display: "flex", alignItems: "center", gap: 12, padding: "12px", background: "rgba(255,255,255,.04)", border: `1px solid ${C.bdr}`, borderRadius: 12, cursor: "pointer", color: C.txt, textAlign: "left", width: "100%" } },
                                 React.createElement("span", { style: { fontSize: 22, flexShrink: 0 } }, item.icon),
                                 React.createElement("span", { style: { minWidth: 0 } },
                                     React.createElement("span", { style: { display: "block", fontSize: 15, fontWeight: 700 } }, item.label),
