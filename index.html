@@ -2664,7 +2664,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-02m";
+const APP_VER = "2026-12-02p";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -2701,6 +2701,15 @@ function rangoCant(n, cortes) { n = Number(n) || 0; if (n <= 0)
 } return cortes[cortes.length - 1] + "+"; }
 const rangoClientes = n => rangoCant(n, [5, 10, 20]); // 0 / 1-4 / 5-9 / 10-19 / 20+
 const rangoHechos7 = n => rangoCant(n, [10, 30, 60]); // 0 / 1-9 / 10-29 / 30-59 / 60+
+// 02/12/2026 (Matías: "quiero saber qué activan o desactivan de la app"): lo elegido en Configuración, todo sí/no.
+// wa/rut = Cuánto de la app usás; est/cla/ven = Servicios que das (sin elegir = se ven todos); svc = si eligió los
+// servicios; atj = si cambió sus atajos. Nada personal.
+function configParaContar(cfg) {
+    const c = cfg && typeof cfg === "object" ? cfg : {};
+    const u = usoDe(c);
+    const sv = c.servicios && typeof c.servicios === "object" ? c.servicios : null;
+    return { wa: !!u.wa, rut: !!u.rut, est: !sv || sv.est !== false, cla: !sv || sv.cla !== false, ven: !sv || sv.ven !== false, svc: !!sv, atj: Array.isArray(c.atajos) && c.atajos.length > 0 };
+}
 function actividadParaContar({ onboardingDone, clients, dogs, paseos, hoy }) {
     const H = hoy || td(), desde = addDays(H, -6);
     const cls = (clients || []).filter(c => c && !c.archivado && !c.baja);
@@ -2719,13 +2728,13 @@ catch (e) {
 } }
 async function contarApertura(fetchFn, { url, key, inst, ver, uso }) {
     const mandar = async (body) => fetchFn(url + "/rest/v1/aperturas", { method: "POST", headers: { apikey: key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(body) });
-    // 400 = a la tabla le faltan columnas: se prueba con menos (sin las de actividad; sin idb; solo inst y versión).
+    // 400 = a la tabla le faltan columnas: se prueba con menos (sin lo de Configuración; sin las de actividad; sin idb; solo inst y versión).
     // Nunca deja de contar, aunque el alter table no se haya corrido.
     const intentos = [];
     if (uso) {
         let u = Object.assign({}, uso);
         intentos.push(Object.assign({ inst, ver }, u));
-        [["onb", "cli", "per", "h7"], ["idb"]].forEach(gr => { if (gr.some(k => k in u)) {
+        [["wa", "rut", "est", "cla", "ven", "svc", "atj"], ["onb", "cli", "per", "h7"], ["idb"]].forEach(gr => { if (gr.some(k => k in u)) {
             u = Object.assign({}, u);
             gr.forEach(k => { delete u[k]; });
             intentos.push(Object.assign({ inst, ver }, u));
@@ -13204,7 +13213,9 @@ function diaPaseadorHoy(T, cfg) { const f = String(T || ""); return f.slice(5, 1
 // Mis atajos (02/12/2026, Matías: "Mis atajos. Dentro tenés cuatro botones editables para decidir qué abren"; "capaz un
 // acceso a clientes/WhatsApp/mensajes, o stats/plata"). Se guardan en cfg.atajos (viajan con la nube y el backup).
 const ATAJOS = [["clientes", "👥", "Clientes"], ["wa", "💬", "Mandar un WhatsApp"], ["mensajes", "✉️", "Mis mensajes"], ["cobros", "💰", "Cobros"], ["plata", "📊", "Stats: Plata"], ["resumen", "📈", "Stats: Resumen"]];
-const ATAJOS_DEF = ["clientes", "wa", "cobros", "plata"];
+// 02/12/2026 (Matías: "por defecto poné estos menos Cobros; por ese, la configuración de mensajes"): Cliente nuevo,
+// Mandar un WhatsApp, Mis mensajes y Stats: Plata. Al que ya eligió los suyos no se le toca nada.
+const ATAJOS_DEF = [{ nav: { form: "cliente" } }, "wa", "mensajes", "plata"];
 // 02/12/2026 (Matías: "que seleccione desde la pantalla que quiere… navega por la app y selecciona la pantalla"): un atajo
 // es una opción de la lista (texto, como antes) o una PANTALLA guardada navegando: {nav:{tab,sec,cliModo,cid,menu},nombre,ic}.
 const STATS_SEC_TXT = { resumen: "Resumen", plata: "Plata", clientes: "Clientes", rutas: "Rutas" };
@@ -20124,13 +20135,36 @@ function Onboarding({ onComplete, onSkip, onCreateGroup, onCreateClient, onServi
             }),
             React.createElement("div", { style: { flex: 1 } }),
             React.createElement(Pie, { onAtras: () => setSvc(null), id: "pc-onb-svc-ok", lbl: "Siguiente", onOk: () => { paso("bv1"); onServicios && onServicios(svc); setStep(1); } }))),
-        step === 0 && !svc && (React.createElement("div", { style: { flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", textAlign: "center" } },
-            React.createElement("div", { style: { fontSize: 48, marginBottom: 16 } }, "🐕"),
-            React.createElement("div", { style: { fontSize: 28, fontWeight: 800, color: C.txt, marginBottom: 12 } }, "Bienvenido a PaseoCan"),
-            React.createElement("div", { style: { fontSize: 15, color: C.mut, marginBottom: 32, lineHeight: 1.5 } }, "Vamos a dejarte armado en 3 pasos. Al terminar vas a tener tu primer cliente y perro listos."),
-            React.createElement("button", { id: "pc-onb-empezar", onClick: () => { paso("bv0"); onServicios ? setSvc(x => x || { est: false, cla: false, ven: false, rut: false }) : setStep(1); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 15, padding: "14px 20px" }) }, "Empezar"),
-            onYaUso && React.createElement("button", { id: "pc-onb-yauso", onClick: () => { paso("bvYaUso"); onYaUso(); }, style: { marginTop: 14, background: C.card, border: `1px solid ${C.grn}`, color: C.grn, borderRadius: 12, fontSize: 14, fontWeight: 700, cursor: "pointer", padding: "12px 16px", width: "100%", fontFamily: "inherit" } }, "☁️ ¿Ya usás PaseoCan? Entrá con tu mail"),
-            React.createElement("button", { id: "pc-onb-saltar", onClick: () => { paso("bvSalto"); onSkip(); }, style: { background: "transparent", border: "none", color: C.mut, marginTop: 10, fontSize: 13, cursor: "pointer", padding: 10 } }, "Saltar y configurar después"))),
+        step === 0 && !svc && (React.createElement("div", { id: "pc-onb-portada", style: { flex: 1, display: "flex", flexDirection: "column", paddingTop: 6 } },
+            React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 15, color: C.mut } },
+                React.createElement("span", { style: { fontSize: 22 } }, "🐕"),
+                "PaseoCan"),
+            React.createElement("div", { style: { fontSize: 27, fontWeight: 800, color: C.txt, lineHeight: 1.15, margin: "14px 0 6px" } },
+                "Tus paseos, tus cobros y tus clientes, ",
+                React.createElement("span", { style: { color: C.grn } }, "en el celular.")),
+            React.createElement("div", { style: { fontSize: 14, color: C.dim, marginBottom: 16, lineHeight: 1.4 } }, "Hecha por un paseador, para paseadores."),
+            React.createElement("div", { id: "pc-onb-muestra", "aria-hidden": "true", style: { background: C.card, border: `1px solid ${C.bdr}`, borderRadius: 16, padding: 12, boxShadow: "0 10px 24px rgba(0,0,0,.4)", transform: "rotate(-1.2deg)", margin: "0 4px 16px" } },
+                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11, color: C.dim, marginBottom: 8 } },
+                    React.createElement("span", null, "📅 Hoy, martes"),
+                    React.createElement("span", { style: { background: C.amb + "18", border: `1px solid ${C.amb}66`, color: C.amb, borderRadius: 99, padding: "3px 9px", fontWeight: 800, fontSize: 11.5, whiteSpace: "nowrap" } }, "💰 Te deben $48.000")),
+                React.createElement("div", { style: { background: C.cl, borderRadius: 12, padding: "9px 10px", display: "flex", alignItems: "center", gap: 10 } },
+                    React.createElement("span", { style: { color: C.grn, fontWeight: 800, fontSize: 15 } }, "07:00"),
+                    React.createElement("div", null,
+                        React.createElement("div", { style: { fontWeight: 700, fontSize: 13.5, color: C.txt } }, "Recorrido mañana"),
+                        React.createElement("div", { style: { fontSize: 11, color: C.mut } }, "6 perros, vuelta 9:30"))),
+                React.createElement("div", { style: { display: "flex", gap: 4, marginTop: 8 } }, ["#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#14b8a6"].map(c => React.createElement("span", { key: c, style: { width: 22, height: 22, borderRadius: "50%", background: c, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12 } }, "🐶"))),
+                React.createElement("div", { style: { marginTop: 8, background: C.wa + "18", border: `1px solid ${C.wa}55`, borderRadius: 10, padding: "7px 9px", fontSize: 11.5, lineHeight: 1.35, color: "#d1fae5" } }, "💬 \"Hola Laura! Te paso el resumen de noviembre: 12 paseos de Toby...\"")),
+            React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 9, marginBottom: 18 } }, [["📅", C.grn, "Tu día armado", "Quién sale, en qué recorrido y a qué hora"], ["💰", C.amb, "Sabés quién te debe", "Sin cuentas en papel ni planillas"], ["💬", C.wa, "WhatsApp ya escritos", "Cobros, avisos y resúmenes en un toque"]].map(([ic, c, t, d]) => (React.createElement("div", { key: t, className: "pc-onb-gana", style: { display: "flex", gap: 11, alignItems: "center" } },
+                React.createElement("span", { style: { width: 34, height: 34, borderRadius: 10, background: c + "22", border: `1px solid ${c}55`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 } }, ic),
+                React.createElement("span", { style: { minWidth: 0 } },
+                    React.createElement("span", { style: { display: "block", fontSize: 14.5, fontWeight: 700, color: C.txt, lineHeight: 1.25 } }, t),
+                    React.createElement("span", { style: { display: "block", fontSize: 12, color: C.dim } }, d)))))),
+            React.createElement("div", { style: { marginTop: "auto" } },
+                React.createElement("button", { id: "pc-onb-empezar", onClick: () => { paso("bv0"); onServicios ? setSvc(x => x || { est: false, cla: false, ven: false, rut: false }) : setStep(1); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 18, padding: "15px 20px" }) }, "Empezar"),
+                React.createElement("div", { style: { fontSize: 12, color: C.dim, textAlign: "center", marginTop: 8 } }, "Cargás tu primer perro en 2 minutos."),
+                React.createElement("div", { style: { display: "flex", justifyContent: onYaUso ? "space-between" : "flex-end", alignItems: "center", marginTop: 4 } },
+                    onYaUso && React.createElement("button", { id: "pc-onb-yauso", onClick: () => { paso("bvYaUso"); onYaUso(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: "10px 0", fontFamily: "inherit" } }, "☁️ Ya la uso: entrar"),
+                    React.createElement("button", { id: "pc-onb-saltar", onClick: () => { paso("bvSalto"); onSkip(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: "10px 0", fontFamily: "inherit" } }, "Saltar"))))),
         step === 1 && (React.createElement("div", { style: { flex: 1, display: "flex", flexDirection: "column" } },
             React.createElement(Cabeza, { n: 2, titulo: "¿Cómo cobrás a tus clientes?", sub: "Tocá la que más usás (una sola). Después podés elegir distinto para cada cliente." }),
             React.createElement("div", { role: "radiogroup", "aria-label": "Cómo cobrás" }, ONB_COBRO.map(opt => (React.createElement(Opcion, { key: opt.id, className: "pc-onb-cobro-op", "data-k": opt.id, radio: true, on: tipoCobro === opt.id, titulo: opt.titulo, desc: opt.desc, onClick: () => setTipoCobro(opt.id) })))),
@@ -22122,6 +22156,10 @@ function App() {
                     uso = usoParaContar({ usado: storage.tamano(), limite: LIMITE_ESPACIO, paseos: Array.isArray(ps) ? ps.length : 0, nube: !!(nb && nb.ses), idb: PC_RESCATE.n ? ("resc:" + PC_RESCATE.n + (PC_RESCATE.motivo === "vacio" ? "v" : "")) : ESPEJO.resumen() });
                     try {
                         uso = Object.assign(Object.assign({}, uso), actividadParaContar({ onboardingDone: storage.load("pc_onboarding_done", false), clients: storage.load("pc_clients", []), dogs: storage.load("pc_dogs", []), paseos: Array.isArray(ps) ? ps : [], hoy: td() }));
+                    }
+                    catch (e) { }
+                    try {
+                        uso = Object.assign(Object.assign({}, uso), configParaContar(storage.load("pc_config", {})));
                     }
                     catch (e) { }
                 }
