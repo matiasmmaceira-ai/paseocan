@@ -24,6 +24,10 @@
   <meta property="og:image:alt" content="PaseoCan, la app para paseadores de perros"/>
   <meta name="twitter:card" content="summary_large_image"/>
 
+  <!-- Ficha para Google (11/12/2026): qué es PaseoCan, en el formato que lee el buscador. No se ve en pantalla.
+       Sin precio a propósito (difusión: no hablar de precio). -->
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"PaseoCan","url":"https://paseocan.com.ar/","applicationCategory":"BusinessApplication","operatingSystem":"Android","browserRequirements":"Chrome","inLanguage":"es-AR","description":"App para paseadores de perros: agenda de paseos y grupos, recorrido del día, cobros a clientes por semana, mes o paseo, mensajes a los dueños por WhatsApp, estadías, guardería y clases de adiestramiento.","audience":{"@type":"Audience","audienceType":"Paseadores de perros","geographicArea":{"@type":"Country","name":"Argentina"}}}</script>
+
   <!-- PWA Manifest inline -->
   <link rel="manifest" href="data:application/json,%7B%22name%22%3A%22PaseoCan%22%2C%22short_name%22%3A%22PaseoCan%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f1a14%22%2C%22theme_color%22%3A%22%230f1a14%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22https%3A%2F%2Fpaseocan.com.ar%2Ficon-192.png%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22any%22%7D%2C%7B%22src%22%3A%22https%3A%2F%2Fpaseocan.com.ar%2Ficon-512.png%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22any%22%7D%2C%7B%22src%22%3A%22https%3A%2F%2Fpaseocan.com.ar%2Ficon-maskable-512.png%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22maskable%22%7D%5D%7D"/>
   <!-- Ícono de la app (logo nuevo, 18/11/2026). Los PNG viven en el repo paseocan; dirección completa
@@ -2007,6 +2011,17 @@ function ausFDe(a) { if (!a)
     return 0; if (a.cobro === "desc")
     return Math.max(0, Math.min(1, Number(a.f))); if (a.cobro === "parte")
     return Math.max(0, Math.min(1, (Number(a.pct) || 0) / 100)); return 1; }
+// DESCUENTO POR SEMANA O MES (11/12/2026, Matías: vacaciones de Lara y Cody del 7 al 15 con $63.000 "de no se cobra":
+// quería la semana entera y la app lo repartió en los 7 días → "deben esta semana"; "que sea bien claro y editable a
+// convenir por su usuario"). a.fPer = {período: fracción que se cobra} (período = semana de domingo o mes, según el
+// abono) y a.descPer = {período: pesos que no se cobran} (para mostrar y editar). El período que no está en fPer usa
+// ausFDe(a). El motor no cambia: cada paseo guarda su ausF y normFin hace la cuenta como siempre.
+function ausPk(grp, fecha) { return (grp && grp.billingType === "fijo_mensual") ? moKey(fecha) : wkRange(fecha).from; }
+function ausFEn(a, grp, fecha) { if (a && a.cobro === "desc" && a.fPer) {
+    const v = a.fPer[ausPk(grp, fecha)];
+    if (v != null)
+        return Math.max(0, Math.min(1, Number(v)));
+} return ausFDe(a); }
 const esGrupoAbono = g => !!g && (g.billingType === "fijo_semanal" || g.billingType === "fijo_mensual");
 function ausenciaEn(dog, fecha) { return ((dog && dog.ausencias) || []).find(a => a && a.desde <= fecha && fecha <= a.hasta) || null; }
 // aplicarAusencia: marca "ausente" los días de abono del perro dentro de [desde,hasta].
@@ -2017,12 +2032,13 @@ function aplicarAusencia(paseos, dog, a) {
     if (!dog || !a)
         return paseos;
     const grps = (dog.groups || []).filter(esGrupoAbono);
-    const f = ausFDe(a);
     return (paseos || []).map(p => {
         if (p.dogId !== dog.id || p.fecha < a.desde || p.fecha > a.hasta)
             return p;
-        if (!grps.some(g => isPaseoDeGrupo(p, g)))
+        const g = grps.find(g => isPaseoDeGrupo(p, g));
+        if (!g)
             return p;
+        const f = ausFEn(a, g, p.fecha);
         if (p.status === "ausente") {
             if (p.ausId === a.id)
                 return Object.assign(Object.assign({}, p), { ausF: f });
@@ -2172,7 +2188,7 @@ function resumenAusencia(paseos, dog, clients, a) {
         const sinCobrar = ausDescSum(g.dias);
         const parteDias = Math.round(abono * g.dias.length / Math.max(todos.length, 1));
         const pagado = todos.reduce((s, x) => s + (x.pa || 0), 0);
-        return { pk: g.pk, men: g.men, entero, dias: g.dias.length, abono, aCobrar: Math.max(parteDias - sinCobrar, 0), perdida: sinCobrar, pagado, primerId: g.dias.slice().sort((x, y) => x.fecha.localeCompare(y.fecha))[0].id, ids: g.dias.map(x => x.id), netoPeriodo: Math.max(abono - ausDescSum(todos), 0) };
+        return { pk: g.pk, men: g.men, entero, dias: g.dias.length, n: todos.length, abono, aCobrar: Math.max(parteDias - sinCobrar, 0), perdida: sinCobrar, pagado, primerId: g.dias.slice().sort((x, y) => x.fecha.localeCompare(y.fecha))[0].id, ids: g.dias.map(x => x.id), netoPeriodo: Math.max(abono - ausDescSum(todos), 0) };
     });
     return { dias: dias.length, periodos, aCobrar: periodos.reduce((s, x) => s + x.aCobrar, 0), perdida: periodos.reduce((s, x) => s + x.perdida, 0) };
 }
@@ -2226,6 +2242,60 @@ function ausFParaMonto(paseos, dog, clients, a, monto, sinId) {
             hi = mid;
     }
     return Math.abs(desc(lo) - m) < Math.abs(desc(hi) - m) ? lo : hi;
+}
+// ausPeriodos (11/12/2026): una fila por semana o mes de abono que tocan las fechas, sumando los perros elegidos:
+// cuántos días de ausencia, de cuántos del período, cuánto valen (con el descuento del cliente) y cuánto vale el
+// período entero (para "paga"). porPerro = lo que vale cada perro en ese período (para repartir el monto).
+function ausPeriodos(paseos, dogs, clients, desde, hasta, sinId) {
+    const out = {};
+    (dogs || []).forEach(d => {
+        const r = ausSimular(paseos, d, clients, { id: "au_prop", desde, hasta: (hasta && hasta >= desde) ? hasta : desde, cobro: "no" }, sinId);
+        r.periodos.forEach(pe => {
+            const o = out[pe.pk] || (out[pe.pk] = { pk: pe.pk, men: pe.men, dias: 0, n: 0, valor: 0, abono: 0, porPerro: [] });
+            o.dias += pe.dias;
+            o.n += pe.n;
+            o.valor += pe.perdida;
+            o.abono += pe.abono;
+            o.porPerro.push({ dogId: d.id, valor: pe.perdida });
+        });
+    });
+    return Object.values(out).sort((x, y) => x.pk.localeCompare(y.pk));
+}
+function ausPeriodoTxt(pe) {
+    if (pe.men) {
+        const m = Number(pe.pk.slice(5, 7));
+        return "Mes de " + (["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][m - 1] || pe.pk);
+    }
+    const w = wkRange(pe.pk);
+    const dm = f => Number(f.slice(8, 10)) + "/" + Number(f.slice(5, 7));
+    return "Semana del " + dm(addDays(w.from, 1)) + " al " + dm(addDays(w.to, -1));
+}
+// ausFPerParaMontos: la fracción por período para que en cada uno el descuento dé ese monto (mismo método que
+// ausFParaMonto, período por período: los períodos no se tocan entre sí).
+function ausFPerParaMontos(paseos, dog, clients, a, montos, sinId) {
+    const fPer = {};
+    Object.keys(montos || {}).forEach(pk => {
+        const m = Math.max(0, Math.round(Number(montos[pk]) || 0));
+        if (!m) {
+            fPer[pk] = 1;
+            return;
+        }
+        const desc = f => { const r = ausSimular(paseos, dog, clients, Object.assign(Object.assign({}, a), { cobro: "desc", fPer: Object.assign(Object.assign({}, fPer), { [pk]: f }) }), sinId); const pe = r.periodos.find(x => x.pk === pk); return pe ? pe.perdida : 0; };
+        if (m >= desc(0)) {
+            fPer[pk] = 0;
+            return;
+        }
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 40; i++) {
+            const mid = (lo + hi) / 2;
+            if (desc(mid) > m)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        fPer[pk] = Math.abs(desc(lo) - m) < Math.abs(desc(hi) - m) ? lo : hi;
+    });
+    return fPer;
 }
 // repartirDescuento: un monto total entre varios perros, en proporción a lo que vale cada uno (el último se lleva el resto).
 function repartirDescuento(total, props) {
@@ -2943,7 +3013,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-10b";
+const APP_VER = "2026-12-11e";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -2967,7 +3037,9 @@ function nuevoInst() {
 // exacto) y si usa la nube (la nube guarda una copia más: ocupa el doble). Nada de nombres, clientes ni plata.
 function rangoPaseos(n) { n = Number(n) || 0; return n <= 0 ? "0" : n < 100 ? "1-99" : n < 1000 ? "100-999" : n < 3000 ? "1000-2999" : n < 5000 ? "3000-4999" : "5000+"; }
 // idb (21/11, IndexedDB etapa 2): cómo dio la comparación del espejo al abrir (ok / nuevo / dif:N / sin / falla).
-function usoParaContar({ usado, limite, paseos, nube, idb }) { const u = { esp: espacioPct(usado, limite), pas: rangoPaseos(paseos), nube: !!nube }; if (idb)
+// 11/12/2026 (11e): `pas` contaba todo lo guardado (programados a futuro y cancelados): se deja de mandar y va
+// `hechos` = rango de paseos COMPLETADOS en total (mismos cortes). La columna pas queda con lo viejo.
+function usoParaContar({ usado, limite, hechos, nube, idb }) { const u = { esp: espacioPct(usado, limite), hechos: rangoPaseos(hechos), nube: !!nube }; if (idb)
     u.idb = String(idb).slice(0, 12); return u; }
 // ── MÉTRICAS DE USO (26/11/2026, DISEÑO_metricas.md, Matías: "Daleee") ──
 // Para separar a quien ABRE de quien USA: la fila diaria suma, SIEMPRE EN RANGOS y sin nada privado,
@@ -2989,6 +3061,153 @@ function configParaContar(cfg) {
     const sv = c.servicios && typeof c.servicios === "object" ? c.servicios : null;
     return { wa: !!u.wa, rut: !!u.rut, est: !sv || sv.est !== false, cla: !sv || sv.cla !== false, ven: !sv || sv.ven !== false, svc: !!sv, atj: Array.isArray(c.atajos) && c.atajos.length > 0 };
 }
+// ── TELEMETRÍA 11e (11/12/2026, Matías: "manejalo vos, que sos quien lee los reportes") ──
+// conf: lo que ELIGIÓ en Configuración, SOLO si eligió algo (servicios o "cuánto de la app usás"). Antes iba siempre
+// wa/rut/est/cla/ven/svc/atj y en los que no pasaron la bienvenida todo daba true (el valor de fábrica, no uso).
+// Lo que USA va en sesiones.mods. Texto corto: "wa,rut,est,atj" (vacío = eligió todo apagado).
+function confParaContar(cfg) {
+    const c = cfg && typeof cfg === "object" ? cfg : {};
+    const sv = c.servicios && typeof c.servicios === "object" ? c.servicios : null;
+    if (!sv && !(c.uso && typeof c.uso === "object"))
+        return null;
+    const x = configParaContar(c);
+    return ["wa", "rut", "est", "cla", "ven", "atj"].filter(k => x[k]).join(",");
+}
+// origen: de dónde llegó la PRIMERA vez (?ref=instagram o ?utm_source=...). Solo letras, números, - y _, hasta 20.
+// El que ya usaba la app antes de esta versión queda "antes"; sin parámetro, "directo". Se guarda una vez (pc_origen).
+function origenDeUrl(search) {
+    try {
+        const qs = String(search || "");
+        const de = k => { const m = new RegExp("[?&]" + k + "=([^&#]*)").exec(qs); if (!m)
+            return ""; try {
+            return decodeURIComponent(m[1].replace(/\+/g, " "));
+        }
+        catch (e) {
+            return m[1];
+        } };
+        const v = de("ref") || de("utm_source") || "";
+        const o = v.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20);
+        return o || null;
+    }
+    catch (e) {
+        return null;
+    }
+}
+function origenInicial(guardado, search, yaUsaba) { if (guardado)
+    return String(guardado).slice(0, 20); return yaUsaba ? "antes" : (origenDeUrl(search) || "directo"); }
+// modo: abierta instalada (pantalla de inicio) o desde el navegador.
+function modoApertura(instalada) { return instalada ? "app" : "navegador"; }
+// SESIONES: qué módulos abrió y, si vio la bienvenida, cuánto estuvo y en qué pantalla quedó. Se manda AL SALIR (pasa a
+// segundo plano), porque al abrir no se sabe. Una fila por salida con lo nuevo desde la anterior; máximo 10 por día.
+const MODS_SESION = ["agenda", "clientes", "cobros", "stats", "rutas", "mensajes", "estadias", "clases", "config", "ejemplo"];
+const MOD_ALIAS = { adiestramiento: "clases", estadia: "estadias", wa: "mensajes" };
+const PC_SESION = { mods: new Set(), port: null, tab: "agenda" };
+function marcarMod(k) { const m = MOD_ALIAS[k] || k; if (MODS_SESION.includes(m))
+    PC_SESION.mods.add(m); }
+// port: {t0 (ms), ult (pantalla), fin (ms si terminó o salió de la bienvenida)}.
+function portadaVista(ult, ahora) { const t = ahora == null ? Date.now() : ahora; if (!PC_SESION.port || PC_SESION.port.fin)
+    PC_SESION.port = { t0: t, ult, fin: null };
+else
+    PC_SESION.port.ult = ult; }
+function portadaFin(ult, ahora) { const p = PC_SESION.port; if (p && !p.fin) {
+    p.ult = ult || p.ult;
+    p.fin = ahora == null ? Date.now() : ahora;
+    return true;
+} return false; }
+function filaSesion(mods, port, ahora) {
+    const ms = MODS_SESION.filter(k => mods && mods.has(k));
+    const o = {};
+    if (ms.length)
+        o.mods = ms.join(",");
+    if (port && port.t0 != null) {
+        const fin = port.fin != null ? port.fin : (ahora == null ? Date.now() : ahora);
+        o.port_seg = Math.max(0, Math.min(86400, Math.round((fin - port.t0) / 1000)));
+        o.port_ult = String(port.ult || "portada").slice(0, 12);
+    }
+    return Object.keys(o).length ? o : null;
+}
+// Tope por día (sesiones 10, errores 5). st = {dia,n,vistos}. Pura.
+function topeDia(st, dia, max, clave) {
+    const s = st && st.dia === dia ? st : { dia, n: 0, vistos: [] };
+    if (s.n >= max)
+        return { ok: false, st: s };
+    if (clave && (s.vistos || []).includes(clave))
+        return { ok: false, st: s };
+    return { ok: true, st: { dia, n: s.n + 1, vistos: clave ? [...(s.vistos || []), clave].slice(-10) : (s.vistos || []) } };
+}
+// ERRORES: el mensaje se limpia (mails, lo que va entre comillas y números largos pueden ser datos) y se corta a 200.
+// "Script error." (de otro sitio, sin datos) y el aviso de ResizeObserver no sirven: no se mandan.
+function limpiarError(msg) {
+    let m = String(msg == null ? "" : (msg && msg.message) || msg);
+    m = m.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "@").replace(/"[^"]*"/g, '"…"').replace(/'[^']*'/g, "'…'").replace(/`[^`]*`/g, "`…`").replace(/\d{3,}/g, "#").replace(/\s+/g, " ").trim();
+    if (!m || /^Script error\.?$/i.test(m) || /ResizeObserver loop/i.test(m))
+        return null;
+    return m.slice(0, 200);
+}
+async function enviarFila(fetchFn, { url, key, tabla, body }) {
+    try {
+        const r = await fetchFn(url + "/rest/v1/" + tabla, { method: "POST", keepalive: true, headers: { apikey: key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(body) });
+        return !!r && (r.ok || r.status === 409);
+    }
+    catch (e) {
+        return false;
+    }
+}
+// Se puede mandar (mismo criterio que el contador): no apagado en Privacidad, desde la web y con señal.
+function telemetriaPermitida() { try {
+    const c = storage.load("pc_config", {}) || {};
+    return !c.contadorOff && window.location.protocol === "https:" && navigator.onLine !== false;
+}
+catch (e) {
+    return false;
+} }
+function instTele() { let i = storage.load("pc_inst", null); if (!i) {
+    i = nuevoInst();
+    storage.save("pc_inst", i);
+} return i; }
+function mandarSesion() {
+    try {
+        if (!telemetriaPermitida() || typeof fetch !== "function")
+            return;
+        const f = filaSesion(PC_SESION.mods, PC_SESION.port);
+        if (!f)
+            return;
+        const t = topeDia(storage.load("pc_ses_dia", null), hoyUTC(), 10);
+        if (!t.ok)
+            return;
+        storage.save("pc_ses_dia", t.st);
+        PC_SESION.mods = new Set();
+        if (PC_SESION.port && PC_SESION.port.fin)
+            PC_SESION.port = null;
+        else if (PC_SESION.port)
+            PC_SESION.port = Object.assign(Object.assign({}, PC_SESION.port), { t0: Date.now() });
+        enviarFila(fetch, { url: SUPA_URL, key: SUPA_KEY, tabla: "sesiones", body: Object.assign({ inst: instTele(), ver: APP_VER }, f) });
+    }
+    catch (e) { }
+}
+function mandarError(msg) {
+    try {
+        if (!telemetriaPermitida() || typeof fetch !== "function")
+            return;
+        const m = limpiarError(msg);
+        if (!m)
+            return;
+        const t = topeDia(storage.load("pc_err_dia", null), hoyUTC(), 5, m.slice(0, 60));
+        if (!t.ok)
+            return;
+        storage.save("pc_err_dia", t.st);
+        enviarFila(fetch, { url: SUPA_URL, key: SUPA_KEY, tabla: "errores", body: { inst: instTele(), ver: APP_VER, modulo: String(PC_SESION.tab || "").slice(0, 20), mensaje: m } });
+    }
+    catch (e) { }
+}
+try {
+    window.addEventListener("error", e => { mandarError((e && e.error) || (e && e.message)); });
+    window.addEventListener("unhandledrejection", e => { mandarError(e && e.reason); });
+    window.addEventListener("pagehide", mandarSesion);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden")
+        mandarSesion(); });
+}
+catch (e) { }
 function actividadParaContar({ onboardingDone, clients, dogs, paseos, hoy }) {
     const H = hoy || td(), desde = addDays(H, -6);
     const cls = (clients || []).filter(c => c && !c.archivado && !c.baja);
@@ -3013,7 +3232,7 @@ async function contarApertura(fetchFn, { url, key, inst, ver, uso }) {
     if (uso) {
         let u = Object.assign({}, uso);
         intentos.push(Object.assign({ inst, ver }, u));
-        [["wa", "rut", "est", "cla", "ven", "svc", "atj"], ["onb", "cli", "per", "h7"], ["idb"]].forEach(gr => { if (gr.some(k => k in u)) {
+        [["origen", "modo", "hechos", "conf"], ["onb", "cli", "per", "h7"], ["idb"]].forEach(gr => { if (gr.some(k => k in u)) {
             u = Object.assign({}, u);
             gr.forEach(k => { delete u[k]; });
             intentos.push(Object.assign({ inst, ver }, u));
@@ -6706,6 +6925,43 @@ catch (e) { }
 // ¿Se ofrece? Solo si Chrome dejó instalar, no está abierta como app, no es el ejemplo y ya cargó un perro (antes es
 // una cosa más en la cara de alguien que todavía no sabe si le sirve). "Más tarde": 15, 30, 60 días y no vuelve.
 function instalarAvisoVisible({ puede, instalada, enDemo, perros, st, T }) { return !!puede && !instalada && !enDemo && (Number(perros) || 0) > 0 && nubeAvisoVisible(st, T); }
+// conteosTelemetria (11/12/2026, Matías: "Dale hacelo"). Antes paseosTotal contaba TODO lo guardado
+// (programados a futuro y cancelados incluidos) y parecía "paseos hechos"; y "clientes" mezclaba a los que
+// pasean con los que solo hacen estadía o adiestramiento. Solo conteos, nada identificable.
+// Pasea = tiene un grupo de paseo que no terminó, o un paseo hecho en 30 días, o uno programado de hoy en adelante.
+function conteosTelemetria({ clients, dogs, paseos, guarderias, adiestramiento, hoy, lim30 }) {
+    const ps = paseos || [], H = hoy || "";
+    const activos = (clients || []).filter(c => c && !c.archivado);
+    const cidDe = {};
+    (dogs || []).forEach(dg => { if (dg)
+        cidDe[dg.id] = dg.cid; });
+    const pasea = new Set(), est = new Set(), cla = new Set();
+    (dogs || []).forEach(dg => { if (dg && (dg.groups || []).some(g => g && !(g.hasta && g.hasta < H)))
+        pasea.add(String(dg.cid)); });
+    ps.forEach(p => {
+        if (!p)
+            return;
+        const cid = p.cid != null ? p.cid : cidDe[p.dogId];
+        if (cid == null)
+            return;
+        if ((p.status === "completado" && (p.fecha || "") >= (lim30 || "")) || (p.status === "programado" && (p.fecha || "") >= H))
+            pasea.add(String(cid));
+    });
+    (guarderias || []).forEach(g => { const cid = g && cidDe[g.dogId]; if (cid != null)
+        est.add(String(cid)); });
+    (adiestramiento || []).forEach(a => { const cid = a && cidDe[a.dogId]; if (cid != null)
+        cla.add(String(cid)); });
+    const ids = activos.map(c => String(c.id));
+    return {
+        paseosHechos: ps.filter(p => p && p.status === "completado").length,
+        paseosProgramados: ps.filter(p => p && p.status === "programado" && (p.fecha || "") >= H).length,
+        paseosSinConfirmar: ps.filter(p => p && p.status === "programado" && (p.fecha || "") < H).length,
+        clientesPasean: ids.filter(id => pasea.has(id)).length,
+        clientesEstadia: ids.filter(id => est.has(id)).length,
+        clientesClases: ids.filter(id => cla.has(id)).length,
+        clientesSinPaseo: ids.filter(id => !pasea.has(id) && (est.has(id) || cla.has(id))).length,
+    };
+}
 function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, espacio, instalar }) {
     const out = [];
     if (instalar)
@@ -6731,6 +6987,10 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-11d", fecha: "11/12/2026", items: [
+            "🌴 Ausencias y vacaciones de un cliente: ahora tienen su botón en la ficha del cliente (al lado de Recordame) y se abren en su propia ventana, para todos sus perros a la vez. La ausencia que viene también aparece en la tarjeta del perro.",
+            "🌴 Ausencias con descuento semana por semana: si las vacaciones tocan dos semanas (o dos meses), elegís en cada una cuánto no se cobra: todo, la mitad, nada u otro monto. Abajo te dice cuánto paga cada semana."
+        ] },
     { ver: "2026-12-10b", fecha: "10/12/2026", items: [
             "📲 Instalá PaseoCan como app: queda con su ícono en tu pantalla y la abrís de un toque, sin buscar el link. Te lo ofrece en Para tener en cuenta, y está en ☰ Menú > Instalar la app.",
             "Con la letra grande ya no se corta nada: los botones que no entran bajan de renglón y los resúmenes se leen enteros."
@@ -8479,7 +8739,7 @@ function makePaseos(dog, grp, existing, horizonDias) {
         const au = esGrupoAbono(grp) ? ausenciaEn(dog, fecha) : null;
         // Mis vacaciones en un grupo por paseo: nace cancelado por vos (no se cobra) y se deshace con la vacación.
         const va = !au && !esGrupoAbono(grp) ? vacEn(dog, fecha) : null;
-        out.push(au ? Object.assign(Object.assign({}, np), { status: "ausente", ausId: au.id, ausF: ausFDe(au), ausPrev: { status: "programado", cancelBy: null } }) : (va ? Object.assign(Object.assign({}, np), { status: "cancelado", cancelBy: "me", vacId: va.id, vacPrev: { status: "programado", cancelBy: null } }) : np));
+        out.push(au ? Object.assign(Object.assign({}, np), { status: "ausente", ausId: au.id, ausF: ausFEn(au, grp, fecha), ausPrev: { status: "programado", cancelBy: null } }) : (va ? Object.assign(Object.assign({}, np), { status: "cancelado", cancelBy: "me", vacId: va.id, vacPrev: { status: "programado", cancelBy: null } }) : np));
     }
     return out;
 }
@@ -14653,7 +14913,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
         const todos = [...(avisosApp || []), ...(iCum < 0 ? base.concat(cumple) : base.slice(0, iCum).concat(cumple, base.slice(iCum)))];
         const irAviso = x => x.tipo === "sinconf" ? () => setSinConfM(true) : x.tipo === "tramos" ? () => { setTramosM(x.gid); setTramosV({}); } : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
             : x.tipo === "misvac" ? () => { } : x.tipo === "sinplan" ? () => onSinPlan && onSinPlan(x.ids) : x.tipo === "rec" ? () => { const r = ((cfg && cfg.recordatorios) || []).find(y => y && y.id === x.recId); if (r && onRecordame)
-                onRecordame(r); } : x.tipo === "seg" ? () => setSegPreg({ id: x.id, modo: "aviso" }) : (x.tipo === "au" || x.tipo === "vacuna") ? () => onGoFicha && onGoFicha(x.dogId) : x.go;
+                onRecordame(r); } : x.tipo === "seg" ? () => setSegPreg({ id: x.id, modo: "aviso" }) : x.tipo === "au" ? () => onGoFicha && onGoFicha({ id: x.dogId, aus: true }) : x.tipo === "vacuna" ? () => onGoFicha && onGoFicha(x.dogId) : x.go;
         const visibles = todos.filter(x => AVISOS_OFERTA[x.k] || !avisoCerrado(cerrados, x)).map(x => (Object.assign(Object.assign({}, x), { d: x.tipo === "misvac" ? x.d + (x.desde <= sel && sel <= x.hasta ? " · hoy no hay paseos" : "") : x.d, go: irAviso(x), cerrar: AVISOS_OFERTA[x.k] ? x.cerrar : () => sacar(x), enviado: x.tipo === "vacuna" ? () => sacar(x) : null })));
         const vacVis = visibles.filter(x => x.tipo === "vacuna");
         const masVac = vacVis.length - 3;
@@ -18139,20 +18399,35 @@ function FichaEstadiasClases({ dog, guarderias, adiestramiento, T, onEditSerie, 
 // AusenciasPerro: vacaciones, enfermedad u otra ausencia larga de un perro de ABONO
 // (semanal o mensual). Se aplica al momento sobre los paseos (no espera el Guardar de la
 // ficha): los días del rango pasan a "ausente" y el motor cobra según lo elegido.
-function AusenciasPerro({ dog, dogs, paseos, setPaseos, setDogs, clients, cfg, setCfg, T, sinTitulo }) {
-    const [form, setForm] = useState(null);
+// 11/12/2026 (Matías: "las vacaciones en la ficha de los perros está difícil de encontrar; que se seleccione como
+// función, no como edición"): las ausencias son del CLIENTE (todos sus perros con abono) y se abren en una ventana propia
+// desde la ficha del cliente (botón 🌴 Ausencia / vacaciones) o desde el renglón de la tarjeta del perro. foco = el perro
+// desde el que se abrió (si es el único elegido al crear). nueva = abre directo el formulario.
+function VentanaAusencias(_b) {
+    var { onClose } = _b, props = __rest(_b, ["onClose"]);
+    const cl = (props.clients || []).find(c => c.id === props.cid);
+    return React.createElement(Modal, { onClose: onClose, title: "🌴 Ausencia / vacaciones" + (cl && cl.name ? (" · " + cl.name) : "") },
+        React.createElement("div", { id: "pc-ventana-ausencias" },
+            React.createElement(AusenciasPerro, Object.assign({}, props))));
+}
+function AusenciasPerro({ cid, foco, nueva, dogs, paseos, setPaseos, setDogs, clients, cfg, setCfg, T }) {
+    const ps = (dogs || []).filter(d => d && d.cid === cid && !d.baja && (d.groups || []).some(esGrupoAbono));
+    const nuevaForm = () => ({ desde: T, hasta: addDays(T, 6), motivo: "Vacaciones", cobro: "igual", perTxt: {}, perros: ps.map(d => d.id) });
+    const [form, setForm] = useState(() => nueva && ps.length ? nuevaForm() : null);
     const [nuevoMot, setNuevoMot] = useState(null);
     const [borrar, setBorrar] = useState(null);
     const [cobrar, setCobrar] = useState(null);
     const [verViejas, setVerViejas] = useState(false);
-    if (!dog)
-        return null;
     const dm = f => f ? (f.slice(8, 10) + "/" + f.slice(5, 7)) : "";
-    const tieneAbono = (dog.groups || []).some(esGrupoAbono);
-    const lista = [...(dog.ausencias || [])].sort((a, b) => a.desde.localeCompare(b.desde));
+    const tieneAbono = ps.length > 0;
+    const varios = ps.length > 1;
+    const lista = [];
+    ps.forEach(d => (d.ausencias || []).forEach(a => { if (a)
+        lista.push({ a, d }); }));
+    lista.sort((x, y) => x.a.desde.localeCompare(y.a.desde) || (foco && x.d.id === foco ? -1 : 0) || x.d.name.localeCompare(y.d.name));
     // A la vista: las que siguen o vienen, y las ya pasadas que todavía tienen algo por cobrar.
-    const pendiente = a => a.hasta >= T || totalCobrableAusencia(paseos, dog, clients, a) > 0;
-    const vigentes = lista.filter(pendiente), viejas = lista.filter(a => !pendiente(a));
+    const pendiente = ({ a, d }) => a.hasta >= T || totalCobrableAusencia(paseos, d, clients, a) > 0;
+    const vigentes = lista.filter(pendiente), viejas = lista.filter(x => !pendiente(x));
     const motivos = motivosAusencia(cfg);
     const txtCobro = a => a.cobro === "desc" ? (a.descMonto > 0 ? "descuento " + $(a.descMonto) : "se cobra igual") : a.cobro === "no" ? "no se cobra" : (a.cobro === "parte" ? ("se cobra el " + (a.pct || 0) + "%") : "se cobra igual");
     // 04/12/2026 (Matías: "cargué vacaciones de los perros de Vero: los tuve que hacer por separado" y "si ponés que no
@@ -18160,53 +18435,70 @@ function AusenciasPerro({ dog, dogs, paseos, setPaseos, setDogs, clients, cfg, s
     //  · ¿Qué perros?: los otros perros con abono del mismo cliente, para cargarla a todos de una vez (solo al crear).
     //  · ¿Le descontás algo?: "No, se cobra igual" o "Sí, descontar" con un monto en pesos (de $0 a lo proporcional;
     //    arranca en lo proporcional). Con varios perros el monto es el total y se reparte según lo que vale cada uno.
-    const hnos = (dogs || []).filter(d => d && d.id !== dog.id && d.cid === dog.cid && !d.baja && (d.groups || []).some(esGrupoAbono));
     const hasta0 = f => (f.hasta && f.hasta >= f.desde) ? f.hasta : f.desde;
     const aDe = f => ({ id: f.id || "au_tmp", desde: f.desde, hasta: hasta0(f), motivo: f.motivo, cobro: f.cobro === "desc" ? "desc" : "igual" });
     const chocaDe = (d, f) => ((d && d.ausencias) || []).some(x => x.id !== f.id && !(x.hasta < f.desde || x.desde > hasta0(f)));
-    const perrosDe = f => f.id ? [dog] : [dog, ...hnos.filter(d => (f.perros || []).includes(d.id))];
+    const perrosDe = f => f.id ? ps.filter(d => d.id === f.dogId) : ps.filter(d => (f.perros || []).includes(d.id));
     const chocan = f => f && f.desde ? perrosDe(f).filter(d => chocaDe(d, f)) : [];
     const choca = f => chocan(f).length > 0;
     const propsDe = f => perrosDe(f).map(d => ausProporcional(paseos, d, clients, f.desde, hasta0(f), f.id));
-    const montoDe = (f, prop) => f.montoTxt == null ? prop : Math.max(0, Math.round(Number(String(f.montoTxt).replace(/[^0-9]/g, "")) || 0));
+    // 11/12/2026: el descuento se elige por semana o mes (filas de ausPeriodos). Cada fila arranca en "Todo" (lo que valen
+    // esos días); f.perTxt guarda lo que se escribió en cada una.
+    const filasDe = f => (f && f.desde) ? ausPeriodos(paseos, perrosDe(f), clients, f.desde, hasta0(f), f.id) : [];
+    const montoFila = (f, pe) => { const t = (f.perTxt || {})[pe.pk]; return t == null ? pe.valor : Math.max(0, Math.round(Number(String(t).replace(/[^0-9]/g, "")) || 0)); };
     const guardar = () => {
         if (!form || !form.desde || choca(form))
             return;
         const ps0 = perrosDe(form);
-        const props = propsDe(form);
-        const prop = props.reduce((x, y) => x + y, 0);
-        const monto = form.cobro === "desc" ? Math.min(montoDe(form, prop), prop) : 0;
-        if (form.cobro === "desc" && monto > prop)
+        if (!ps0.length)
             return;
-        const partes = repartirDescuento(monto, props);
+        const filas = form.cobro === "desc" ? filasDe(form) : [];
+        if (filas.some(pe => montoFila(form, pe) > pe.valor))
+            return;
+        // monto de cada fila repartido entre los perros según lo que vale cada uno en ese período
+        const porPerro = {};
+        filas.forEach(pe => {
+            const vs = ps0.map(d => ((pe.porPerro.find(x => x.dogId === d.id) || {}).valor) || 0);
+            repartirDescuento(montoFila(form, pe), vs).forEach((m, i) => { if (vs[i] > 0)
+                (porPerro[ps0[i].id] = porPerro[ps0[i].id] || {})[pe.pk] = m; });
+        });
         const nuevas = ps0.map((d, i) => {
-            const base = Object.assign(Object.assign({}, aDe(form)), { id: (form.id && d.id === dog.id) ? form.id : ("au_" + uid()) });
+            const base = Object.assign(Object.assign({}, aDe(form)), { id: (form.id && d.id === form.dogId) ? form.id : ("au_" + uid()) });
             if (base.cobro !== "desc")
                 return { d, a: base };
-            return { d, a: Object.assign(Object.assign({}, base), { f: ausFParaMonto(paseos, d, clients, base, partes[i], form.id), descMonto: partes[i] }) };
+            const descPer = porPerro[d.id] || {};
+            const descMonto = Object.values(descPer).reduce((x, y) => x + y, 0);
+            if (!descMonto)
+                return { d, a: Object.assign(Object.assign({}, base), { cobro: "igual" }) };
+            const fPer = ausFPerParaMontos(paseos, d, clients, base, descPer, form.id);
+            return { d, a: Object.assign(Object.assign({}, base), { f: ausFParaMonto(paseos, d, clients, base, descMonto, form.id), fPer, descPer, descMonto }) };
         });
         setPaseos(ps => nuevas.reduce((acc, { d, a }) => aplicarAusencia(acc, d, a), form.id ? quitarAusencia(ps, form.id) : ps));
         setDogs(ds => ds.map(d => { const n = nuevas.find(x => x.d.id === d.id); return n ? Object.assign(Object.assign({}, d), { ausencias: [...(d.ausencias || []).filter(x => x.id !== n.a.id), n.a] }) : d; }));
         setForm(null);
     };
-    const tarjeta = a => {
-        const r = resumenAusencia(paseos, dog, clients, a);
-        const cobrable = totalCobrableAusencia(paseos, dog, clients, a);
+    const tarjeta = ({ a, d }) => {
+        const r = resumenAusencia(paseos, d, clients, a);
+        const cobrable = totalCobrableAusencia(paseos, d, clients, a);
         const enteros = r.periodos.filter(pe => pe.entero);
         const pagos = enteros.length > 0 && enteros.every(pe => pe.pagado > 0 || pe.netoPeriodo <= 0);
-        return (React.createElement("div", { key: a.id, style: { borderRadius: 10, background: C.bg, border: `1px solid ${C.amb}55`, padding: "10px 12px" } },
+        return (React.createElement("div", { key: a.id, className: "pc-aus-tarjeta", "data-dog": d.id, style: { borderRadius: 10, background: C.bg, border: `1px solid ${C.amb}55`, padding: "10px 12px" } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
                 React.createElement("div", { style: { flex: 1, minWidth: 0 } },
-                    React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: C.amb } }, "🌴 " + a.motivo + " · " + dm(a.desde) + " al " + dm(a.hasta)),
+                    React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: C.amb } }, "🌴 " + (varios ? d.name + " · " : "") + a.motivo + " · " + dm(a.desde) + " al " + dm(a.hasta)),
                     React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, r.dias + (r.dias === 1 ? " día · " : " días · ") + txtCobro(a)),
                     React.createElement("div", { style: { fontSize: 12, color: C.txt, marginTop: 2, fontWeight: 600 } }, "Se cobra " + $(r.aCobrar) + (r.perdida > 0 ? (" · descontás " + $(r.perdida)) : "")),
                     pagos && React.createElement("div", { style: { fontSize: 12, color: C.grn, marginTop: 2, fontWeight: 700 } }, "Cobrada ✓")),
                 React.createElement("button", { className: "pc-aus-editar", onClick: () => {
-                        const d0 = a.cobro === "igual" ? 0 : (a.cobro === "desc" ? (a.descMonto || 0) : resumenAusencia(paseos, dog, clients, a).perdida);
-                        setForm({ id: a.id, desde: a.desde, hasta: a.hasta, motivo: a.motivo, cobro: d0 > 0 ? "desc" : "igual", montoTxt: d0 > 0 ? String(d0) : null });
+                        const r0 = resumenAusencia(paseos, d, clients, a);
+                        const d0 = a.cobro === "igual" ? 0 : r0.perdida;
+                        const perTxt = {};
+                        if (d0 > 0)
+                            r0.periodos.forEach(pe => { perTxt[pe.pk] = String((a.descPer && a.descPer[pe.pk] != null) ? a.descPer[pe.pk] : pe.perdida); });
+                        setForm({ id: a.id, dogId: d.id, desde: a.desde, hasta: a.hasta, motivo: a.motivo, cobro: d0 > 0 ? "desc" : "igual", perTxt });
                     }, style: { background: "transparent", border: "none", color: C.blu, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 4 } }, "editar"),
-                React.createElement("button", { onClick: () => setBorrar(a), style: { background: "transparent", border: "none", color: C.red, fontSize: 18, cursor: "pointer", padding: "0 4px", lineHeight: 1 } }, "×")),
-            cobrable > 0 && React.createElement("button", { onClick: () => setCobrar({ a, total: cobrable }), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 8, fontSize: 13 }) }, "Cobrar ahora " + $(cobrable))));
+                React.createElement("button", { className: "pc-aus-borrar", onClick: () => setBorrar({ a, d }), style: { background: "transparent", border: "none", color: C.red, fontSize: 18, cursor: "pointer", padding: "0 4px", lineHeight: 1 } }, "×")),
+            cobrable > 0 && React.createElement("button", { onClick: () => setCobrar({ a, d, total: cobrable }), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 8, fontSize: 13 }) }, "Cobrar ahora " + $(cobrable))));
     };
     const f = form;
     const prev = (() => {
@@ -18216,26 +18508,27 @@ function AusenciasPerro({ dog, dogs, paseos, setPaseos, setDogs, clients, cfg, s
         const props = propsDe(f);
         const prop = props.reduce((x, y) => x + y, 0);
         const dias = ps0.map(d => ausSimular(paseos, d, clients, Object.assign(Object.assign({}, aDe(f)), { cobro: "no" }), f.id).dias);
-        return { ps0, props, prop, dias, total: dias.reduce((x, y) => x + y, 0), monto: f.cobro === "desc" ? montoDe(f, prop) : 0 };
+        const filas = f.cobro === "desc" ? filasDe(f).map(pe => (Object.assign(Object.assign({}, pe), { monto: montoFila(f, pe) }))) : [];
+        return { ps0, props, prop, dias, total: dias.reduce((x, y) => x + y, 0), filas, monto: filas.reduce((x, y) => x + Math.min(y.monto, y.valor), 0) };
     })();
-    const pasaTope = !!(prev && f && f.cobro === "desc" && prev.monto > prev.prop);
-    return (React.createElement("div", { style: sinTitulo ? {} : { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${C.bdr}` } },
-        !sinTitulo && React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.txt, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 } }, "🌴 Ausencias largas"),
+    const pasaTope = !!(prev && f && f.cobro === "desc" && prev.filas.some(pe => pe.monto > pe.valor));
+    return (React.createElement("div", { id: "pc-ep-ausencias" },
         !tieneAbono ? React.createElement("div", { style: { fontSize: 12, color: C.mut, lineHeight: 1.4 } }, "Son para perros con abono semanal o mensual. Si cobra por paseo, cancelá los paseos de esos días.") : (React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             !lista.length && !form && React.createElement("div", { style: { fontSize: 12, color: C.mut, lineHeight: 1.4 } }, "Vacaciones, enfermedad o cualquier ausencia de varios días. Elegís si se cobra igual o cuánto le descontás."),
             vigentes.map(tarjeta),
             viejas.length > 0 && React.createElement("button", { onClick: () => setVerViejas(v => !v), style: { background: "transparent", border: "none", color: C.mut, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "left", textDecoration: "underline" } }, verViejas ? "Ocultar anteriores" : ("Ver anteriores (" + viejas.length + ")")),
             verViejas && viejas.map(tarjeta),
             f ? (React.createElement("div", { id: "pc-aus-form", "data-guia": "ausencias", style: { padding: 12, borderRadius: 12, border: `1px solid ${C.amb}55`, background: C.bg } },
-                React.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.txt, marginBottom: 10 } }, f.id ? "Editar ausencia" : "Nueva ausencia"),
-                !f.id && hnos.length > 0 && React.createElement("div", { style: { marginBottom: 10 } },
+                React.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.txt, marginBottom: 10 } }, f.id ? ("Editar ausencia" + (varios ? (" de " + ((ps.find(d => d.id === f.dogId) || {}).name || "")) : "")) : "Nueva ausencia"),
+                !f.id && varios && React.createElement("div", { style: { marginBottom: 10 } },
                     React.createElement("label", { style: LBL }, "¿Qué perros?"),
-                    React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } }, [dog, ...hnos].map(d => {
-                        const on = d.id === dog.id || (f.perros || []).includes(d.id);
-                        return (React.createElement("button", { key: d.id, className: "pc-aus-perro", "data-dog": d.id, disabled: d.id === dog.id, onClick: () => setForm(x => (Object.assign(Object.assign({}, x), { perros: (x.perros || []).includes(d.id) ? (x.perros || []).filter(y => y !== d.id) : [...(x.perros || []), d.id] }))), style: { flex: "1 1 120px", minWidth: 0, display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 10, border: `1.5px solid ${on ? C.amb : C.bdr}`, background: on ? C.amb + "14" : "transparent", color: on ? C.txt : C.mut, fontWeight: 700, fontSize: 14, cursor: d.id === dog.id ? "default" : "pointer", fontFamily: "inherit", textAlign: "left" } },
+                    React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } }, ps.map(d => {
+                        const on = (f.perros || []).includes(d.id);
+                        return (React.createElement("button", { key: d.id, className: "pc-aus-perro", "data-dog": d.id, onClick: () => setForm(x => (Object.assign(Object.assign({}, x), { perros: (x.perros || []).includes(d.id) ? (x.perros || []).filter(y => y !== d.id) : [...(x.perros || []), d.id] }))), style: { flex: "1 1 120px", minWidth: 0, display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 10, border: `1.5px solid ${on ? C.amb : C.bdr}`, background: on ? C.amb + "14" : "transparent", color: on ? C.txt : C.mut, fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", textAlign: "left" } },
                             React.createElement("span", { style: { width: 20, height: 20, borderRadius: 5, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, background: on ? C.amb : "transparent", border: `1.5px solid ${on ? C.amb : C.bdr}`, color: "#0f1a14" } }, on ? "✓" : ""),
                             React.createElement("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, d.name)));
-                    }))),
+                    })),
+                    !(f.perros || []).length && React.createElement("div", { style: { fontSize: 12, color: C.red, fontWeight: 700, marginTop: 6 } }, "Elegí al menos un perro.")),
                 React.createElement(CamposFila, { style: { marginBottom: 10 } },
                     React.createElement("div", { style: { flex: "1 1 130px", minWidth: 0 } },
                         React.createElement("label", { style: LBL }, "Desde"),
@@ -18261,20 +18554,33 @@ function AusenciasPerro({ dog, dogs, paseos, setPaseos, setDogs, clients, cfg, s
                             } setNuevoMot(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { padding: "7px 10px", fontSize: 12 }) }, "OK")))),
                 React.createElement("label", { style: LBL }, "¿Le descontás algo?"),
                 React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 6, marginBottom: 8 } }, [["igual", "No, se cobra igual"], ["desc", "Sí, descontar"]].map(([v, l]) => { const on = f.cobro === v; return React.createElement("button", { key: v, className: "pc-aus-cobro", "data-k": v, onClick: () => setForm(x => (Object.assign(Object.assign({}, x), { cobro: v }))), style: { padding: "10px 4px", borderRadius: 10, border: `1.5px solid ${on ? C.amb : C.bdr}`, background: on ? C.amb + "22" : "transparent", color: on ? C.amb : C.mut, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, l); })),
-                f.cobro === "desc" && prev && React.createElement("div", { style: { marginBottom: 8 } },
-                    React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
-                        React.createElement("span", { style: { fontSize: 16, fontWeight: 800, color: C.txt } }, "$"),
-                        React.createElement("input", { id: "pc-aus-monto", type: "text", inputMode: "numeric", value: f.montoTxt == null ? String(prev.prop) : f.montoTxt, onChange: e => { const v = e.target.value.replace(/[^0-9]/g, ""); setForm(x => (Object.assign(Object.assign({}, x), { montoTxt: v }))); }, style: Object.assign(Object.assign({}, INP), { width: 150, maxWidth: "48%", fontSize: 16, fontWeight: 800, boxSizing: "border-box" }) }),
-                        React.createElement("span", { style: { fontSize: 12, color: C.mut, lineHeight: 1.3 } }, "de descuento" + (prev.ps0.length > 1 ? (" (entre los " + prev.ps0.length + " perros)") : ""))),
-                    React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 } }, [["prop", "Lo proporcional: " + $(prev.prop), prev.prop], ["mitad", "La mitad: " + $(Math.round(prev.prop / 2)), Math.round(prev.prop / 2)]].map(([k, l, v]) => (React.createElement("button", { key: k, className: "pc-aus-rapido", "data-k": k, onClick: () => setForm(x => (Object.assign(Object.assign({}, x), { montoTxt: String(v) }))), style: { fontSize: 12, fontWeight: 700, color: C.blu, border: `1px dashed ${C.blu}`, borderRadius: 8, padding: "5px 9px", background: "transparent", cursor: "pointer", fontFamily: "inherit" } }, l)))),
-                    pasaTope && React.createElement("div", { style: { fontSize: 12, color: C.red, fontWeight: 700, marginTop: 6 } }, "Como máximo " + $(prev.prop) + ": lo que valen esos días de paseo.")),
-                choca(f) && React.createElement("div", { style: { fontSize: 12, color: C.red, fontWeight: 700, marginBottom: 8 } }, (chocan(f).length === 1 && chocan(f)[0].id === dog.id ? "Se superpone con otra ausencia de este perro." : ("Se superpone con otra ausencia de " + chocan(f).map(d => d.name).join(" y ") + "."))),
-                prev && !choca(f) && React.createElement("div", { id: "pc-aus-prev", style: { background: C.amb + "14", borderRadius: 8, padding: "9px 11px", fontSize: 12, color: C.amb, fontWeight: 600, lineHeight: 1.45, marginBottom: 10 } }, prev.total === 0 ? "En esas fechas no hay días de paseo para marcar." : (prev.total + (prev.total === 1 ? " día" : " días") + " de paseo quedan como ausencia" + (prev.ps0.length > 1 ? (" (" + prev.ps0.map((d, i) => prev.dias[i] + " de " + d.name).join(", ") + ")") : "") + ". " + (f.cobro === "desc" && prev.monto > 0 && !pasaTope ? ("Le descontás " + $(prev.monto) + "; el resto se cobra normal.") : "Se cobra igual, sin descuento."))),
+                f.cobro === "desc" && prev && React.createElement("div", { id: "pc-aus-filas", style: { marginBottom: 8 } }, prev.filas.map(pe => {
+                    const setM = v => setForm(x => (Object.assign(Object.assign({}, x), { perTxt: Object.assign(Object.assign({}, (x.perTxt || {})), { [pe.pk]: String(v) }) })));
+                    const tope = pe.monto > pe.valor;
+                    return (React.createElement("div", { key: pe.pk, className: "pc-aus-fila", "data-pk": pe.pk, style: { border: `1px solid ${tope ? C.red : C.bdr}`, borderRadius: 10, padding: "9px 10px", marginBottom: 7 } },
+                        React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" } },
+                            React.createElement("span", { style: { fontWeight: 700, fontSize: 13, color: C.txt } }, ausPeriodoTxt(pe)),
+                            React.createElement("span", { style: { fontSize: 12, color: C.mut } }, pe.dias + " de " + pe.n + (pe.n === 1 ? " día" : " días"))),
+                        React.createElement("div", { style: { fontSize: 12, color: C.mut, margin: "2px 0 7px", lineHeight: 1.3 } }, "Esos días valen " + $(pe.valor) + (prev.ps0.length > 1 ? (" (entre los " + prev.ps0.length + " perros)") : "")),
+                        React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
+                            React.createElement("span", { style: { fontSize: 16, fontWeight: 800, color: C.txt } }, "$"),
+                            React.createElement("input", { className: "pc-aus-fila-monto", type: "text", inputMode: "numeric", value: String(pe.monto), onChange: e => setM(e.target.value.replace(/[^0-9]/g, "")), style: Object.assign(Object.assign({}, INP), { width: 120, maxWidth: "45%", fontSize: 16, fontWeight: 800, boxSizing: "border-box" }) }),
+                            React.createElement("span", { style: { fontSize: 12, color: C.mut } }, "no se cobra")),
+                        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 } }, [["todo", "Todo", pe.valor], ["mitad", "La mitad", Math.round(pe.valor / 2)], ["nada", "Nada", 0]].map(([k, l, v]) => {
+                            const on = pe.monto === v;
+                            return (React.createElement("button", { key: k, className: "pc-aus-rapido", "data-k": k, onClick: () => setM(v), style: { fontSize: 12, fontWeight: 700, color: on ? C.amb : C.blu, border: `1px ${on ? "solid" : "dashed"} ${on ? C.amb : C.blu}`, borderRadius: 8, padding: "5px 10px", background: on ? C.amb + "22" : "transparent", cursor: "pointer", fontFamily: "inherit" } }, l));
+                        })),
+                        tope && React.createElement("div", { style: { fontSize: 12, color: C.red, fontWeight: 700, marginTop: 6 } }, "Como máximo " + $(pe.valor) + ": lo que valen esos días.")));
+                })),
+                choca(f) && React.createElement("div", { style: { fontSize: 12, color: C.red, fontWeight: 700, marginBottom: 8 } }, (!varios ? "Se superpone con otra ausencia de este perro." : ("Se superpone con otra ausencia de " + chocan(f).map(d => d.name).join(" y ") + "."))),
+                prev && !choca(f) && React.createElement("div", { id: "pc-aus-prev", style: { background: C.amb + "14", borderRadius: 8, padding: "9px 11px", fontSize: 12, color: C.amb, fontWeight: 600, lineHeight: 1.45, marginBottom: 10 } },
+                    prev.total === 0 ? "En esas fechas no hay días de paseo para marcar." : (prev.total + (prev.total === 1 ? " día" : " días") + " de paseo quedan como ausencia" + (prev.ps0.length > 1 ? (" (" + prev.ps0.map((d, i) => prev.dias[i] + " de " + d.name).join(", ") + ")") : "") + ". " + (f.cobro === "desc" && prev.monto > 0 && !pasaTope ? ("No se cobran " + $(prev.monto) + " en total.") : "Se cobra igual, sin descuento.")),
+                    f.cobro === "desc" && !pasaTope && prev.filas.length > 0 && prev.monto > 0 && prev.filas.map(pe => React.createElement("div", { key: pe.pk, className: "pc-aus-paga" }, ausPeriodoTxt(pe) + ": paga " + $(Math.max(pe.abono - pe.monto, 0)) + (pe.monto > 0 ? (" (no se cobran " + $(pe.monto) + ")") : "")))),
                 React.createElement("div", { style: { display: "flex", gap: 8 } },
                     React.createElement("button", { onClick: () => setForm(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, minWidth: 0, fontSize: 13 }) }, "Cancelar"),
-                    React.createElement("button", { id: "pc-aus-ok", onClick: guardar, disabled: !f.desde || choca(f) || pasaTope, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, minWidth: 0, fontSize: 13, opacity: (!f.desde || choca(f) || pasaTope) ? .45 : 1 }) }, f.id ? "Guardar cambios" : "Crear ausencia")))) : (React.createElement("button", { id: "pc-aus-nueva", onClick: () => setForm({ desde: T, hasta: addDays(T, 6), motivo: "Vacaciones", cobro: "igual", montoTxt: null, perros: hnos.map(d => d.id) }), style: { width: "100%", padding: "10px 8px", borderRadius: 10, border: `1.5px dashed ${C.amb}88`, background: "transparent", color: C.amb, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "+ Agregar ausencia")))),
-        borrar && React.createElement(Confirm, { title: "¿Borrar la ausencia?", sub: "Los días vuelven a como estaban (programados o cancelados). Lo que ya cobraste se conserva.", danger: true, onOk: () => { const id = borrar.id; setPaseos(ps => quitarAusencia(ps, id)); setDogs(ds => ds.map(d => d.id === dog.id ? Object.assign(Object.assign({}, d), { ausencias: (d.ausencias || []).filter(x => x.id !== id) }) : d)); setBorrar(null); }, onCancel: () => setBorrar(null) }),
-        cobrar && React.createElement(Confirm, { title: "¿Te pagó " + $(cobrar.total) + "?", sub: "Queda registrado como cobrado en cada semana (o mes) de la ausencia.", onOk: () => { const a = cobrar.a; setPaseos(ps => cobrarAusencia(ps, dog, clients, a).paseos); setCobrar(null); }, onCancel: () => setCobrar(null) })));
+                    React.createElement("button", { id: "pc-aus-ok", onClick: guardar, disabled: !f.desde || choca(f) || pasaTope || !perrosDe(f).length, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, minWidth: 0, fontSize: 13, opacity: (!f.desde || choca(f) || pasaTope || !perrosDe(f).length) ? .45 : 1 }) }, f.id ? "Guardar cambios" : "Crear ausencia")))) : (React.createElement("button", { id: "pc-aus-nueva", onClick: () => setForm(nuevaForm()), style: { width: "100%", padding: "10px 8px", borderRadius: 10, border: `1.5px dashed ${C.amb}88`, background: "transparent", color: C.amb, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "+ Agregar ausencia")))),
+        borrar && React.createElement(Confirm, { title: "¿Borrar la ausencia?", sub: "Los días vuelven a como estaban (programados o cancelados). Lo que ya cobraste se conserva.", danger: true, onOk: () => { const id = borrar.a.id, did = borrar.d.id; setPaseos(xs => quitarAusencia(xs, id)); setDogs(ds => ds.map(d => d.id === did ? Object.assign(Object.assign({}, d), { ausencias: (d.ausencias || []).filter(x => x.id !== id) }) : d)); setBorrar(null); }, onCancel: () => setBorrar(null) }),
+        cobrar && React.createElement(Confirm, { title: "¿Te pagó " + $(cobrar.total) + "?", sub: "Queda registrado como cobrado en cada semana (o mes) de la ausencia.", onOk: () => { const a = cobrar.a, d = cobrar.d; setPaseos(xs => cobrarAusencia(xs, d, clients, a).paseos); setCobrar(null); }, onCancel: () => setCobrar(null) })));
 }
 // ── Editar perro (26/10/2026, dibujo aprobado por Matías) ──
 // seriesVisibles: las series de clases que se muestran en la ficha del perro. Una serie que quedó
@@ -18354,6 +18660,7 @@ function ServiciosPerro({ secInicial, svc, draft, set, gg, setGG, cfg, dog, dogs
     const resCui = [(cu.alimento || "").trim() ? ("Come: " + cu.alimento.trim()) : "", ms.length ? ("💊 " + ms.map(m => m.nombre).join(", ")) : (cu.sinRemedios ? "sin remedios" : "")].filter(Boolean).join(" · ") || "Sin cargar";
     const ausV = ((dog && dog.ausencias) || []).filter(a => a && a.hasta >= T);
     const resAus = ausV.length ? ausV.map(a => a.motivo + " " + dm(a.desde) + " al " + dm(a.hasta)).join(" · ") : "Ninguna";
+    const [verAus, setVerAus] = useState(false);
     return (React.createElement("div", { id: "pc-ep-servicios" },
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             React.createElement(SeccionPerro, { id: "pc-ep-paseos", ic: "🐾", tit: "Paseos", res: resPas, pad: "6px 6px 8px", abierta: ab === "pas", onToggle: () => tog("pas") },
@@ -18373,8 +18680,13 @@ function ServiciosPerro({ secInicial, svc, draft, set, gg, setGG, cfg, dog, dogs
                 const col = rv.nivel === "vencida" ? C.red : (rv.nivel === "pronto" ? C.amb : null);
                 return (React.createElement(SeccionPerro, { id: "pc-ep-vacunas", ic: "💉", tit: "Vacunas", res: rv.txt, col: col || undefined, aviso: !!col, abierta: ab === "vac", onToggle: () => tog("vac") }, vacunas));
             })(),
-            React.createElement(SeccionPerro, { id: "pc-ep-ausencias", ic: "🌴", tit: "Ausencias largas", res: resAus, abierta: ab === "aus", onToggle: () => tog("aus") },
-                React.createElement(AusenciasPerro, { sinTitulo: true, dog: dog, dogs: dogs, paseos: paseos, setPaseos: setPaseos, setDogs: setDogs, clients: clients, cfg: cfg, setCfg: setCfg, T: T })))));
+            dog && setDogs && (dog.groups || []).some(esGrupoAbono) && React.createElement("button", { id: "pc-ep-ausencias-ir", onClick: () => setVerAus(true), style: { display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "11px 12px", borderRadius: 12, border: `1px dashed ${C.amb}88`, background: "transparent", color: C.txt, cursor: "pointer", fontFamily: "inherit" } },
+                React.createElement("span", { style: { fontSize: 18 } }, "🌴"),
+                React.createElement("span", { style: { flex: 1, minWidth: 0 } },
+                    React.createElement("span", { style: { display: "block", fontWeight: 700, fontSize: 14, color: C.amb } }, "Ausencia / vacaciones"),
+                    React.createElement("span", { style: { display: "block", fontSize: 12, color: C.mut, overflowWrap: "anywhere" } }, ausV.length ? resAus : "Se cargan desde la ficha del cliente. Tocá para abrir.")),
+                React.createElement("span", { style: { color: C.amb, fontSize: 18 } }, "›")),
+            verAus && dog && React.createElement(VentanaAusencias, { onClose: () => setVerAus(false), cid: dog.cid, foco: dog.id, nueva: !ausV.length, dogs: dogs, paseos: paseos, setPaseos: setPaseos, setDogs: setDogs, clients: clients, cfg: cfg, setCfg: setCfg, T: T }))));
 }
 // Clientes de la A a la Z (25/10/2026, pedido de Matías). Solo el orden en pantalla: no toca
 // cómo se guardan. Español: sin distinguir mayúsculas ni tildes (Álvaro con la A), ñ después de n.
@@ -18414,6 +18726,7 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
     const [incAb, setIncAb] = useState(false);
     const [acuAb, setAcuAb] = useState(false);
     const [fichaWaOpen, setFichaWaOpen] = useState(false);
+    const [ausCli, setAusCli] = useState(null);
     const [waVista, setWaVista] = useState("cliente");
     const [waTipo, setWaTipo] = useState(null);
     useEffect(() => { if (modoInicial) {
@@ -18603,7 +18916,12 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
             const pid = typeof dogEditInicial === "object" ? dogEditInicial.id : dogEditInicial;
             const pl = typeof dogEditInicial === "object" ? dogEditInicial.plan : null;
             const dg = dogs.find(d => d.id === pid);
-            if (dg) {
+            // 11/12/2026: {id,aus:true} (aviso 🌴 de la Agenda) abre la ficha del cliente con la ventana de ausencias.
+            if (dg && typeof dogEditInicial === "object" && dogEditInicial.aus) {
+                setSel(dg.cid);
+                setAusCli({ foco: dg.id });
+            }
+            else if (dg) {
                 setSel(dg.cid);
                 const gs = (dg.groups || []).map(g => (Object.assign(Object.assign({}, ensureGrupo(g)), { schedule: [...(g.schedule || [])] })));
                 if (pl) {
@@ -19126,7 +19444,9 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
                         rs.map(r => React.createElement("button", { key: r.id, className: "pc-ficha-rec-item", onClick: () => onRecordame(r), style: { background: "transparent", border: "none", padding: 0, textAlign: "left", color: C.txt, fontSize: 13, cursor: "pointer", fontFamily: "inherit" } },
                             "⏰ " + r.texto,
                             React.createElement("span", { style: { color: C.mut } }, " · " + recFrase(r)))),
-                        React.createElement("button", { id: "pc-ficha-recordame", onClick: () => onRecordame({ cid: c.id }), style: { alignSelf: "flex-start", background: C.blu + "14", border: `1px solid ${C.blu}66`, borderRadius: 999, color: "#93c5fd", fontSize: 12, fontWeight: 800, padding: "5px 10px", cursor: "pointer", fontFamily: "inherit" } }, "⏰ Recordame")));
+                        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } },
+                            React.createElement("button", { id: "pc-ficha-recordame", onClick: () => onRecordame({ cid: c.id }), style: { alignSelf: "flex-start", background: C.blu + "14", border: `1px solid ${C.blu}66`, borderRadius: 999, color: "#93c5fd", fontSize: 12, fontWeight: 800, padding: "5px 10px", cursor: "pointer", fontFamily: "inherit" } }, "⏰ Recordame"),
+                            cd.some(d => !d.baja && (d.groups || []).some(esGrupoAbono)) && React.createElement("button", { id: "pc-ficha-ausencia", onClick: () => setAusCli({ foco: null }), style: { alignSelf: "flex-start", background: C.amb + "14", border: `1px solid ${C.amb}66`, borderRadius: 999, color: C.amb, fontSize: 12, fontWeight: 800, padding: "5px 10px", cursor: "pointer", fontFamily: "inherit" } }, "🌴 Ausencia / vacaciones"))));
                 })(),
                 ((c === null || c === void 0 ? void 0 : c.contacts) || []).filter(ct => ct && (ct.name || ct.phone)).map((ct, i) => (React.createElement("div", { key: ct.id || i, style: { fontSize: 13, color: C.txt, display: "flex", gap: 8, alignItems: "center" } },
                     React.createElement("span", { style: { opacity: 0.7 } }, "👤"),
@@ -19170,8 +19490,13 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
                     (dog.vet || dog.med || dog.emg) && R("🩺", [dog.vet && ("Vet: " + dog.vet), dog.med && ("Med: " + dog.med), dog.emg && ("Tel: " + dog.emg)].filter(Boolean).join(" · "), "#fca5a5", "vet", false),
                     (cu.alimento || ms.length > 0) && R("🦴", [cu.alimento && ("Come: " + cu.alimento), ms.length > 0 && ("💊 " + ms.map(m => m.nombre).join(", "))].filter(Boolean).join(" · "), null, "cui", false),
                     dog.notes && R("📝", dog.notes, C.amb, "notas", false),
-                    hi.length > 0 && R("⚠️", (hi.length === 1 ? "1 incidente" : hi.length + " incidentes") + " · último " + dmI(hi[0].fecha) + ": " + hi[0].items.map(i => i.l).join(", "), C.amb, "inc", false))));
+                    hi.length > 0 && R("⚠️", (hi.length === 1 ? "1 incidente" : hi.length + " incidentes") + " · último " + dmI(hi[0].fecha) + ": " + hi[0].items.map(i => i.l).join(", "), C.amb, "inc", false),
+                    (dog.ausencias || []).filter(a => a && a.hasta >= td()).sort((x, y) => x.desde.localeCompare(y.desde)).map(a => (React.createElement("div", { key: a.id, className: "pc-perro-ausencia", onClick: e => { e.stopPropagation(); setAusCli({ foco: dog.id }); }, style: { fontSize: 13, color: C.amb, display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer" } },
+                        React.createElement("span", { style: { width: 18, textAlign: "center", flexShrink: 0 } }, "🌴"),
+                        React.createElement("span", { style: { flex: 1, minWidth: 0 } }, a.motivo + " " + dmI(a.desde) + " al " + dmI(a.hasta)),
+                        React.createElement("span", { style: { fontSize: 16, lineHeight: 1, flexShrink: 0 } }, "›")))))));
         })),
+        ausCli && c && React.createElement(VentanaAusencias, { onClose: () => setAusCli(null), cid: c.id, foco: ausCli.foco, nueva: !cd.some(d => (d.ausencias || []).some(a => a && a.hasta >= td())), dogs: dogs, paseos: paseos, setPaseos: setPaseos, setDogs: setDogs, clients: clients, cfg: cfg, setCfg: setCfg, T: td() }),
         c && (() => {
             // Renglón de plata (26/10/2026): MISMA cuenta que la tarjeta del cliente en Cobros esta semana.
             const ec = estadoCobroCliente({ cid: c.id, clients, mDogs, paseos, wk, ajustes: ajustes || {}, congeladas, ajPeriodo: ajPeriodo || {}, adiestramiento, guarderias });
@@ -21430,7 +21755,7 @@ const GUIAS = {
             [{ txt: /Agregar otros días fijos/ }, "+ Agregar otros días fijos", "si algunos días sale con otro precio o en otro horario."],
             [{ sel: "#pc-ep-cuidados .pc-ficha-sec-tit" }, "🦴 Comida y remedios", "qué come y qué toma, con horarios."],
             [{ sel: "#pc-ep-vacunas .pc-ficha-sec-tit" }, "💉 Vacunas", "cuándo le toca cada una. La app te avisa antes."],
-            [{ sel: "#pc-ep-ausencias .pc-ficha-sec-tit" }, "🌴 Ausencias largas", "vacaciones o enfermedad, y cuánto le descontás."],
+            [{ sel: "#pc-ep-ausencias-ir" }, "🌴 Ausencia / vacaciones", "abre la ventana de ausencias del cliente (también está en su ficha)."],
             [{ sel: "#pc-baja-perro-abrir" }, "👋 Deja el servicio", "deja de salir desde una fecha, sin perder lo que debe."]
         ] },
     cobros: { ic: "💰", tit: "Cobros", que: "Quién te debe, cuánto y de qué semana o mes.", items: [
@@ -21518,7 +21843,7 @@ const GUIAS = {
     ausencias: { form: true, ic: "🌴", tit: "Ausencia larga", que: "Vacaciones o enfermedad de varios días: esos días no sale y elegís si le descontás.", items: [
             [{ sel: ".pc-aus-perro" }, "¿Qué perros?", "si el cliente tiene otros perros, la cargás a todos de una vez.", { opc: true }],
             [{ sel: "#pc-aus-form label", txt: /^Desde$/i }, "Desde / Hasta", "los días que no sale. Quedan como ausente en la Agenda."],
-            [{ sel: ".pc-aus-cobro" }, "¿Le descontás algo?", "nada, lo proporcional a esos días u otro monto en pesos."],
+            [{ sel: ".pc-aus-cobro" }, "¿Le descontás algo?", "con Sí, descontar, elegís semana por semana (o mes por mes): todo, la mitad, nada u otro monto."],
             [{ sel: "#pc-aus-ok" }, "Crear ausencia", "el descuento queda hecho en Cobros."]
         ] }
 };
@@ -21791,13 +22116,27 @@ catch (e) {
     catch (e) { }
 })();
 function Onboarding({ onComplete, onSkip, onCreateGroup, onCreateClient, onServicios, onUso, onYaUso, onPaso, onEjemplo, inicio }) {
+    // 11e: cómo sale de la bienvenida (ejemplo / saltar / yauso; al terminar, app) se manda al momento a sesiones.
+    const FIN_BV = { ej: "ejemplo", bvSalto: "saltar", bvYaUso: "yauso" };
     const paso = k => { try {
         onPaso && onPaso(k);
+    }
+    catch (e) { } try {
+        if (FIN_BV[k] && portadaFin(FIN_BV[k]))
+            mandarSesion();
     }
     catch (e) { } };
     const [step, setStep] = useState(0);
     // inicio "empezar" (04/12/2026): viene de "Empezar con lo mío" del ejemplo → arranca en el paso de servicios.
     const [svc, setSvc] = useState(() => inicio === "empezar" && onServicios ? { est: false, cla: false, ven: false, rut: false } : null);
+    // 11e: en qué pantalla de la bienvenida está (para port_ult) y desde cuándo (port_seg).
+    const pantallaBv = step === 0 && !svc ? "portada" : step === 0 ? "servicios" : step === 1 ? "uso" : step === 3 ? "listo" : "otra";
+    useEffect(() => { portadaVista(pantallaBv); }, [pantallaBv]);
+    useEffect(() => () => { try {
+        if (portadaFin("app"))
+            mandarSesion();
+    }
+    catch (e) { } }, []);
     // Paso 2 (09/12/2026): qué usa de la app. Viene tildado lo que se usa (USO_INICIO); destilda lo que no quiera.
     const [usoSel, setUsoSel] = useState(() => (Object.assign({}, USO_INICIO)));
     const Progress = () => (React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 24 } }, [0, 1, 3].map(i => (React.createElement("div", { key: i, style: { flex: 1, height: 4, borderRadius: 2, background: i <= step ? C.grn : C.bdr } })))));
@@ -21864,8 +22203,9 @@ function Onboarding({ onComplete, onSkip, onCreateGroup, onCreateClient, onServi
                     "👀 Ver cómo funciona",
                     React.createElement("span", { id: "pc-onb-ejemplo-sub", style: { display: "block", fontSize: 12, fontWeight: 600, color: "#bfdbfe", marginTop: 2, lineHeight: 1.3 } }, "Con clientes de ejemplo. Podés tocar todo y después empezás con los tuyos.")),
                 React.createElement("div", { id: "pc-onb-candado", style: { fontSize: 12, color: "#a5f3fc", textAlign: "center", marginTop: 8, lineHeight: 1.35 } }, "🔒 Tus clientes quedan solo en tu celular. La nube es opcional."),
-                React.createElement("div", { style: { display: "flex", justifyContent: onYaUso ? "space-between" : "flex-end", alignItems: "center", marginTop: 2 } },
+                React.createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: onYaUso ? "space-between" : "flex-end", alignItems: "center", columnGap: 10, marginTop: 2 } },
                     onYaUso && React.createElement("button", { id: "pc-onb-yauso", onClick: () => { paso("bvYaUso"); onYaUso(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: "8px 0", fontFamily: "inherit" } }, "☁️ Ya la uso: entrar"),
+                    React.createElement("a", { id: "pc-onb-acerca", href: "https://paseocan.com.ar/acerca", style: { color: C.mut, fontSize: 13, padding: "8px 0", textDecoration: "underline" } }, "¿Qué es PaseoCan?"),
                     React.createElement("button", { id: "pc-onb-saltar", onClick: () => { paso("bvSalto"); onSkip(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: "8px 0", fontFamily: "inherit" } }, "Saltar"))))),
         step === 1 && (React.createElement("div", { id: "pc-onb-uso", style: { flex: 1, display: "flex", flexDirection: "column" } },
             React.createElement(Cabeza, { n: 2, titulo: "¿Qué querés que haga la app?", sub: "Viene tildado lo que más se usa. Destildá lo que no quieras: lo cambiás cuando quieras en ☰ > Configuración > Cuánto de la app usás." }),
@@ -22254,6 +22594,8 @@ function App() {
     const [waTpl, setWaTpl] = usePersist("pc_wa_templates", DEFAULT_WA_TPL);
     const [partes, setPartes] = usePersist("pc_partes", {});
     const [showWaTpl, setShowWaTpl] = useState(false);
+    useEffect(() => { if (showWaTpl)
+        marcarMod("mensajes"); }, [showWaTpl]);
     const [showVac, setShowVac] = useState(false);
     const [waSel, setWaSel] = useState(null);
     const [waBusca, setWaBusca] = useState("");
@@ -22309,6 +22651,8 @@ function App() {
     }, [cfg.textScale]);
     const [showCfg, setShowCfg] = useState(false);
     const [cfgSecc, setCfgSecc] = useState(null);
+    useEffect(() => { if (showCfg)
+        marcarMod("config"); }, [showCfg]);
     // Preguntas de las reglas del servicio: {i: pregunta actual, fin: mostrando el resumen}.
     const [reglasWiz, setReglasWiz] = useState(null);
     const [cfgOtro, setCfgOtro] = useState(null);
@@ -22391,18 +22735,7 @@ function App() {
             else
                 mix.porPaseo++;
         }));
-        return {
-            clientes: clients.filter(c => !c.archivado).length,
-            perros: dogs.length,
-            antiguedadDias: cuentaMs === Infinity ? null : Math.max(0, Math.floor((now - cuentaMs) / DAY)),
-            paseosTotal: paseos.length,
-            paseos30d: paseos.filter(p => p.status === "completado" && Date.parse(p.fecha) >= lim).length,
-            diasActivos: (sessions && sessions.count) || 0,
-            usage: Object.assign({}, (usage || {})),
-            estadias: (guarderias || []).length,
-            cobroMix: mix,
-            onboarding: !!onboardingDone,
-        };
+        return Object.assign(Object.assign({ clientes: clients.filter(c => !c.archivado).length, perros: dogs.length, antiguedadDias: cuentaMs === Infinity ? null : Math.max(0, Math.floor((now - cuentaMs) / DAY)), paseos30d: paseos.filter(p => p.status === "completado" && Date.parse(p.fecha) >= lim).length }, conteosTelemetria({ clients, dogs, paseos, guarderias, adiestramiento, hoy: td(), lim30: new Date(lim).toISOString().slice(0, 10) })), { diasActivos: (sessions && sessions.count) || 0, usage: Object.assign({}, (usage || {})), estadias: (guarderias || []).length, cobroMix: mix, onboarding: !!onboardingDone });
     };
     const submitSurvey = (data) => {
         const mod = surveyActive && surveyActive.mod;
@@ -22477,6 +22810,8 @@ function App() {
     };
     // notifyUse: registra un uso del módulo (incrementa contador) y evalúa mostrar.
     const notifyUse = (mod) => {
+        if (mod !== "agenda" && mod !== "stats")
+            marcarMod(mod); // las solapas las marca el efecto de la pantalla (después de la bienvenida)
         const sv = svRef.current;
         const next = (((sv.usage || {})[mod]) || 0) + 1;
         sv.usage = Object.assign(Object.assign({}, (sv.usage || {})), { [mod]: next });
@@ -23906,6 +24241,22 @@ function App() {
         }
         catch (e) { } };
     }, []);
+    // Módulos de la sesión (11e): la pantalla que abre, recién después de la bienvenida (si no, "agenda" saldría sin verla).
+    useEffect(() => { PC_SESION.tab = tab; if (onboardingDone) {
+        marcarMod(tab);
+        if (cfg && cfg.demo)
+            marcarMod("ejemplo");
+    } }, [tab, onboardingDone, !!(cfg && cfg.demo)]);
+    // Origen (11e): de dónde llegó la primera vez; se anota una sola vez, antes del contador. El que ya usaba = "antes".
+    useEffect(() => {
+        try {
+            if (!storage.load("pc_origen", null)) {
+                const ya = !!storage.load("pc_onboarding_done", false) || (storage.load("pc_clients", []) || []).length > 0;
+                storage.save("pc_origen", origenInicial(null, window.location.search, ya));
+            }
+        }
+        catch (e) { }
+    }, []);
     // Contador anónimo: al abrir y cuando vuelve la señal; si falla, se reintenta la próxima vez.
     useEffect(() => {
         const intentar = () => {
@@ -23932,16 +24283,23 @@ function App() {
                 try {
                     const ps = storage.load("pc_paseos", []);
                     const nb = storage.load("pc_nube", null);
-                    uso = usoParaContar({ usado: storage.tamano(), limite: LIMITE_ESPACIO, paseos: Array.isArray(ps) ? ps.length : 0, nube: !!(nb && nb.ses), idb: PC_RESCATE.n ? ("resc:" + PC_RESCATE.n + (PC_RESCATE.motivo === "vacio" ? "v" : "")) : ESPEJO.resumen() });
+                    uso = usoParaContar({ usado: storage.tamano(), limite: LIMITE_ESPACIO, hechos: Array.isArray(ps) ? ps.filter(p => p && p.status === "completado").length : 0, nube: !!(nb && nb.ses), idb: PC_RESCATE.n ? ("resc:" + PC_RESCATE.n + (PC_RESCATE.motivo === "vacio" ? "v" : "")) : ESPEJO.resumen() });
                     try {
                         const dm = !!((storage.load("pc_config", {}) || {}).demo);
                         uso = Object.assign(Object.assign({}, uso), actividadParaContar(dm ? { onboardingDone: false, clients: [], dogs: [], paseos: [], hoy: td() } : { onboardingDone: storage.load("pc_onboarding_done", false), clients: storage.load("pc_clients", []), dogs: storage.load("pc_dogs", []), paseos: Array.isArray(ps) ? ps : [], hoy: td() }));
                         if (dm)
-                            uso.pas = "0";
+                            uso.hechos = "0";
                     }
                     catch (e) { }
                     try {
-                        uso = Object.assign(Object.assign({}, uso), configParaContar(storage.load("pc_config", {})));
+                        const cf = confParaContar(storage.load("pc_config", {}));
+                        if (cf != null)
+                            uso.conf = cf;
+                    }
+                    catch (e) { }
+                    try {
+                        uso.origen = storage.load("pc_origen", null) || "directo";
+                        uso.modo = modoApertura(appInstalada());
                     }
                     catch (e) { }
                 }
@@ -24200,7 +24558,11 @@ function App() {
             accionPP(x.paso);
         else if (x.tipo === "deuda")
             setTab("cobros");
-        else if (x.tipo === "au" || x.tipo === "vacuna") {
+        else if (x.tipo === "au") {
+            setDogEditFoco({ id: x.dogId, aus: true });
+            setTab("clientes");
+        }
+        else if (x.tipo === "vacuna") {
             setDogEditFoco(x.dogId);
             setTab("clientes");
         }
