@@ -3015,7 +3015,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-11f";
+const APP_VER = "2026-12-11g";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22470,6 +22470,14 @@ const SURVEY_Q = {
 };
 const SURVEY_FACES = ["🙁", "😕", "😐", "🙂", "😍"];
 const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, sea del módulo que sea
+// encuestaPayload (11g): lo que se manda a Formspree al contestar. off = Privacidad apagada → solo la respuesta.
+function encuestaPayload({ mod, titulo, data, pospuestas, off, uid, tele, ts }) {
+    const d = data || {};
+    const base = { _subject: "PaseoCan feedback · " + titulo, modulo: mod, satisfaccion: d.satisfaccion, eleccion: d.eleccion, comentario: d.comentario, appVersion: "PaseoCan v4", ts: ts || new Date().toISOString() };
+    if (off)
+        return Object.assign(Object.assign({}, base), { privacidad: "apagada" });
+    return Object.assign(Object.assign(Object.assign({}, base), { pospuestasPrevias: pospuestas || 0, uid }), (typeof tele === "function" ? tele() : {}));
+}
 const FEEDBACK_URL = "https://formspree.io/f/xlgkakyr"; // endpoint FIJO (no editable desde la app)
 const SURVEY_GIVEUP = 5; // a la 5ª posposición se rinde y no vuelve
 const SURVEY_INSIST = 3; // a la 3ª posposición pasa a insistente (pide acción para cerrarse)
@@ -22746,7 +22754,9 @@ function App() {
             return;
         }
         const prev = (surveys.mods && surveys.mods[mod]) || {};
-        const payload = Object.assign({ _subject: "PaseoCan feedback · " + ((SURVEY_Q[mod] && SURVEY_Q[mod].t) || mod), modulo: mod, satisfaccion: data.satisfaccion, eleccion: data.eleccion, comentario: data.comentario, pospuestasPrevias: prev.posponed || 0, appVersion: "PaseoCan v4", ts: new Date().toISOString(), uid: fbUid }, buildTelemetryData());
+        // 11/12/2026 (11g, BUG-103, Matías: "si no lo tiene activado el envío de datos, no tomamos"): con Privacidad apagada
+        // la encuesta llega SOLO con lo que contestó (sin conteos ni número del celular).
+        const payload = encuestaPayload({ mod, titulo: (SURVEY_Q[mod] && SURVEY_Q[mod].t) || mod, data, pospuestas: prev.posponed || 0, off: !!(cfg && cfg.contadorOff), uid: fbUid, tele: () => buildTelemetryData() });
         setSurveys(s => (Object.assign(Object.assign({}, s), { lastAny: Date.now(), mods: Object.assign(Object.assign({}, (s.mods || {})), { [mod]: Object.assign(Object.assign({}, ((s.mods || {})[mod] || {})), { done: true }) }) })));
         sendFeedback(FEEDBACK_URL, payload).then(ok => { if (!ok)
             setFbQueue(q => [...(q || []), payload]); setFbToast(ok ? "ok" : "fail"); setTimeout(() => setFbToast(null), 4000); });
@@ -22761,7 +22771,7 @@ function App() {
         const prev = (surveys.mods && surveys.mods[mod]) || {};
         // Solo en la PRIMERA posposición de este módulo: ping de telemetría (sin opinión),
         // con _subject separado para no mezclarse con el feedback real en la casilla.
-        if ((prev.posponed || 0) === 0) {
+        if ((prev.posponed || 0) === 0 && !(cfg && cfg.contadorOff)) { // 11g: con Privacidad apagada, "Ahora no" no manda nada
             const tele = Object.assign({ _subject: "PaseoCan telemetría · " + mod, modulo: mod, appVersion: "PaseoCan v4", ts: new Date().toISOString(), uid: fbUid }, buildTelemetryData());
             sendFeedback(FEEDBACK_URL, tele).then(ok => { if (!ok)
                 setFbQueue(q => [...(q || []), tele]); });
