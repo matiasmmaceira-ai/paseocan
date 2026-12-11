@@ -28,8 +28,10 @@
        Sin precio a propósito (difusión: no hablar de precio). -->
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"PaseoCan","url":"https://paseocan.com.ar/","applicationCategory":"BusinessApplication","operatingSystem":"Android","browserRequirements":"Chrome","inLanguage":"es-AR","description":"App para paseadores de perros: agenda de paseos y grupos, recorrido del día, cobros a clientes por semana, mes o paseo, mensajes a los dueños por WhatsApp, estadías, guardería y clases de adiestramiento.","audience":{"@type":"Audience","audienceType":"Paseadores de perros","geographicArea":{"@type":"Country","name":"Argentina"}}}</script>
 
-  <!-- PWA Manifest inline -->
-  <link rel="manifest" href="data:application/json,%7B%22name%22%3A%22PaseoCan%22%2C%22short_name%22%3A%22PaseoCan%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f1a14%22%2C%22theme_color%22%3A%22%230f1a14%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22https%3A%2F%2Fpaseocan.com.ar%2Ficon-192.png%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22any%22%7D%2C%7B%22src%22%3A%22https%3A%2F%2Fpaseocan.com.ar%2Ficon-512.png%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22any%22%7D%2C%7B%22src%22%3A%22https%3A%2F%2Fpaseocan.com.ar%2Ficon-maskable-512.png%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%2C%22purpose%22%3A%22maskable%22%7D%5D%7D"/>
+  <!-- Manifiesto (11/12/2026, 11f, para Play Store): archivo aparte (manifest.json, al lado de index.html) con el
+       mismo contenido que el que iba embebido (data:) + id, scope, idioma y descripción. pwabuilder no lee bien uno embebido.
+       id "/" = la misma app que ya tienen instalada (antes el id salía de start_url, que también era la raíz). -->
+  <link rel="manifest" href="manifest.json"/>
   <!-- Ícono de la app (logo nuevo, 18/11/2026). Los PNG viven en el repo paseocan; dirección completa
        para que también los encuentre la dirección vieja. -->
   <link rel="icon" type="image/png" href="https://paseocan.com.ar/icon-192.png"/>
@@ -3013,7 +3015,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-11e";
+const APP_VER = "2026-12-11f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
