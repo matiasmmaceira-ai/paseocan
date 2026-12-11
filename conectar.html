@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="theme-color" content="#0f1a14"/>
+<meta name="robots" content="noindex"/>
+<link rel="icon" type="image/png" href="https://paseocan.com.ar/icon-192.png"/>
+<title>Conectar PaseoCan con tu IA</title>
+<style>
+:root{--bg:#0f1a14;--card:#1a2820;--cl:#223328;--bdr:#2d4a36;--grn:#22c55e;--txt:#f0fdf4;--mut:#86efac;--dim:#9fb8a7}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--txt);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;line-height:1.55;font-size:17px}
+a{color:var(--grn)}
+.w{max-width:720px;margin:0 auto;padding:0 18px}
+header{background:linear-gradient(160deg,#052e16,#14532d,#166534);padding:40px 0 36px;border-bottom:1px solid var(--bdr)}
+.marca{display:flex;align-items:center;gap:16px;margin-bottom:22px}
+.marca img{width:72px;height:72px;border-radius:16px}
+.marca b{font-size:30px;letter-spacing:-.5px}
+h1{font-size:30px;line-height:1.2;margin-bottom:14px}
+.bajada{color:var(--mut);font-size:18px}
+.btn{display:block;text-align:center;background:var(--grn);color:#0f1a14;font-weight:800;font-size:18px;text-decoration:none;padding:15px 18px;border-radius:12px;margin-top:24px}
+section{padding:34px 0 6px}
+h2{font-size:23px;margin-bottom:14px}
+p{margin-bottom:12px}
+.tarj{background:var(--card);border:1px solid var(--bdr);border-radius:14px;padding:16px 16px 6px;margin-bottom:12px}
+.tarj h3{font-size:18px;margin-bottom:6px}
+.tarj p{color:#d7efe0;font-size:16px}
+.lista li{margin:0 0 8px 20px}
+details{background:var(--card);border:1px solid var(--bdr);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+summary{font-weight:700;cursor:pointer}
+details p{margin:10px 0 2px;color:#d7efe0;font-size:16px}
+footer{padding:34px 0 46px;color:var(--dim);font-size:14px;text-align:center}
+@media (min-width:600px){h1{font-size:38px}}
+.campo{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--bdr);background:var(--card);color:var(--txt);font-size:17px;margin-top:8px}
+.sec{background:transparent;border:1px solid var(--bdr);color:var(--txt);font-weight:700;font-size:16px;padding:13px;border-radius:12px;width:100%;margin-top:10px}
+.err{color:#fca5a5;font-weight:700;margin-top:10px}
+button.btn{border:none;width:100%;cursor:pointer}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <h1>🤖 Conectar PaseoCan con tu IA</h1>
+  <p class="bajada" id="sub">Para que tu IA pueda leer tu resumen de PaseoCan.</p>
+</div></header>
+<main class="w"><section id="caja"><p>Cargando…</p></section></main>
+<footer><div class="w">PaseoCan · <a href="/privacidad">Privacidad</a></div></footer>
+<script type="module">
+// 12b (11/12/2026): página de permiso del conector (Supabase OAuth 2.1 Server, Authorization Path = /conectar).
+// Entrás con el mismo mail de la nube (código por mail) y tocás Permitir. Solo lectura del resumen (Configuración > Tu IA).
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co", SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
+const MCP_URL = SUPA_URL + "/functions/v1/mcp";
+const sb = createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: true, storageKey: "pc_conectar_auth" } });
+const caja = document.getElementById("caja");
+const id = new URLSearchParams(location.search).get("authorization_id");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const err = m => { const e = caja.querySelector(".err") || caja.appendChild(Object.assign(document.createElement("p"), { className: "err" })); e.textContent = m; };
+function sinPedido() {
+  caja.innerHTML = `<h2>¿Cómo se conecta?</h2>
+  <ol class="lista"><li>En la app: ☰ Menú › Configuración › <b>Tu IA › Sí</b> (necesita la nube).</li>
+  <li>En tu IA (por ejemplo Claude): agregá un conector personalizado con esta dirección:<br><code style="word-break:break-all">${MCP_URL}</code></li>
+  <li>Tu IA te trae a esta página: entrás con tu mail y tocás <b>Permitir</b>.</li></ol>
+  <p>Después le podés preguntar cosas como “¿quién me debe?” o “¿qué paseos tengo mañana?”.</p>`;
+}
+async function login() {
+  caja.innerHTML = `<h2>Entrá con tu mail de la nube</h2><p>El mismo con el que guardás PaseoCan en la nube. Te mandamos un código.</p>
+    <input id="mail" class="campo" type="email" inputmode="email" autocomplete="email" placeholder="tu@mail.com"/>
+    <button id="enviar" class="btn">Mandarme el código</button>`;
+  document.getElementById("enviar").onclick = async () => {
+    const email = document.getElementById("mail").value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Revisá el mail.");
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (error) return err("No pudimos mandar el código. ¿Es el mail de tu nube de PaseoCan?");
+    caja.innerHTML = `<h2>Poné el código</h2><p>Te lo mandamos a <b>${esc(email)}</b>.</p>
+      <input id="cod" class="campo" inputmode="numeric" autocomplete="one-time-code" placeholder="Código"/>
+      <button id="ok" class="btn">Entrar</button>`;
+    document.getElementById("ok").onclick = async () => {
+      const token = document.getElementById("cod").value.replace(/\D/g, "");
+      const { error: e2 } = await sb.auth.verifyOtp({ email, token, type: "email" });
+      if (e2) return err("El código no anda. Probá de nuevo o pedí otro.");
+      permiso();
+    };
+  };
+}
+async function permiso() {
+  const { data, error } = await sb.auth.oauth.getAuthorizationDetails(id);
+  if (error || !data) { caja.innerHTML = `<p class="err">Este pedido ya no vale. Volvé a tu IA y conectá PaseoCan de nuevo.</p>`; return; }
+  if (!data.authorization_id && data.redirect_url) { location.href = data.redirect_url; return; }
+  const quien = esc((data.client && (data.client.client_name || data.client.name)) || "Tu IA");
+  caja.innerHTML = `<h2>${quien} quiere conectarse a tu PaseoCan</h2>
+    <p>Va a poder <b>leer</b> tu resumen: quién te debe y cuánto, tu agenda de la semana, lo cobrado por mes, tus clientes y perros, ausencias y recordatorios.</p>
+    <p>No puede cambiar nada. Lo desconectás cuando quieras apagando <b>Tu IA</b> en la app o sacando el conector de tu IA.</p>
+    <button id="si" class="btn">Permitir</button><button id="no" class="sec">No, gracias</button>`;
+  document.getElementById("si").onclick = async () => { const r = await sb.auth.oauth.approveAuthorization(id); if (r.error || !r.data) return err("No se pudo. Probá de nuevo."); location.href = r.data.redirect_url; };
+  document.getElementById("no").onclick = async () => { const r = await sb.auth.oauth.denyAuthorization(id); if (r.data && r.data.redirect_url) location.href = r.data.redirect_url; else caja.innerHTML = "<p>Listo, no se conectó.</p>"; };
+}
+(async () => {
+  if (!id) return sinPedido();
+  const { data } = await sb.auth.getSession();
+  if (!data || !data.session) return login();
+  permiso();
+})().catch(() => err("Algo falló al cargar. Recargá la página."));
+</script>
+</body>
+</html>

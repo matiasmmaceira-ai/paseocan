@@ -3015,7 +3015,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-11g";
+const APP_VER = "2026-12-11h";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22470,6 +22470,64 @@ const SURVEY_Q = {
 };
 const SURVEY_FACES = ["🙁", "😕", "😐", "🙂", "😍"];
 const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, sea del módulo que sea
+// ── CONECTOR CON TU IA (12a, 11/12/2026, Matías: "vamos por todo con un conector completo"; diseño en el INFORME) ──
+// resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
+// pantalla: "Te deben" = quienTeDebe del encabezado, cobrado = historialCobrado de Stats) y lo sube a la tabla
+// ia_resumen SOLO si el usuario prendió "Tu IA" (y tiene la nube). Pura.
+function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso }) {
+    const H = hoy || td();
+    const nomCli = {};
+    (clients || []).forEach(c => { if (c)
+        nomCli[c.id] = c.name || ""; });
+    const perro = {};
+    (mDogs || []).forEach(d => { if (d)
+        perro[d.id] = d; });
+    const nomRec = {};
+    (gg || []).forEach(g => { if (g)
+        nomRec[g.id] = g.name || ""; });
+    const ESTADO = { programado: "por hacer", completado: "hecho", cancelado: "cancelado", ausente: "ausencia" };
+    const filas = ((q && q.filas) || []).map(f => ({ cliente: f.nombre, perros: f.perros, total: Math.round(f.total || 0), esta_semana: Math.round(f.paseosPeriodo || 0), de_antes: Math.round(f.anterior || 0), estadias: Math.round(f.estadias || 0), clases: Math.round(f.clases || 0) }));
+    const dias = [];
+    for (let i = 0; i < 7; i++) {
+        const f = addDays(H, i);
+        const ps = (paseos || []).filter(p => p && p.fecha === f && perro[p.dogId]).map(p => ({ perro: perro[p.dogId].name, cliente: nomCli[perro[p.dogId].cid] || "", estado: ESTADO[p.status] || p.status, recorrido: (p.gid && nomRec[p.gid]) || null }));
+        const est = (guarderias || []).map(ensureEstadia).filter(e => e && e.estado !== "cancelada" && perro[e.dogId] && (e.desde || "") <= f && (e.hasta || e.desde || "") >= f).map(e => perro[e.dogId].name);
+        const cla = (adiestramiento || []).filter(a => a && a.estado !== "cancelada" && perro[a.dogId]).filter(a => { try {
+            return adiestraFechas(ensureAdiestra(a)).includes(f);
+        }
+        catch (e) {
+            return false;
+        } }).map(a => perro[a.dogId].name);
+        dias.push({ fecha: f, paseos: ps, estadias: est, clases: cla });
+    }
+    const aus = [];
+    (mDogs || []).forEach(d => (d && d.ausencias || []).forEach(a => { if (a && a.hasta >= H)
+        aus.push({ perro: d.name, cliente: nomCli[d.cid] || "", desde: a.desde, hasta: a.hasta, motivo: a.motivo || "", cobro: a.cobro === "igual" ? "se cobra igual" : (a.descMonto > 0 ? ("descuento $" + a.descMonto) : "no se cobra") }); }));
+    const recs = (((cfg && cfg.recordatorios) || []).filter(r => r && r.prox && r.prox <= addDays(H, 14)).map(r => ({ texto: r.texto, fecha: r.prox })));
+    return { v: 1, generado: ahoraIso || new Date().toISOString(), hoy: H,
+        te_deben: { total: Math.round(((q && q.totalPeriodo) || 0) + ((q && q.totalAntes) || 0)), clientes: filas },
+        agenda_7_dias: dias, cobrado_por_mes: (hist || []).slice(-6).map(m => ({ mes: m.ym, total: Math.round(m.total || 0), paseos: Math.round(m.pas || 0), estadias: Math.round(m.est || 0), clases: Math.round(m.adi || 0), ventas: Math.round(m.ven || 0), en_curso: !!m.enCurso })),
+        clientes: (clients || []).filter(c => c && !c.archivado).map(c => ({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 })),
+        ausencias: aus, recordatorios: recs };
+}
+async function iaSubirResumen(fetchFn, ses, resumen, ver) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_resumen?on_conflict=user_id", { method: "POST", headers: Object.assign(Object.assign({}, nubeHeaders(ses.access)), { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify({ user_id: ses.uid, resumen, ver, actualizado: new Date().toISOString() }) });
+        return !!(r && r.ok);
+    }
+    catch (e) {
+        return false;
+    }
+}
+async function iaBorrarResumen(fetchFn, ses) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_resumen?user_id=eq." + encodeURIComponent(ses.uid), { method: "DELETE", headers: nubeHeaders(ses.access) });
+        return !!(r && r.ok);
+    }
+    catch (e) {
+        return false;
+    }
+}
 // encuestaPayload (11g): lo que se manda a Formspree al contestar. off = Privacidad apagada → solo la respuesta.
 function encuestaPayload({ mod, titulo, data, pospuestas, off, uid, tele, ts }) {
     const d = data || {};
@@ -24253,6 +24311,35 @@ function App() {
         }
         catch (e) { } };
     }, []);
+    // 12a: con "Tu IA" prendido (y la nube), sube el resumen para la IA: al abrir y 20 s después del último cambio,
+    // como mucho uno por minuto. Al apagarlo, se borra de la nube.
+    const iaUlt = useRef(0);
+    useEffect(() => {
+        if (!(cfg && cfg.ia) || !(nube && nube.ses) || (cfg && cfg.demo))
+            return;
+        const t = setTimeout(async () => {
+            try {
+                if (Date.now() - iaUlt.current < 60000)
+                    return;
+                const ses = await sesionViva();
+                if (!ses)
+                    return;
+                const d = { paseos: realPs, mDogs, clients, ajustes, congeladas, ajPeriodo, guarderias, adiestramiento, ventas };
+                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td() });
+                if (await iaSubirResumen(fetch, ses, res, APP_VER))
+                    iaUlt.current = Date.now();
+            }
+            catch (e) { }
+        }, iaUlt.current ? 20000 : 3000);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios]);
+    const iaApagar = async () => { setCfg(c => (Object.assign(Object.assign({}, c), { ia: false }))); try {
+        const ses = await sesionViva();
+        if (ses)
+            await iaBorrarResumen(fetch, ses);
+    }
+    catch (e) { } };
     // Módulos de la sesión (11e): la pantalla que abre, recién después de la bienvenida (si no, "agenda" saldría sin verla).
     useEffect(() => { PC_SESION.tab = tab; if (onboardingDone) {
         marcarMod(tab);
@@ -25031,10 +25118,16 @@ function App() {
                                 React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6, textAlign: "center" } }, (TEXT_SCALES.find(x => x[0] === normScale(cfg.textScale)) || TEXT_SCALES[0])[1])))),
                         G("privacidad", "🔒", "Privacidad", cfg.contadorOff ? "No avisa que se usa" : "Avisa de forma anónima que se usa", React.createElement(React.Fragment, null,
                             React.createElement("div", { style: { padding: "10px 0" } },
-                                TIT("Contar que se usa la app", "Una vez por día manda un número al azar de este celular, para saber cuánta gente usa PaseoCan, junto con cuánto espacio ocupa la app (en %), más o menos cuántos paseos tenés (por ejemplo, entre 100 y 999), si usás la nube, si terminaste la bienvenida y, siempre más o menos, cuántos clientes y perros tenés (por ejemplo, entre 5 y 9) y cuántos paseos completaste en la última semana (por ejemplo, entre 10 y 29). Además avisa una sola vez cuando llegás a un primer paso (primer cliente, primer perro, primer paseo, primer cobro). Sin nombres, mail, teléfonos, direcciones ni plata."),
+                                TIT("Contar que se usa la app", "Una vez por día manda un número al azar de este celular, para saber cuánta gente usa PaseoCan, junto con cuánto espacio ocupa la app (en %), más o menos cuántos paseos tenés (por ejemplo, entre 100 y 999), si usás la nube, si terminaste la bienvenida y, siempre más o menos, cuántos clientes y perros tenés (por ejemplo, entre 5 y 9) y cuántos paseos completaste en la última semana (por ejemplo, entre 10 y 29). Además avisa una sola vez cuando llegás a un primer paso (primer cliente, primer perro, primer paseo, primer cobro), qué pantallas abrís, si la abrís instalada o desde el navegador, de qué link llegaste y los errores de la app. Sin nombres, mail, teléfonos, direcciones ni plata. Con No, tampoco se mandan conteos con las encuestas."),
                                 React.createElement("div", { id: "pc-cfg-contador", style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { contadorOff: false }))), style: SEG(!cfg.contadorOff) }, "Sí"),
                                     React.createElement("button", { "data-k": "no", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { contadorOff: true }))), style: SEG(!!cfg.contadorOff) }, "No"))))),
+                        G("ia", "🤖", "Tu IA", cfg.ia ? "Tu IA puede leer tu resumen" : "Apagado", React.createElement(React.Fragment, null,
+                            React.createElement("div", { id: "pc-cfg-ia", style: { padding: "10px 0" } },
+                                TIT("Conectar PaseoCan con tu IA", "Si lo prendés, la app guarda en tu nube un resumen para que tu IA (Claude u otra que acepte conectores) te conteste: quién te debe y cuánto, tu agenda de la semana, lo cobrado por mes, ausencias y recordatorios, con los nombres de tus clientes y perros. Solo lo puede leer tu cuenta, y una IA solo si vos la conectás con tu mail. Al apagarlo se borra de la nube."),
+                                !(nube && nube.ses) ? React.createElement("div", { style: { fontSize: 12, color: C.amb, fontWeight: 700, marginTop: 8 } }, "Necesitás la nube prendida (☰ > Guardar en la nube).") : (React.createElement("div", { style: { display: "flex", gap: 6, marginTop: 8 } },
+                                    React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { ia: true }))), style: SEG(!!cfg.ia) }, "Sí"),
+                                    React.createElement("button", { "data-k": "no", onClick: iaApagar, style: SEG(!cfg.ia) }, "No")))))),
                         React.createElement("button", { id: "pc-cfg-listo", onClick: () => { setShowCfg(false); setCfgOtro(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14 }) }, "Listo")));
                 })())),
                 nubeElegir && (() => {
