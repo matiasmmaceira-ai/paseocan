@@ -3047,7 +3047,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12d";
+const APP_VER = "2026-12-12f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22518,12 +22518,13 @@ const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, se
 // ── Conectar con tu IA en un toque (12c, 12/12/2026, Matías: "las 5 opciones más usadas en Argentina y al tocarla te
 // lleve directo a conectar"). Orden = Comscore junio 2026 (ChatGPT, Gemini, Copilot, Claude, Grok) + Le Chat (gratis, 12/12). "puede" dice si esa IA
 // deja agregar un conector propio (MCP remoto con OAuth); Copilot (el de consumo) no tiene dónde. Probadas de punta a
-// punta (12/12): Claude, Grok (celu) y Gemini (celu con Sitio de escritorio). ChatGPT no (pide Plus).
+// punta (12/12, desde el celu de Matías, cuentas gratis): ChatGPT y Gemini (Chrome con Sitio de escritorio), Claude,
+// Grok y Le Chat.
 const IA_MCP_URL = SUPA_URL + "/functions/v1/mcp";
 const IA_APPS = [
-    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, link: "https://chatgpt.com/",
-        req: "Necesita ChatGPT Plus o un plan pago, y se hace desde la compu (en la app del celu no está).",
-        pasos: ["En Configuración prendé el Modo desarrollador (está en Seguridad o en Aplicaciones > Configuración avanzada).", "Tocá + para crear una app nueva: nombre PaseoCan, pegá la dirección y elegí OAuth.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, link: "https://chatgpt.com/settings/plugins-settings",
+        req: "Anda hasta en la cuenta gratis. Desde el celu: abrilo en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de ChatGPT no está).",
+        pasos: ["Abrir ChatGPT te lleva a Complementos (si no: Perfil > Configuración > Complementos). Tocá Explorar catálogo y arriba Agregar > Agregar servidor MCP personalizado.", "Nombre PaseoCan, dejá URL del servidor y pegá la dirección, Autenticación OAuth. Marcá Entiendo y quiero continuar y tocá Crear como complemento.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, link: "https://gemini.google.com/apps",
         req: "Con tu cuenta personal de Google. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
         pasos: ["Abrir Gemini te lleva a Aplicaciones conectadas (si no, menú > Inteligencia personalizada > Aplicaciones conectadas). Abajo, en apps personalizadas, pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
@@ -22535,9 +22536,9 @@ const IA_APPS = [
     { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors",
         req: "Se puede agregar desde la app del celu.",
         pasos: ["Tocá New Connector y elegí Custom.", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, link: "https://chat.mistral.ai/",
-        req: "Gratis, de Mistral (Francia). Se puede agregar desde la app del celu o desde chat.mistral.ai.",
-        pasos: ["Abrí el menú lateral > Inteligencia (Intelligence) > Conectores (Connectors), tocá + Agregar conector y elegí la pestaña Conector MCP personalizado (Custom MCP Connector).", "Nombre: paseocan (sin espacios). Pegá la dirección y tocá Conectar (Connect).", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+    { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections",
+        req: "Gratis, de Mistral (Francia). Se agrega desde chat.mistral.ai en Chrome.",
+        pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia > Conectores). Tocá Nuevo conector > Añadir conector personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
 ];
 // Copia al portapapeles: primero la forma moderna, si no la vieja (textarea + execCommand). Devuelve una promesa de true/false.
 function copiarTexto(t) {
@@ -22562,6 +22563,144 @@ function copiarTexto(t) {
     }
     catch (e) { }
     return Promise.resolve(vieja());
+}
+// ── Dar de baja una IA desde la app (12f, 12/12/2026, Matías: "lo mismo pero poder dar de baja a la IA desde la app").
+// Supabase Auth (OAuth 2.1 Server) lista las IA que autorizaste y deja revocarlas: al revocar se borran sus sesiones y
+// refresh tokens, así que la IA deja de ver tus datos al instante. La ruta cambió entre versiones de Supabase
+// (/user/oauth/grants o /user/oauth/authorizations) y la respuesta también (lista con client{id,name} u objeto con
+// authorized_clients[{client_id,client_name}]): se prueban las dos y se entienden las dos formas.
+const IA_RUTAS_GRANTS = ["/user/oauth/grants", "/user/oauth/authorizations"];
+function iaClienteK(nombre) {
+    const n = iaNorm(nombre);
+    if (/claude|anthropic/.test(n))
+        return "claude";
+    if (/chatgpt|openai/.test(n))
+        return "chatgpt";
+    if (/google|gemini/.test(n))
+        return "gemini";
+    if (/grok|xai/.test(n))
+        return "grok";
+    if (/mistral|le ?chat/.test(n))
+        return "lechat";
+    if (/copilot|microsoft/.test(n))
+        return "copilot";
+    return null;
+}
+function iaConexionesDe(j) {
+    const arr = Array.isArray(j) ? j : ((j && (j.authorized_clients || j.grants || j.data)) || []);
+    const por = {};
+    (Array.isArray(arr) ? arr : []).forEach(g => {
+        if (!g)
+            return;
+        const c = g.client || {};
+        const id = g.client_id || c.id || c.client_id;
+        if (!id)
+            return;
+        const nombre = String(g.client_name || c.name || c.client_name || "").trim();
+        const k = iaClienteK(nombre) || ("x:" + (iaNorm(nombre) || id));
+        const app = IA_APPS.find(a => a.k === k);
+        const desde = String(g.granted_at || g.created_at || "").slice(0, 10);
+        const o = por[k] || (por[k] = { k, nom: app ? app.nom : (nombre || "Otra IA"), ic: app ? app.ic : "🤖", link: app ? app.link : null, ids: [], desde });
+        if (!o.ids.includes(id))
+            o.ids.push(id);
+        if (desde && (!o.desde || desde < o.desde))
+            o.desde = desde;
+    });
+    const orden = IA_APPS.map(a => a.k);
+    return Object.values(por).sort((a, b) => { const i = orden.indexOf(a.k), k = orden.indexOf(b.k); return (i < 0 ? 99 : i) - (k < 0 ? 99 : k) || a.nom.localeCompare(b.nom); });
+}
+async function iaListarConexiones(fetchFn, ses) {
+    let ult = null;
+    for (const ruta of IA_RUTAS_GRANTS) {
+        try {
+            const r = await fetchFn(SUPA_URL + "/auth/v1" + ruta, { headers: nubeHeaders(ses.access) });
+            if (r && r.ok) {
+                let j = null;
+                try {
+                    j = await r.json();
+                }
+                catch (e) { }
+                return { ruta, lista: iaConexionesDe(j) };
+            }
+            ult = r ? r.status : 0;
+            if (ult !== 404 && ult !== 405)
+                break;
+        }
+        catch (e) {
+            ult = 0;
+            break;
+        }
+    }
+    return { error: ult };
+}
+async function iaRevocar(fetchFn, ses, ruta, ids) {
+    let ok = true;
+    for (const id of (ids || [])) {
+        try {
+            const r = await fetchFn(SUPA_URL + "/auth/v1" + ruta + "?client_id=" + encodeURIComponent(id), { method: "DELETE", headers: nubeHeaders(ses.access) });
+            if (!(r && r.ok))
+                ok = false;
+        }
+        catch (e) {
+            ok = false;
+        }
+    }
+    return ok;
+}
+function iaFechaCorta(f) { return /^\d{4}-\d{2}-\d{2}$/.test(f || "") ? f.slice(8, 10) + "/" + f.slice(5, 7) : ""; }
+function IaConectadas({ sesion }) {
+    const [st, setSt] = useState({ cargando: true });
+    const [conf, setConf] = useState(null);
+    const [hecho, setHecho] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const cargar = async () => { setSt({ cargando: true }); try {
+        const ses = sesion ? await sesion() : null;
+        if (!ses) {
+            setSt({ error: "sin" });
+            return;
+        }
+        setSt(await iaListarConexiones(fetch, ses));
+    }
+    catch (e) {
+        setSt({ error: 0 });
+    } };
+    useEffect(() => { cargar(); }, []);
+    const bajar = async (x) => {
+        setBusy(true);
+        let ok = false;
+        try {
+            const ses = sesion ? await sesion() : null;
+            if (ses && st.ruta)
+                ok = await iaRevocar(fetch, ses, st.ruta, x.ids);
+        }
+        catch (e) { }
+        setBusy(false);
+        setConf(null);
+        setHecho({ x, ok });
+        if (ok)
+            cargar();
+    };
+    const lista = st.lista || [];
+    return (React.createElement("div", { id: "pc-ia-conectadas", style: { marginTop: 12 } },
+        React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, "IA conectadas"),
+        st.cargando && React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginTop: 4 } }, "Buscando…"),
+        st.error != null && React.createElement("div", { id: "pc-ia-conectadas-error", style: { fontSize: 12.5, color: C.amb, marginTop: 4 } },
+            st.error === "sin" ? "Entrá a la nube para ver qué IA están conectadas." : "No pude ver qué IA están conectadas. ",
+            st.error !== "sin" && React.createElement("button", { onClick: cargar, style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: 0, fontFamily: "inherit" } }, "Reintentar")),
+        !st.cargando && st.error == null && !lista.length && React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginTop: 4 } }, "Todavía no conectaste ninguna IA."),
+        lista.map(x => React.createElement("div", { key: x.k, className: "pc-ia-conectada", "data-k": x.k, style: { display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: `1px solid ${C.bdr}` } },
+            React.createElement("span", { style: { flex: 1, fontSize: 13.5, color: C.txt, fontWeight: 700 } },
+                x.ic + " " + x.nom,
+                React.createElement("span", { style: { fontWeight: 400, color: C.mut, fontSize: 12 } }, x.desde ? "  desde el " + iaFechaCorta(x.desde) : "")),
+            React.createElement("button", { className: "pc-ia-desconectar", "data-k": x.k, onClick: () => { setHecho(null); setConf(x); }, style: { background: "transparent", border: `1px solid ${C.bdr}`, borderRadius: 8, color: C.red || "#f87171", fontWeight: 700, fontSize: 12.5, padding: "5px 10px", cursor: "pointer", fontFamily: "inherit" } }, "Desconectar"))),
+        conf && React.createElement("div", { id: "pc-ia-desconectar-conf", style: { marginTop: 8, padding: "10px 12px", border: `1px solid ${C.bdr}`, borderRadius: 12, background: C.bg } },
+            React.createElement("div", { style: { fontSize: 13, color: C.txt, lineHeight: 1.45 } }, "¿Desconectar " + conf.nom + "? Deja de ver tus datos al instante. Si después la querés de nuevo, la volvés a conectar."),
+            React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 8 } },
+                React.createElement("button", { id: "pc-ia-desconectar-si", disabled: busy, onClick: () => bajar(conf), style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 1, padding: "8px 0" }) }, busy ? "Desconectando…" : "Sí, desconectar"),
+                React.createElement("button", { onClick: () => setConf(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, padding: "8px 0" }) }, "Cancelar"))),
+        hecho && React.createElement("div", { id: "pc-ia-desconectada", style: { marginTop: 8, fontSize: 12.5, color: hecho.ok ? C.grn : C.amb, lineHeight: 1.45 } },
+            hecho.ok ? (hecho.x.nom + " ya no puede ver tus datos. Para que no aparezca más en su lista de conectores, borralo también ahí.") : ("No pude desconectar " + hecho.x.nom + ". Probá de nuevo en un rato."),
+            hecho.ok && hecho.x.link && React.createElement("button", { id: "pc-ia-desconectada-abrir", onClick: () => window.open(hecho.x.link, "_blank"), style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: "0 0 0 4px", fontFamily: "inherit" } }, "Abrir " + hecho.x.nom))));
 }
 function IaConectar() {
     const [sel, setSel] = useState(null);
@@ -25681,6 +25820,7 @@ function App() {
                                 !(nube && nube.ses) ? React.createElement("div", { style: { fontSize: 12, color: C.amb, fontWeight: 700, marginTop: 8 } }, "Necesitás la nube prendida (☰ > Guardar en la nube).") : (React.createElement("div", { style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { ia: true }))), style: SEG(!!cfg.ia) }, "Sí"),
                                     React.createElement("button", { "data-k": "no", onClick: iaApagar, style: SEG(!cfg.ia) }, "No"))),
+                                cfg.ia && nube && nube.ses && React.createElement(IaConectadas, { sesion: sesionViva }),
                                 cfg.ia && nube && nube.ses && React.createElement(IaConectar, null)))),
                         React.createElement("button", { id: "pc-cfg-listo", onClick: () => { setShowCfg(false); setCfgOtro(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14 }) }, "Listo")));
                 })())),
