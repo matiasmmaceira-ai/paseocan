@@ -2030,6 +2030,38 @@ function ausenciaEn(dog, fecha) { return ((dog && dog.ausencias) || []).find(a =
 // Toma programados y cancelados (un cancelado de vacaciones pasa a ser ausencia: su
 // descuento a mano ya no hace falta). Un completado NO se toca: ese día sí paseó.
 // Guarda el estado anterior en ausPrev para poder deshacerla tal cual.
+// ausenciasGuardar (13a, 11/12/2026): lo que hacía "Guardar" del formulario de ausencia, ahora puro para que lo use
+// también Tu IA. form: {id?, dogId?, desde, hasta, motivo, cobro:"igual"|"desc", perTxt:{pk:monto}}; ps0 = los perros.
+// null si no se puede (sin perros o un monto más alto que lo que vale ese período). aplicar/aplicarDogs: (lista)=>lista.
+function ausenciasGuardar(paseos, ps0, clients, form) {
+    if (!form || !form.desde || !(ps0 && ps0.length))
+        return null;
+    const hasta = (form.hasta && form.hasta >= form.desde) ? form.hasta : form.desde;
+    const filas = form.cobro === "desc" ? ausPeriodos(paseos, ps0, clients, form.desde, hasta, form.id) : [];
+    const montoFila = pe => { const t = (form.perTxt || {})[pe.pk]; return t == null ? pe.valor : Math.max(0, Math.round(Number(String(t).replace(/[^0-9]/g, "")) || 0)); };
+    if (filas.some(pe => montoFila(pe) > pe.valor))
+        return null;
+    const porPerro = {};
+    filas.forEach(pe => {
+        const vs = ps0.map(d => ((pe.porPerro.find(x => x.dogId === d.id) || {}).valor) || 0);
+        repartirDescuento(montoFila(pe), vs).forEach((m, i) => { if (vs[i] > 0)
+            (porPerro[ps0[i].id] = porPerro[ps0[i].id] || {})[pe.pk] = m; });
+    });
+    const nuevas = ps0.map(d => {
+        const base = { id: (form.id && d.id === form.dogId) ? form.id : ("au_" + uid()), desde: form.desde, hasta, motivo: form.motivo, cobro: form.cobro === "desc" ? "desc" : "igual" };
+        if (base.cobro !== "desc")
+            return { d, a: base };
+        const descPer = porPerro[d.id] || {};
+        const descMonto = Object.values(descPer).reduce((x, y) => x + y, 0);
+        if (!descMonto)
+            return { d, a: Object.assign(Object.assign({}, base), { cobro: "igual" }) };
+        const fPer = ausFPerParaMontos(paseos, d, clients, base, descPer, form.id);
+        return { d, a: Object.assign(Object.assign({}, base), { f: ausFParaMonto(paseos, d, clients, base, descMonto, form.id), fPer, descPer, descMonto }) };
+    });
+    return { nuevas, filas,
+        aplicar: ps => nuevas.reduce((acc, { d, a }) => aplicarAusencia(acc, d, a), form.id ? quitarAusencia(ps, form.id) : ps),
+        aplicarDogs: ds => ds.map(d => { const n = nuevas.find(x => x.d.id === d.id); return n ? Object.assign(Object.assign({}, d), { ausencias: [...(d.ausencias || []).filter(x => x.id !== n.a.id), n.a] }) : d; }) };
+}
 function aplicarAusencia(paseos, dog, a) {
     if (!dog || !a)
         return paseos;
@@ -3015,7 +3047,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-11i";
+const APP_VER = "2026-12-12a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -18451,32 +18483,11 @@ function AusenciasPerro({ cid, foco, nueva, dogs, paseos, setPaseos, setDogs, cl
     const guardar = () => {
         if (!form || !form.desde || choca(form))
             return;
-        const ps0 = perrosDe(form);
-        if (!ps0.length)
+        const r = ausenciasGuardar(paseos, perrosDe(form), clients, form);
+        if (!r)
             return;
-        const filas = form.cobro === "desc" ? filasDe(form) : [];
-        if (filas.some(pe => montoFila(form, pe) > pe.valor))
-            return;
-        // monto de cada fila repartido entre los perros según lo que vale cada uno en ese período
-        const porPerro = {};
-        filas.forEach(pe => {
-            const vs = ps0.map(d => ((pe.porPerro.find(x => x.dogId === d.id) || {}).valor) || 0);
-            repartirDescuento(montoFila(form, pe), vs).forEach((m, i) => { if (vs[i] > 0)
-                (porPerro[ps0[i].id] = porPerro[ps0[i].id] || {})[pe.pk] = m; });
-        });
-        const nuevas = ps0.map((d, i) => {
-            const base = Object.assign(Object.assign({}, aDe(form)), { id: (form.id && d.id === form.dogId) ? form.id : ("au_" + uid()) });
-            if (base.cobro !== "desc")
-                return { d, a: base };
-            const descPer = porPerro[d.id] || {};
-            const descMonto = Object.values(descPer).reduce((x, y) => x + y, 0);
-            if (!descMonto)
-                return { d, a: Object.assign(Object.assign({}, base), { cobro: "igual" }) };
-            const fPer = ausFPerParaMontos(paseos, d, clients, base, descPer, form.id);
-            return { d, a: Object.assign(Object.assign({}, base), { f: ausFParaMonto(paseos, d, clients, base, descMonto, form.id), fPer, descPer, descMonto }) };
-        });
-        setPaseos(ps => nuevas.reduce((acc, { d, a }) => aplicarAusencia(acc, d, a), form.id ? quitarAusencia(ps, form.id) : ps));
-        setDogs(ds => ds.map(d => { const n = nuevas.find(x => x.d.id === d.id); return n ? Object.assign(Object.assign({}, d), { ausencias: [...(d.ausencias || []).filter(x => x.id !== n.a.id), n.a] }) : d; }));
+        setPaseos(r.aplicar);
+        setDogs(r.aplicarDogs);
         setForm(null);
     };
     const tarjeta = ({ a, d }) => {
@@ -22474,7 +22485,7 @@ const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, se
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
 // pantalla: "Te deben" = quienTeDebe del encabezado, cobrado = historialCobrado de Stats) y lo sube a la tabla
 // ia_resumen SOLO si el usuario prendió "Tu IA" (y tiene la nube). Pura.
-function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso }) {
+function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl }) {
     const H = hoy || td();
     const nomCli = {};
     (clients || []).forEach(c => { if (c)
@@ -22508,7 +22519,223 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
         te_deben: { total: Math.round(((q && q.totalPeriodo) || 0) + ((q && q.totalAntes) || 0)), clientes: filas },
         agenda_7_dias: dias, cobrado_por_mes: (hist || []).slice(-6).map(m => ({ mes: m.ym, total: Math.round(m.total || 0), paseos: Math.round(m.pas || 0), estadias: Math.round(m.est || 0), clases: Math.round(m.adi || 0), ventas: Math.round(m.ven || 0), en_curso: !!m.enCurso })),
         clientes: (clients || []).filter(c => c && !c.archivado).map(c => ({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 })),
-        ausencias: aus, recordatorios: recs };
+        ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })) };
+}
+// ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
+// La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
+// fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro"];
+const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+const iaFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
+const iaDm = f => String(f || "").slice(8, 10) + "/" + String(f || "").slice(5, 7);
+// Perros activos que se llaman así (si viene cliente, solo los de ese cliente).
+function iaPerros(mDogs, clients, nombres, cliente) {
+    const cq = iaNorm(cliente);
+    const cids = cq ? new Set((clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === cq).map(c => c.id)) : null;
+    const vivos = (mDogs || []).filter(d => d && !d.baja && (!cids || cids.has(d.cid)));
+    const out = [], falta = [], dobles = [];
+    (nombres || []).forEach(n => { const m = vivos.filter(d => iaNorm(d.name) === iaNorm(n)); if (!m.length)
+        falta.push(n);
+    else if (m.length > 1)
+        dobles.push(n);
+    else if (!out.includes(m[0]))
+        out.push(m[0]); });
+    return { perros: out, falta, dobles, cids };
+}
+// Letras {dato} que usa un texto y las que no admite ese mensaje.
+function iaDatosMalos(texto, permitidos) { const usados = [...new Set((String(texto || "").match(/\{([a-zA-Z]+)\}/g) || []).map(x => x.slice(1, -1)))]; return usados.filter(k => !(permitidos || []).includes(k)); }
+// Los mensajes a clientes que puede ver/editar la IA: los de waMsgsTodos (de fábrica + tuyos), con su texto.
+function iaMensajes(waTpl) { return waMsgsTodos(waTpl).map(m => ({ clave: m[0], nombre: m[2], donde: m[3], datos: m[4] || [], tuyo: !!m[7], texto: tplWa(waTpl, m[0]) })); }
+// aplicarPedidoIA: un pedido sobre los datos. est = {paseos, dogs, clients, waTpl, recordatorios}. Pura.
+// Devuelve {est, ok, texto}: ok=false → est sin tocar y texto = por qué se salteó.
+function aplicarPedidoIA(est, ped, hoy) {
+    const H = hoy || td();
+    const d = (ped && ped.datos) || {};
+    const no = t => ({ est, ok: false, texto: t });
+    const tipo = ped && ped.tipo;
+    if (!IA_TIPOS.includes(tipo))
+        return no("Pedido que esta versión de la app no sabe hacer (" + tipo + "). Actualizá la app.");
+    const mDogs = (est.mDogs || est.dogs || []).filter(x => x && !x.archivado);
+    if (tipo === "confirmar_paseos") {
+        if (!iaFecha(d.fecha))
+            return no("Confirmar paseos: falta la fecha.");
+        if (d.fecha > H)
+            return no("Paseos del " + iaDm(d.fecha) + ": ese día todavía no llegó.");
+        let quienes = null;
+        if (Array.isArray(d.perros) && d.perros.length) {
+            const r = iaPerros(mDogs, est.clients, d.perros, d.cliente);
+            if (r.dobles.length)
+                return no("Paseos del " + iaDm(d.fecha) + ": hay más de un perro llamado " + r.dobles.join(", ") + ".");
+            if (r.falta.length && !r.perros.length)
+                return no("Paseos del " + iaDm(d.fecha) + ": no encontré a " + r.falta.join(", ") + ".");
+            quienes = new Set(r.perros.map(x => x.id));
+        }
+        const nom = {};
+        mDogs.forEach(x => { if (!x.baja)
+            nom[x.id] = x.name; });
+        const hechos = [];
+        const paseos = (est.paseos || []).map(p => { if (!p || p.fecha !== d.fecha || p.status !== "programado" || !nom[p.dogId] || (quienes && !quienes.has(p.dogId)))
+            return p; hechos.push(nom[p.dogId]); return Object.assign(Object.assign({}, p), { status: "completado" }); });
+        if (!hechos.length)
+            return no("Paseos del " + iaDm(d.fecha) + ": no había ninguno por confirmar" + (quienes ? " de esos perros" : "") + ".");
+        return { est: Object.assign(Object.assign({}, est), { paseos }), ok: true, texto: "Paseos del " + iaDm(d.fecha) + " confirmados: " + [...new Set(hechos)].join(", ") };
+    }
+    if (tipo === "recordatorio") {
+        const texto = String(d.texto || "").trim();
+        if (!texto || !iaFecha(d.fecha))
+            return no("Recordatorio: falta el texto o la fecha.");
+        return { est: Object.assign(Object.assign({}, est), { recordatorios: recGuardar(est.recordatorios, { texto, desde: d.fecha, rep: "una" }, H) }), ok: true, texto: "Recordatorio: " + texto + " (" + iaDm(d.fecha) + ")" };
+    }
+    if (tipo === "ausencia") {
+        if (!iaFecha(d.desde) || (d.hasta && !iaFecha(d.hasta)))
+            return no("Ausencia: faltan las fechas.");
+        const hasta = d.hasta && d.hasta >= d.desde ? d.hasta : d.desde;
+        const r = iaPerros(mDogs, est.clients, d.perros, d.cliente);
+        if (r.dobles.length)
+            return no("Ausencia: hay más de un perro llamado " + r.dobles.join(", ") + ".");
+        if (!r.perros.length)
+            return no("Ausencia: no encontré a " + ((d.perros || []).join(", ") || "ese perro") + ".");
+        if (new Set(r.perros.map(x => x.cid)).size > 1)
+            return no("Ausencia: esos perros son de clientes distintos; pedila por cliente.");
+        const choca = r.perros.filter(x => (x.ausencias || []).some(a => !(a.hasta < d.desde || a.desde > hasta)));
+        if (choca.length)
+            return no("Ausencia de " + choca.map(x => x.name).join(", ") + ": ya tiene otra en esas fechas.");
+        const cobro = d.cobro === "igual" ? "igual" : "desc";
+        let perTxt = {};
+        if (cobro === "desc" && d.cobro !== "nada") {
+            const m = Math.max(0, Math.round(Number(d.monto) || 0));
+            let resto = m;
+            ausPeriodos(est.paseos, r.perros, est.clients, d.desde, hasta, null).forEach(pe => { const x = Math.min(resto, pe.valor); perTxt[pe.pk] = String(x); resto -= x; });
+            if (resto > 0)
+                return no("Ausencia: el descuento ($" + m + ") es más de lo que valen esos días.");
+        }
+        const g = ausenciasGuardar(est.paseos, r.perros, est.clients, { desde: d.desde, hasta, motivo: String(d.motivo || "Vacaciones"), cobro, perTxt });
+        if (!g)
+            return no("Ausencia: no se pudo cargar.");
+        const desc = g.nuevas.reduce((t, x) => t + (x.a.descMonto || 0), 0);
+        return { est: Object.assign(Object.assign(Object.assign({}, est), { paseos: g.aplicar(est.paseos || []), dogs: g.aplicarDogs(est.dogs || []) }), (est.mDogs ? { mDogs: g.aplicarDogs(est.mDogs) } : {})), ok: true,
+            texto: "Ausencia de " + r.perros.map(x => x.name).join(" y ") + " del " + iaDm(d.desde) + " al " + iaDm(hasta) + (cobro === "igual" || !desc ? " (se cobra igual)" : " (descontás $" + desc.toLocaleString("es-AR") + ")") };
+    }
+    if (tipo === "editar_mensaje") {
+        const m = iaMensajes(est.waTpl).find(x => x.clave === d.clave);
+        if (!m)
+            return no("Mensaje: no encontré ese mensaje.");
+        const texto = String(d.texto || "");
+        if (!texto.trim())
+            return no("Mensaje \"" + m.nombre + "\": el texto nuevo está vacío.");
+        const malos = iaDatosMalos(texto, m.datos);
+        if (malos.length)
+            return no("Mensaje \"" + m.nombre + "\": usa datos que ese mensaje no tiene ({" + malos.join("}, {") + "}).");
+        return { est: Object.assign(Object.assign({}, est), { waTpl: Object.assign(Object.assign({}, (est.waTpl || {})), { [m.clave]: texto }) }), ok: true, texto: "Mensaje \"" + m.nombre + "\" actualizado" };
+    }
+    if (tipo === "crear_mensaje") {
+        const tit = String(d.titulo || "").trim().slice(0, 60);
+        const texto = String(d.texto || "");
+        if (!tit || !texto.trim())
+            return no("Mensaje nuevo: falta el nombre o el texto.");
+        const malos = iaDatosMalos(texto, ["saludo", "cliente", "perro"]);
+        if (malos.length)
+            return no("Mensaje nuevo \"" + tit + "\": solo puede usar {saludo}, {cliente} y {perro} (tenía {" + malos.join("}, {") + "}).");
+        const id = "wp_ia_" + (ped.id != null ? ped.id : uid());
+        if (esPropio(est.waTpl, id))
+            return no("Mensaje nuevo \"" + tit + "\": ya estaba creado.");
+        const sec = WA_SECCIONES.some(x => x[0] === d.seccion) ? d.seccion : "clientes";
+        let w = setPropio(nuevoPropio(est.waTpl, id), id, Object.assign({ tit, sec }, (d.icono ? { ic: String(d.icono).slice(0, 4) } : {})));
+        w = Object.assign(Object.assign({}, w), { [id]: texto });
+        return { est: Object.assign(Object.assign({}, est), { waTpl: w }), ok: true, texto: "Mensaje nuevo \"" + tit + "\" creado" };
+    }
+    if (tipo === "crear_cliente") {
+        const nom = String(d.nombre || "").trim().slice(0, 60);
+        if (!nom)
+            return no("Cliente nuevo: falta el nombre.");
+        const tel = String(d.telefono || "").replace(/\D/g, "");
+        const vivos = (est.clients || []).filter(c => c && !c.archivado);
+        const rep = vivos.find(c => iaNorm(c.name) === iaNorm(nom) || (tel.length >= 8 && String(c.phone || "").replace(/\D/g, "").slice(-8) === tel.slice(-8)));
+        if (rep)
+            return no("Cliente nuevo " + nom + ": ya tenés a " + rep.name + " (mismo nombre o teléfono).");
+        const T = iaFecha(d.empieza) && d.empieza > H ? d.empieza : H;
+        const r = iaArmarPerros(est, d, nom, T);
+        if (!r)
+            return no("Cliente nuevo " + nom + ": falta al menos un perro.");
+        return { est: iaSumarPerros(est, r.dogs, r.grupo, r.client), ok: true, texto: "Cliente nuevo: " + nom + " con " + iaTxtPerros(r) };
+    }
+    if (tipo === "agregar_perro") {
+        const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === iaNorm(d.cliente));
+        if (!cs.length)
+            return no("Perro nuevo: no encontré al cliente " + (d.cliente || "") + ".");
+        if (cs.length > 1)
+            return no("Perro nuevo: hay más de un cliente " + d.cliente + ".");
+        const c = cs[0];
+        const suyos = (est.dogs || []).filter(x => x && x.cid === c.id && !x.baja);
+        const rep = (d.perros || []).find(x => suyos.some(y => iaNorm(y.name) === iaNorm(x && x.nombre)));
+        if (rep)
+            return no("Perro nuevo: " + c.name + " ya tiene a " + rep.nombre + ".");
+        const T = iaFecha(d.empieza) && d.empieza > H ? d.empieza : H;
+        const r = iaArmarPerros(est, d, c.name, T);
+        if (!r)
+            return no("Perro nuevo de " + c.name + ": falta el nombre del perro.");
+        const dogs = r.dogs.map(x => (Object.assign(Object.assign({}, x), { cid: c.id })));
+        return { est: iaSumarPerros(est, dogs, r.grupo, null), ok: true, texto: "Perro nuevo de " + c.name + ": " + iaTxtPerros(Object.assign(Object.assign({}, r), { dogs })) };
+    }
+    return no("Pedido desconocido.");
+}
+// iaArmarPerros (12/12, Matías: "que la IA cargue los clientes"; "si falta algo, carga igual"): arma cliente/perros con
+// armarPrimerCliente (la misma función de la carga rápida). perros: [{nombre, dias:[0-6], cobro:sem_fin|sem_ini|paseo|mes,
+// monto}]. El perro sin días o sin precio queda SIN plan (lo marca "Para tener en cuenta"); grupo: {id}|{nuevo,hora}|{ind,hora}|nada.
+function iaArmarPerros(est, d, cli, T) {
+    const ok = x => (x && Array.isArray(x.dias) && x.dias.length && Number(x.monto) > 0);
+    const ps = (d.perros || []).filter(x => x && String(x.nombre || "").trim()).slice(0, 8);
+    if (!ps.length)
+        return null;
+    const g = d.grupo || {};
+    const ya = g.nuevo ? (est.gg || []).find(x => iaNorm(x.name) === iaNorm(g.nuevo)) : null;
+    const modo = g.ind ? "ind" : ya ? "g:" + ya.id : g.nuevo ? "nuevo" : g.id && (est.gg || []).some(x => x.id === g.id) ? "g:" + g.id : "sin";
+    const base = ps[0], ex = ps.slice(1);
+    const OP = ["sem_fin", "sem_ini", "paseo", "mes"];
+    const op = x => OP.includes(x.cobro) ? x.cobro : "sem_fin";
+    const f = { cli, tel: d.telefono || "", dir: d.direccion || "", perro: base.nombre, dias: ok(base) ? base.dias : [1], op: op(base), monto: ok(base) ? base.monto : 1,
+        extra: ex.map(x => ({ nombre: x.nombre, igual: false, dias: ok(x) ? x.dias : [1], op: op(x), monto: ok(x) ? x.monto : 1 })),
+        modo, gNombre: g.nuevo || "", gHora: /^\d\d:\d\d$/.test(g.hora || "") ? g.hora : "08:00", indHora: /^\d\d:\d\d$/.test(g.hora || "") ? g.hora : "10:00" };
+    const r = armarPrimerCliente(f, { T, gg: est.gg, nColor: (est.dogs || []).length });
+    if (r.falta)
+        return null;
+    const dogs = r.dogs.map((x, i) => ok(ps[i]) ? x : Object.assign(Object.assign({}, x), { groups: [] }));
+    return { client: r.client, dogs, grupo: dogs.some(x => x.groups.length) ? r.grupo : null, sinPlan: ps.filter(x => !ok(x)).map(x => String(x.nombre).trim()) };
+}
+function iaSumarPerros(est, dogs, grupo, client) {
+    const nuevos = dogs.flatMap(x => x.groups.length ? makePaseos(x, x.groups[0], []) : []);
+    return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({}, est), (client ? { clients: [...(est.clients || []), client] } : {})), { dogs: [...(est.dogs || []), ...dogs] }), (est.mDogs ? { mDogs: [...est.mDogs, ...dogs] } : {})), { paseos: [...(est.paseos || []), ...nuevos] }), (grupo ? { gg: [...(est.gg || []), grupo] } : {}));
+}
+function iaTxtPerros(r) { return r.dogs.map(x => x.name).join(" y ") + (r.sinPlan.length ? " (sin días o precio todavía: " + r.sinPlan.join(", ") + " queda para completar)" : ""); }
+// aplicarPedidosIA: todos en orden. Cada uno ve lo que dejó el anterior. Devuelve {est, res:[{id,ok,texto}]}. Pura.
+function aplicarPedidosIA(est, pedidos, hoy) {
+    let e = est;
+    const res = [];
+    [...(pedidos || [])].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)).forEach(p => {
+        let r;
+        try {
+            r = aplicarPedidoIA(e, p, hoy);
+        }
+        catch (err) {
+            r = { est: e, ok: false, texto: "No se pudo aplicar (error de la app)." };
+        }
+        e = r.est;
+        res.push({ id: p.id, ok: !!r.ok, texto: r.texto });
+    });
+    return { est: e, res };
+}
+// iaSinUno (12/12): deshacer uno (id) o todos (sin id) de una tanda ya aplicada. c = {antes, res, peds, hoy}.
+// Vuelve a "antes" y re-aplica los que quedan; si alguno de esos ya no se puede aplicar igual, no deshace (motivo). Pura.
+function iaSinUno(c, id) {
+    const vivos = (c.res || []).filter(x => x.ok && !x.desh);
+    const desh = id == null ? vivos.map(x => x.id) : vivos.filter(x => x.id === id).map(x => x.id);
+    if (!desh.length)
+        return { ok: false, motivo: "Eso ya estaba deshecho." };
+    const quedan = vivos.filter(x => !desh.includes(x.id)).map(x => x.id);
+    const R = aplicarPedidosIA(c.antes, (c.peds || []).filter(p => quedan.includes(p.id)), c.hoy);
+    if (R.res.some(x => !x.ok))
+        return { ok: false, motivo: "Ese no se puede deshacer solo (los otros dependen de él). Usá Deshacer todo." };
+    return { ok: true, est: R.est, desh, quedan: quedan.length, res: (c.res || []).map(x => desh.includes(x.id) ? Object.assign(Object.assign({}, x), { desh: true }) : x) };
 }
 // 11i: cuánto esperar para subir el resumen: 3 s al abrir; después 20 s desde el último cambio, pero nunca antes de 1 minuto desde la última subida.
 function iaEspera(ult, ahora) { if (!ult)
@@ -22516,6 +22743,29 @@ function iaEspera(ult, ahora) { if (!ult)
 async function iaSubirResumen(fetchFn, ses, resumen, ver) {
     try {
         const r = await fetchFn(SUPA_URL + "/rest/v1/ia_resumen?on_conflict=user_id", { method: "POST", headers: Object.assign(Object.assign({}, nubeHeaders(ses.access)), { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify({ user_id: ses.uid, resumen, ver, actualizado: new Date().toISOString() }) });
+        return !!(r && r.ok);
+    }
+    catch (e) {
+        return false;
+    }
+}
+// 13a: los pedidos pendientes (en orden) y cómo quedaron. Cada uno con su resultado, para que la IA lo pueda contar.
+async function iaLeerPedidos(fetchFn, ses) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_pedidos?select=id,tipo,datos,creado&estado=eq.pendiente&order=id.asc&limit=50", { headers: nubeHeaders(ses.access) });
+        if (!r || !r.ok)
+            return null;
+        const j = await r.json();
+        return Array.isArray(j) ? j : null;
+    }
+    catch (e) {
+        return null;
+    }
+}
+async function iaMarcarPedido(fetchFn, ses, id, estado, resultado) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_pedidos?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: Object.assign(Object.assign({}, nubeHeaders(ses.access)), { Prefer: "return=minimal" }),
+            body: JSON.stringify(Object.assign(Object.assign({ estado }, (resultado != null ? { resultado: String(resultado).slice(0, 300) } : {})), { aplicado: new Date().toISOString() })) });
         return !!(r && r.ok);
     }
     catch (e) {
@@ -24327,7 +24577,7 @@ function App() {
                 if (!ses)
                     return;
                 const d = { paseos: realPs, mDogs, clients, ajustes, congeladas, ajPeriodo, guarderias, adiestramiento, ventas };
-                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td() });
+                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl });
                 if (await iaSubirResumen(fetch, ses, res, APP_VER))
                     iaUlt.current = Date.now();
             }
@@ -24335,7 +24585,105 @@ function App() {
         }, iaEspera(iaUlt.current, Date.now()));
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios]);
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl]);
+    // 13a: pedidos de Tu IA. Al abrir (y al volver a la app) trae los pendientes, los aplica en orden y muestra el cartel
+    // "Tu IA anotó N cosas" con Deshacer (vuelve todo lo de esa tanda, solo si no cambiaste nada después).
+    const iaEstRef = useRef(null);
+    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios };
+    const [iaCartel, setIaCartel] = useState(null);
+    const iaLeyendo = useRef(false), iaUltLect = useRef(0);
+    const iaTraerPedidos = async () => {
+        if (iaLeyendo.current || Date.now() - iaUltLect.current < 20000 || nubeElegirRef.current)
+            return;
+        iaLeyendo.current = true;
+        iaUltLect.current = Date.now();
+        try {
+            const ses = await sesionViva();
+            if (!ses)
+                return;
+            const peds = await iaLeerPedidos(fetch, ses);
+            if (!peds || !peds.length)
+                return;
+            const e0 = iaEstRef.current;
+            const { est: e1, res } = aplicarPedidosIA(e0, peds, td());
+            if (e1.paseos !== e0.paseos)
+                setPaseos(e1.paseos);
+            if (e1.dogs !== e0.dogs)
+                setDogs(e1.dogs);
+            if (e1.waTpl !== e0.waTpl)
+                setWaTpl(e1.waTpl);
+            if (e1.clients !== e0.clients)
+                setClients(e1.clients);
+            if (e1.gg !== e0.gg)
+                setGG(e1.gg);
+            if (e1.recordatorios !== e0.recordatorios)
+                setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: e1.recordatorios })));
+            for (const x of res)
+                await iaMarcarPedido(fetch, ses, x.id, x.ok ? "aplicado" : "salteado", x.texto);
+            setIaCartel({ id: uid(), res, antes: e0, despues: e1, peds, hoy: td() });
+        }
+        catch (e) { }
+        finally {
+            iaLeyendo.current = false;
+        }
+    };
+    useEffect(() => {
+        if (!(cfg && cfg.ia) || !(nube && nube.ses) || (cfg && cfg.demo) || !onboardingDone)
+            return;
+        const t = setTimeout(iaTraerPedidos, 6000);
+        const vis = () => { try {
+            if (document.visibilityState === "visible")
+                setTimeout(iaTraerPedidos, 1500);
+        }
+        catch (e) { } };
+        try {
+            document.addEventListener("visibilitychange", vis);
+        }
+        catch (e) { }
+        return () => { clearTimeout(t); try {
+            document.removeEventListener("visibilitychange", vis);
+        }
+        catch (e) { } };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), !!(cfg && cfg.demo), onboardingDone]);
+    // Deshacer (12/12, Matías: "puede ser todo o de forma individual"): id = uno solo; sin id = todos los que quedan.
+    // Uno solo: se vuelve a como estaba antes y se aplican de nuevo los demás (iaSinUno). Solo si no cambiaste nada después.
+    const iaDeshacer = async (id) => {
+        const c = iaCartel;
+        if (!c)
+            return;
+        const a = iaEstRef.current, d = c.despues;
+        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg"].every(k => a[k] === d[k])) {
+            setIaCartel(Object.assign(Object.assign({}, c), { aviso: "Ya cambiaste otras cosas después: deshacelo a mano desde cada pantalla." }));
+            return;
+        }
+        const r = iaSinUno(c, id);
+        if (!r.ok) {
+            setIaCartel(Object.assign(Object.assign({}, c), { aviso: r.motivo }));
+            return;
+        }
+        const o = r.est;
+        if (d.paseos !== o.paseos)
+            setPaseos(o.paseos);
+        if (d.dogs !== o.dogs)
+            setDogs(o.dogs);
+        if (d.waTpl !== o.waTpl)
+            setWaTpl(o.waTpl);
+        if (d.clients !== o.clients)
+            setClients(o.clients);
+        if (d.gg !== o.gg)
+            setGG(o.gg);
+        if (d.recordatorios !== o.recordatorios)
+            setCfg(x => (Object.assign(Object.assign({}, x), { recordatorios: o.recordatorios })));
+        setIaCartel(r.quedan > 0 ? Object.assign(Object.assign({}, c), { res: r.res, despues: o, aviso: null }) : null);
+        try {
+            const ses = await sesionViva();
+            if (ses)
+                for (const x of r.desh)
+                    await iaMarcarPedido(fetch, ses, x, "deshecho", null);
+        }
+        catch (e) { }
+    };
     const iaApagar = async () => { setCfg(c => (Object.assign(Object.assign({}, c), { ia: false }))); try {
         const ses = await sesionViva();
         if (ses)
@@ -24831,6 +25179,21 @@ function App() {
                             React.createElement("button", { id: "pc-captura-cancelar", onClick: () => setCapturaAtajo(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, padding: "10px" }) }, "Cancelar"),
                             React.createElement("button", { id: "pc-captura-guardar", onClick: guardarCaptura, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, padding: "10px", fontWeight: 800 }) }, "⭐ Guardar acá"))));
                 })(),
+                iaCartel && React.createElement("div", { id: "pc-ia-cartel", key: iaCartel.id, role: "status", style: { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: enPC ? 20 : "calc(72px + env(safe-area-inset-bottom,0px))", width: "calc(100% - 20px)", maxWidth: 460, background: "#1f2937", border: "1px solid #374151", borderRadius: 12, padding: "12px 14px", boxShadow: "0 6px 20px rgba(0,0,0,.5)", zIndex: 1490 } },
+                    React.createElement("div", { style: { fontWeight: 800, fontSize: 14.5, color: C.txt, marginBottom: 6 } }, "🤖 Tu IA anotó " + iaCartel.res.length + (iaCartel.res.length === 1 ? " cosa" : " cosas")),
+                    React.createElement("div", { style: { maxHeight: 200, overflowY: "auto" } }, iaCartel.res.map(x => {
+                        const vivo = x.ok && !x.desh;
+                        const nVivos = iaCartel.res.filter(y => y.ok && !y.desh).length;
+                        return React.createElement("div", { key: x.id, className: "pc-ia-item", "data-ok": x.ok ? (x.desh ? "d" : "1") : "0", style: { fontSize: 13, lineHeight: 1.4, color: vivo ? C.txt : C.mut, padding: "3px 0", display: "flex", gap: 6, alignItems: "flex-start" } },
+                            React.createElement("span", { style: { color: x.desh ? C.mut : x.ok ? C.grn : C.amb, fontWeight: 800 } }, x.desh ? "↩" : x.ok ? "✔" : "✖"),
+                            React.createElement("span", { style: { flex: 1, minWidth: 0, textDecoration: x.desh ? "line-through" : "none" } }, x.ok ? x.texto : ("No se aplicó: " + x.texto)),
+                            x.desh && React.createElement("span", { style: { fontSize: 12, color: C.mut, whiteSpace: "nowrap" } }, "Deshecho"),
+                            vivo && nVivos > 1 && !iaCartel.aviso && React.createElement("button", { className: "pc-ia-deshacer-uno", "data-id": x.id, onClick: () => iaDeshacer(x.id), style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: "0 2px", whiteSpace: "nowrap" } }, "Deshacer"));
+                    })),
+                    iaCartel.aviso && React.createElement("div", { id: "pc-ia-aviso", style: { fontSize: 12.5, color: C.amb, marginTop: 6 } }, iaCartel.aviso),
+                    React.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 } },
+                        iaCartel.res.some(x => x.ok && !x.desh) && React.createElement("button", { id: "pc-ia-deshacer", onClick: () => iaDeshacer(null), style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 800, fontSize: 14, cursor: "pointer", padding: "6px 8px" } }, iaCartel.res.filter(x => x.ok && !x.desh).length > 1 ? "Deshacer todo" : "Deshacer"),
+                        React.createElement("button", { id: "pc-ia-listo", onClick: () => setIaCartel(null), style: Object.assign(Object.assign({}, BR("primario", false)), { padding: "7px 16px", fontWeight: 800, fontSize: 14 }) }, "Listo"))),
                 desh && React.createElement("div", { id: "pc-deshacer", key: desh.id, role: "status", style: { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: enPC ? 20 : "calc(72px + env(safe-area-inset-bottom,0px))", width: "calc(100% - 20px)", maxWidth: 460, background: "#1f2937", border: "1px solid #374151", borderRadius: 12, padding: "11px 12px", display: "flex", alignItems: "center", gap: 10, boxShadow: "0 6px 20px rgba(0,0,0,.5)", zIndex: 1500, overflow: "hidden" } },
                     React.createElement("style", null, "@keyframes pcDeshBar{from{width:100%}to{width:0}}"),
                     React.createElement("span", { id: "pc-deshacer-texto", style: { flex: 1, minWidth: 0, fontSize: 13.5, color: C.txt, lineHeight: 1.35 } }, desh.texto),
