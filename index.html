@@ -3047,7 +3047,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12a";
+const APP_VER = "2026-12-12b";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -13497,7 +13497,32 @@ const COBRO_LINEA = [["sem_fin", "por semana · al final"], ["sem_ini", "por sem
 function opcionCobroLinea(grp) { const op = opcionCobro(grp); return op === "mes" ? ((ensureGrupo(grp).billingTiming === "vencido") ? "mes_fin" : "mes_ini") : op; }
 function aplicarCobroLinea(grp, v) { if (v === "mes_ini" || v === "mes_fin")
     return Object.assign(Object.assign({}, aplicarOpcionCobro(grp, "mes")), { billingTiming: v === "mes_ini" ? "adelantado" : "vencido" }); return aplicarOpcionCobro(grp, v); }
-function GrpEdLinea({ grp, globalGroups, onChange, onRemove, foco, alta, onNuevoRecorrido, planes }) {
+// PrimerPeriodoElegir (12/12): debajo de la fecha de arranque, si un abono arranca a mitad de semana o de mes.
+// Completo (como siempre, por defecto) / Proporcional (paseos que le tocan) / Otro monto (lo que paga).
+function PrimerPeriodoElegir({ plan, inicio, onChange }) {
+    const x = primerPeriodoInfo(plan, inicio);
+    if (!x)
+        return null;
+    const v = plan.primer == null ? "completo" : plan.primer;
+    const otro = v !== "completo" && v !== "proporcional";
+    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    const per = x.men ? MESES[Number(x.from.slice(5, 7)) - 1] : "esa primera semana";
+    const sig = x.men ? MESES[Number(x.sig.slice(5, 7)) - 1] : "la semana siguiente";
+    const op = (k, t, monto, extra) => (React.createElement("button", { key: k, type: "button", className: "pc-primer-op", "data-k": k, role: "radio", "aria-checked": (k === "otro" ? otro : v === k) ? "true" : "false", onClick: () => onChange(k === "otro" ? (otro ? v : Math.round(x.completo / 2)) : k), style: { display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "8px 10px", borderRadius: 10, border: `1.5px solid ${(k === "otro" ? otro : v === k) ? C.grn : C.bdr}`, background: (k === "otro" ? otro : v === k) ? C.grn + "18" : "transparent", color: C.txt, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginTop: 6 } },
+        React.createElement("span", { style: { width: 16, height: 16, borderRadius: "50%", border: `2px solid ${(k === "otro" ? otro : v === k) ? C.grn : C.mut}`, background: (k === "otro" ? otro : v === k) ? C.grn : "transparent", flexShrink: 0 } }),
+        React.createElement("span", { style: { flex: 1, minWidth: 0 } },
+            t,
+            extra ? React.createElement("span", { style: { color: C.mut, fontWeight: 600 } }, " " + extra) : null),
+        monto != null && React.createElement("span", { style: { whiteSpace: "nowrap" } }, $(monto))));
+    return (React.createElement("div", { id: "pc-primer-periodo", className: "pc-primer-periodo", style: { marginTop: 8, padding: "10px 12px", borderRadius: 12, border: `1px solid ${C.amb}55`, background: C.amb + "0d" } },
+        React.createElement("div", { style: { fontSize: 13, fontWeight: 800, color: C.txt } }, "Arranca a mitad de " + (x.men ? "mes" : "semana") + ". ¿Cómo cobrás " + per + "?"),
+        op("completo", "Completo", x.completo),
+        op("proporcional", "Proporcional", x.proporcional, "(" + x.quedan + " de " + x.tot + " paseos)"),
+        op("otro", "Otro monto", null),
+        otro && React.createElement("input", { id: "pc-primer-monto", type: "number", inputMode: "numeric", value: Number(v) || "", placeholder: "Lo que te paga", onChange: e => { const n = Math.round(Number(e.target.value) || 0); onChange(n > 0 ? n : "completo"); }, style: Object.assign(Object.assign({}, INP), { marginTop: 6 }) }),
+        React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6 } }, "Desde " + sig + ": " + $(x.completo) + ".")));
+}
+function GrpEdLinea({ grp, globalGroups, onChange, onRemove, foco, alta, onNuevoRecorrido, planes, inicioAlta }) {
     const [mas, setMas] = useState(false);
     // 04/12/2026: "Distinto según el día" (repartir por día). Arranca prendido si ya tiene días con otro grupo.
     const [porDia, setPorDia] = useState(() => !!(grp && grp.recorridoDia && Object.keys(grp.recorridoDia).length));
@@ -13573,6 +13598,7 @@ function GrpEdLinea({ grp, globalGroups, onChange, onRemove, foco, alta, onNuevo
                     at("El lunes", lun)),
                 React.createElement("div", { style: { fontSize: 12, color: grp.desde ? C.mut : C.amb, marginTop: 4 } }, grp.desde ? (grp.desde > T0 ? "No se generan paseos antes de esa fecha." : "Arranca hoy: no se generan paseos hacia atrás.") : "Elegí desde cuándo sale con estos días fijos.")));
         })(),
+        (grp.nuevo || alta) && !esIndividual(grp) && React.createElement(PrimerPeriodoElegir, { plan: grp, inicio: alta ? (inicioAlta && inicioAlta > td() ? inicioAlta : td()) : (grp.desde && grp.desde > td() ? grp.desde : (grp.desde ? td() : null)), onChange: pr => onChange(Object.assign(Object.assign({}, grp), { primer: pr })) }),
         esIndividual(grp) ? (React.createElement("div", { className: "pc-plan-ind", style: { display: "flex", gap: 8, marginTop: 8 } },
             React.createElement("div", { style: { flex: "1 1 0", minWidth: 0 } },
                 React.createElement("label", { style: LBL }, "Lo busco a las"),
@@ -13656,7 +13682,7 @@ function DogGrpsEd({ draft, set, gg, setGG, cfg, embebido, abierto, habitual, en
         enLinea && !sinTitulo && React.createElement("div", { style: { fontSize: 12, fontWeight: 800, color: C.grn, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 6 } }, gruposReales(draft).filter(g => !g.hasta).length > 1 ? "🐾 Días fijos" : "🐾 Días fijos"),
         React.createElement("div", { style: { marginTop: 10 } },
             !gruposReales(draft).length && React.createElement("div", { style: { fontSize: 13, color: C.mut, textAlign: "center", padding: "8px 0" } }, "Sin días fijos"),
-            (draft.groups || []).map((g, i) => [g, i]).sort((x, y) => enLinea ? ((x[0] && x[0].hasta ? 1 : 0) - (y[0] && y[0].hasta ? 1 : 0)) : 0).map(([g, i]) => g && g.suelto ? null : enLinea ? (React.createElement(GrpEdLinea, { key: g.id, grp: g, planes: draft.groups, globalGroups: gg, alta: !!abierto, foco: (!!foco && foco === g.id) || g.id === recien, onNuevoRecorrido: setGG ? () => { const r = armarGrupo({}, gg, cfg); setGG(xs => [...(xs || []), r]); return r.id; } : undefined, onChange: upd => { const gs = [...(draft.groups || [])]; gs[i] = upd; set(d => (Object.assign(Object.assign({}, d), { groups: gs }))); }, onRemove: () => set(d => (Object.assign(Object.assign({}, d), { groups: quitarDeGrupo(d.groups, g.id, paseos, d.id, td()) }))) })) : (React.createElement(GrpEd, { key: g.id, grp: g, globalGroups: gg, alta: !!abierto, abiertoIni: g.id === recien, habitual: habitual, onChange: upd => { const gs = [...(draft.groups || [])]; gs[i] = upd; set(d => (Object.assign(Object.assign({}, d), { groups: gs }))); }, onRemove: () => set(d => (Object.assign(Object.assign({}, d), { groups: quitarDeGrupo(d.groups, g.id, paseos, d.id, td()) }))) }))),
+            (draft.groups || []).map((g, i) => [g, i]).sort((x, y) => enLinea ? ((x[0] && x[0].hasta ? 1 : 0) - (y[0] && y[0].hasta ? 1 : 0)) : 0).map(([g, i]) => g && g.suelto ? null : enLinea ? (React.createElement(GrpEdLinea, { key: g.id, grp: g, planes: draft.groups, globalGroups: gg, alta: !!abierto, inicioAlta: draft.inicioManual, foco: (!!foco && foco === g.id) || g.id === recien, onNuevoRecorrido: setGG ? () => { const r = armarGrupo({}, gg, cfg); setGG(xs => [...(xs || []), r]); return r.id; } : undefined, onChange: upd => { const gs = [...(draft.groups || [])]; gs[i] = upd; set(d => (Object.assign(Object.assign({}, d), { groups: gs }))); }, onRemove: () => set(d => (Object.assign(Object.assign({}, d), { groups: quitarDeGrupo(d.groups, g.id, paseos, d.id, td()) }))) })) : (React.createElement(GrpEd, { key: g.id, grp: g, globalGroups: gg, alta: !!abierto, abiertoIni: g.id === recien, habitual: habitual, onChange: upd => { const gs = [...(draft.groups || [])]; gs[i] = upd; set(d => (Object.assign(Object.assign({}, d), { groups: gs }))); }, onRemove: () => set(d => (Object.assign(Object.assign({}, d), { groups: quitarDeGrupo(d.groups, g.id, paseos, d.id, td()) }))) }))),
             React.createElement("button", { id: "pc-ep-mas-plan", onClick: addPlan, style: { width: "100%", padding: "11px 8px", borderRadius: 12, border: `1.5px dashed ${C.grn}88`, background: "transparent", color: C.grn, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" } }, n ? "+ Agregar otros días fijos" : "+ Días fijos"))));
     if (embebido)
         return cuerpo;
@@ -18988,7 +19014,8 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
         setTarifaQ(null);
         guardarPerro(r.dog, ps => aplicarTarifaDesde(editD, prev, ps, cambios, desde, idN).paseos);
     };
-    const guardarPerro = (u0, trPaseos, desdeDias) => {
+    const guardarPerro = (u00, trPaseos, desdeDias) => {
+        const u0 = conPrimerPeriodo(u00, ((clients.find(c => c.id === (u00 && u00.cid)) || {}).descuento) || 0, td());
         const prev = dogs.find(d => d.id === u0.id);
         const DD = desdeDias && desdeDias > td() ? desdeDias : td();
         // Días cambiados desde una fecha futura: el plan recuerda cómo era hasta el día antes (conTramoDias).
@@ -19057,7 +19084,7 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
         const colors = ["#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#14b8a6"];
         const base = para.paseo ? Object.assign(Object.assign({}, nDog), { groups: (nDog.groups || []).map(g => { if (!g || !g.nuevo)
                 return g; const { nuevo } = g, r = __rest(g, ["nuevo"]); return r; }) }) : Object.assign(Object.assign({}, nDog), { groups: [] });
-        const dog = Object.assign(Object.assign({}, base), { id: uid(), cid, createdAt: Date.now(), color: colors[dogs.length % colors.length] });
+        const dog = conPrimerPeriodo(Object.assign(Object.assign({}, base), { id: uid(), cid, createdAt: Date.now(), color: colors[dogs.length % colors.length] }), ((clients.find(c => c.id === cid) || {}).descuento) || 0, td());
         setDogs(ds => [...ds, dog]);
         let np = [];
         (dog.groups || []).forEach(g => { np = [...np, ...makePaseos(dog, g, [])]; });
@@ -21554,8 +21581,9 @@ function armarPrimerCliente(f, { T, gg, nColor }) {
         return plan;
     };
     const mkDog = (id, nombre, plan, i) => ({ id, cid, name: String(nombre).trim(), breed: "", notes: "", vet: "", med: "", emg: "", cancellations: [], groups: [plan], cuidados: { alimento: "", medicaciones: [] }, inicioManual: T, createdAt: Date.now(), color: colors[((nColor || 0) + i) % colors.length] });
-    const dogs = [mkDog(did, f.perro, armarPlan(f.dias, f.op, f.monto), 0)];
-    (f.extra || []).filter(e => String(e.nombre || "").trim()).forEach((e, i) => { dogs.push(mkDog(uid(), e.nombre, e.igual ? armarPlan(f.dias, f.op, f.monto) : armarPlan(e.dias, e.op || f.op, e.monto), i + 1)); });
+    const conPr = pl => f.primer != null ? aplicarPrimerPeriodo(pl, T, f.primer, 0) : pl;
+    const dogs = [mkDog(did, f.perro, conPr(armarPlan(f.dias, f.op, f.monto)), 0)];
+    (f.extra || []).filter(e => String(e.nombre || "").trim()).forEach((e, i) => { dogs.push(mkDog(uid(), e.nombre, e.igual ? conPr(armarPlan(f.dias, f.op, f.monto)) : armarPlan(e.dias, e.op || f.op, e.monto), i + 1)); });
     return { client, dog: dogs[0], dogs, grupo };
 }
 // porPaseoTxt: la cuenta que se muestra debajo del monto ("5 paseos por semana: $7.000 cada uno").
@@ -21679,6 +21707,12 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
                 React.createElement("span", { style: { fontSize: 17, fontWeight: 800 } }, "$"),
                 React.createElement("input", { id: "pc-pc-monto", type: "text", inputMode: "numeric", value: f.monto, onChange: e => set("monto", e.target.value.replace(/[^0-9]/g, "")), placeholder: f.op === "paseo" ? "7000" : f.op === "mes" ? "120000" : "35000", style: Object.assign(Object.assign({}, INP), { flex: 1, minWidth: 0, fontSize: 16, fontWeight: 800 }) })),
             porPaseoTxt(f.op, f.monto, f.dias.length) && React.createElement(Ay, null, porPaseoTxt(f.op, f.monto, f.dias.length)),
+            (() => {
+                const sch = [...(f.dias || [])].map(Number).sort((x, y) => x - y);
+                const m = Math.round(Number(String(f.monto).replace(/[^0-9]/g, "")) || 0);
+                const pl = Object.assign(Object.assign({}, aplicarOpcionCobro({ id: "tmp", schedule: sch, unitPrice: 0, fixedAmount: 0, prices: [] }, f.op || "sem_fin")), { fixedAmount: m, primer: f.primer });
+                return React.createElement(PrimerPeriodoElegir, { plan: pl, inicio: T, onChange: pr => set("primer", pr) });
+            })(),
             (f.extra || []).map((e, i) => !String(e.nombre || "").trim() ? null : (React.createElement("div", { key: i, className: "pc-pc-extra", "data-i": i, style: { marginTop: 14, padding: "10px 12px", borderRadius: 12, border: `1px solid ${C.bdr}`, background: C.cl } },
                 React.createElement("div", { style: { fontWeight: 800, fontSize: 15 } }, "🐶 " + e.nombre.trim()),
                 React.createElement("label", { style: { display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13.5, cursor: "pointer" } },
@@ -22481,6 +22515,72 @@ const SURVEY_Q = {
 };
 const SURVEY_FACES = ["🙁", "😕", "😐", "🙂", "😍"];
 const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, sea del módulo que sea
+// ── Conectar con tu IA en un toque (12c, 12/12/2026, Matías: "las 5 opciones más usadas en Argentina y al tocarla te
+// lleve directo a conectar"). Orden = Comscore junio 2026 (ChatGPT, Gemini, Copilot, Claude, Grok). "puede" dice si esa IA
+// deja agregar un conector propio (MCP remoto con OAuth); Copilot (el de consumo) no tiene dónde. Solo Claude está
+// probada de punta a punta; las otras usan el mismo sistema (OAuth con registro dinámico) pero no se probaron.
+const IA_MCP_URL = SUPA_URL + "/functions/v1/mcp";
+const IA_APPS = [
+    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, link: "https://chatgpt.com/",
+        req: "Necesita ChatGPT Plus o un plan pago, y se hace desde la compu (en la app del celu no está).",
+        pasos: ["En Configuración prendé el Modo desarrollador (está en Seguridad o en Aplicaciones > Configuración avanzada).", "Tocá + para crear una app nueva: nombre PaseoCan, pegá la dirección y elegí OAuth.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, link: "https://gemini.google.com/",
+        req: "Desde la compu, con tu cuenta personal de Google. Esa pantalla por ahora está en inglés.",
+        pasos: ["Abrí Settings > Connected Apps y en Custom apps tocá Add a custom app.", "Pegá la dirección y tocá Next.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+    { k: "copilot", nom: "Copilot", ic: "🔵", puede: false,
+        req: "Copilot todavía no deja conectar apps propias. Si usás otra de esta lista, conectá esa." },
+    { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors",
+        req: "Anda hasta en la cuenta gratis. Se agrega desde la compu o desde claude.ai en el navegador (en la app del celu no se puede agregar; después sí se usa).",
+        pasos: ["Tocá Agregar > Agregar conector personalizado (Add custom connector).", "Nombre PaseoCan, pegá la dirección y tocá Agregar, después Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+    { k: "grok", nom: "Grok", ic: "⚫", puede: true, link: "https://grok.com/connectors",
+        req: "Puede pedirte un plan pago de Grok.",
+        pasos: ["Tocá New Connector y elegí Custom.", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+];
+// Copia al portapapeles: primero la forma moderna, si no la vieja (textarea + execCommand). Devuelve una promesa de true/false.
+function copiarTexto(t) {
+    const vieja = () => { try {
+        const a = document.createElement("textarea");
+        a.value = t;
+        a.setAttribute("readonly", "");
+        a.style.position = "fixed";
+        a.style.opacity = "0";
+        document.body.appendChild(a);
+        a.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(a);
+        return !!ok;
+    }
+    catch (e) {
+        return false;
+    } };
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText)
+            return navigator.clipboard.writeText(t).then(() => true, () => vieja());
+    }
+    catch (e) { }
+    return Promise.resolve(vieja());
+}
+function IaConectar() {
+    const [sel, setSel] = useState(null);
+    const [copiado, setCopiado] = useState(null);
+    const app = IA_APPS.find(a => a.k === sel);
+    const SEG = on => ({ padding: "8px 0", borderRadius: 10, border: `1.5px solid ${on ? C.grn : C.bdr}`, fontWeight: 700, cursor: "pointer", background: on ? C.grn + "22" : "transparent", color: on ? C.grn : C.mut, fontFamily: "inherit" });
+    const elegir = a => { setSel(a.k); setCopiado(null); if (a.puede)
+        copiarTexto(IA_MCP_URL).then(ok => setCopiado(ok ? a.k : "no")); };
+    return (React.createElement("div", { id: "pc-ia-conectar", style: { marginTop: 12 } },
+        React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, "Conectala con tu IA"),
+        React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, "Tocá la que usás: te copio la dirección y te digo dónde pegarla."),
+        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 } }, IA_APPS.map(a => React.createElement("button", { key: a.k, className: "pc-ia-app", "data-k": a.k, onClick: () => elegir(a), style: Object.assign(Object.assign({}, SEG(sel === a.k)), { flex: "1 1 30%", opacity: a.puede ? 1 : 0.7 }) }, a.ic + " " + a.nom))),
+        app && React.createElement("div", { id: "pc-ia-pasos", "data-k": app.k, style: { marginTop: 10, padding: "10px 12px", border: `1px solid ${C.bdr}`, borderRadius: 12, background: C.bg } },
+            React.createElement("div", { style: { fontSize: 12.5, color: app.puede ? C.mut : C.amb, lineHeight: 1.45 } }, app.req),
+            app.puede && React.createElement(React.Fragment, null,
+                React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 8 } }, "Dirección para pegar:"),
+                React.createElement("div", { id: "pc-ia-url", style: { fontSize: 12, fontFamily: "monospace", wordBreak: "break-all", userSelect: "all", WebkitUserSelect: "all", background: C.card, border: `1px solid ${C.bdr}`, borderRadius: 8, padding: "6px 8px", marginTop: 3, color: C.txt } }, IA_MCP_URL),
+                React.createElement("div", { id: "pc-ia-copiado", style: { fontSize: 12, fontWeight: 700, marginTop: 4, color: copiado === "no" ? C.amb : C.grn } }, copiado === "no" ? "No se pudo copiar solo: mantené apretada la dirección para copiarla." : copiado ? "Copiada. Ya la podés pegar." : ""),
+                React.createElement("ol", { style: { margin: "8px 0 0", paddingLeft: 18, fontSize: 13, color: C.txt, lineHeight: 1.5 } }, app.pasos.map((t, i) => React.createElement("li", { key: i }, t))),
+                !app.probada && React.createElement("div", { style: { fontSize: 11.5, color: C.mut, marginTop: 6 } }, "Si algo no anda, avisame desde ☰ > Escribime."),
+                React.createElement("button", { id: "pc-ia-abrir", onClick: () => { copiarTexto(IA_MCP_URL); window.open(app.link, "_blank"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 10 }) }, "Abrir " + app.nom)))));
+}
 // ── CONECTOR CON TU IA (12a, 11/12/2026, Matías: "vamos por todo con un conector completo"; diseño en el INFORME) ──
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
 // pantalla: "Te deben" = quienTeDebe del encabezado, cobrado = historialCobrado de Stats) y lo sube a la tabla
@@ -22524,9 +22624,11 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo"];
 const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 const iaFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
+// Día (Argentina) en que la IA anotó el pedido: el primer período se calcula desde lo acordado, aunque la app se abra después.
+const iaDiaDe = ts => { const t = Date.parse(ts || ""); return isNaN(t) ? null : new Date(t - 3 * 3600 * 1000).toISOString().slice(0, 10); };
 const iaDm = f => String(f || "").slice(8, 10) + "/" + String(f || "").slice(5, 7);
 // Perros activos que se llaman así (si viene cliente, solo los de ese cliente).
 function iaPerros(mDogs, clients, nombres, cliente) {
@@ -22654,7 +22756,8 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (rep)
             return no("Cliente nuevo " + nom + ": ya tenés a " + rep.name + " (mismo nombre o teléfono).");
         const T = iaFecha(d.empieza) && d.empieza > H ? d.empieza : H;
-        const r = iaArmarPerros(est, d, nom, T);
+        const I = iaFecha(d.empieza) ? d.empieza : (iaDiaDe(ped.creado) || H);
+        const r = iaArmarPerros(est, d, nom, T, I);
         if (!r)
             return no("Cliente nuevo " + nom + ": falta al menos un perro.");
         return { est: iaSumarPerros(est, r.dogs, r.grupo, r.client), ok: true, texto: "Cliente nuevo: " + nom + " con " + iaTxtPerros(r) };
@@ -22671,18 +22774,100 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (rep)
             return no("Perro nuevo: " + c.name + " ya tiene a " + rep.nombre + ".");
         const T = iaFecha(d.empieza) && d.empieza > H ? d.empieza : H;
-        const r = iaArmarPerros(est, d, c.name, T);
+        const I = iaFecha(d.empieza) ? d.empieza : (iaDiaDe(ped.creado) || H);
+        const r = iaArmarPerros(est, d, c.name, T, I);
         if (!r)
             return no("Perro nuevo de " + c.name + ": falta el nombre del perro.");
         const dogs = r.dogs.map(x => (Object.assign(Object.assign({}, x), { cid: c.id })));
         return { est: iaSumarPerros(est, dogs, r.grupo, null), ok: true, texto: "Perro nuevo de " + c.name + ": " + iaTxtPerros(Object.assign(Object.assign({}, r), { dogs })) };
     }
+    if (tipo === "primer_periodo") {
+        const r = iaPerros(mDogs, est.clients, [d.perro], d.cliente);
+        if (r.dobles.length)
+            return no("Primer período: hay más de un perro llamado " + d.perro + ".");
+        if (!r.perros.length)
+            return no("Primer período: no encontré a " + (d.perro || "ese perro") + ".");
+        const dog = r.perros[0];
+        const H0 = H;
+        const planes = (dog.groups || []).filter(g => esGrupoAbono(g) && !(g.hasta && g.hasta < H0));
+        const cand = planes.map(g => ({ g, ini: (g.desde && g.desde > (dog.inicioManual || "")) ? g.desde : dog.inicioManual })).find(x => primerPeriodoInfo(x.g, x.ini));
+        if (!cand)
+            return no("Primer período de " + dog.name + ": su abono no arranca a mitad de semana o de mes.");
+        const x = primerPeriodoInfo(cand.g, cand.ini);
+        if ((est.paseos || []).some(p => p && p.dogId === dog.id && p.fecha >= x.from && p.fecha <= x.to && (Number(p.pa) || 0) > 0))
+            return no("Primer período de " + dog.name + ": ya le cobraste ese período; ajustalo desde Cobros.");
+        const cl = (est.clients || []).find(c => c && c.id === dog.cid);
+        const g2 = aplicarPrimerPeriodo(cand.g, cand.ini, d.cobro === "proporcional" ? "proporcional" : d.cobro === "completo" ? "completo" : d.monto, cl && cl.descuento);
+        const dogs = (est.dogs || []).map(y => y && y.id === dog.id ? Object.assign(Object.assign({}, y), { groups: (y.groups || []).map(g => g.id === cand.g.id ? g2 : g) }) : y);
+        const per = (x.men ? "el primer mes" : "la primera semana") + " (" + iaDm(cand.ini) + " al " + iaDm(x.to) + ")";
+        const fm = n => "$" + Math.round(n).toLocaleString("es-AR");
+        const tx = g2 === cand.g ? "completo (" + fm(x.completo) + ")" : d.cobro === "proporcional" ? fm(x.proporcional) + " (proporcional, " + x.quedan + " de " + x.tot + " paseos)" : fm(Number(d.monto) || 0);
+        return { est: Object.assign(Object.assign(Object.assign({}, est), { dogs }), (est.mDogs ? { mDogs: (est.mDogs || []).map(y => y && y.id === dog.id ? Object.assign(Object.assign({}, y), { groups: (y.groups || []).map(g => g.id === cand.g.id ? g2 : g) }) : y) } : {})), ok: true, texto: dog.name + ": " + per + " se cobra " + tx };
+    }
     return no("Pedido desconocido.");
+}
+// Primer período de un abono que arranca a mitad de semana/mes (12/12, Matías: "que pregunte si se cobra
+// proporcional, otro monto o completo"). El precio va en historialPrecios por período entero (BUG-008): el primer
+// período con el monto elegido y desde el siguiente el completo. Otro monto: lo que PAGA el cliente (como en la baja,
+// BUG-099), así que con descuento se guarda el precio que con su descuento da justo ese monto. Nunca $0 (la
+// limpieza de precios saca los ceros de adelante): para no cobrar el primer período, que arranque el siguiente.
+function primerPeriodoInfo(plan, inicio) {
+    if (!esGrupoAbono(plan) || !iaFecha(inicio))
+        return null;
+    const from = inicioPeriodoGrp(plan, inicio);
+    if (inicio <= from)
+        return null;
+    const sig = proxPeriodoGrp(plan, inicio), to = addDays(sig, -1);
+    const dias = new Set((plan.schedule || []).map(Number));
+    let tot = 0, quedan = 0;
+    for (let f = from; f <= to; f = addDays(f, 1)) {
+        if (dias.has(new Date(f + "T12:00:00").getDay())) {
+            tot++;
+            if (f >= inicio)
+                quedan++;
+        }
+    }
+    if (!quedan || quedan === tot)
+        return null;
+    const completo = Math.round(Number(plan.fixedAmount) || 0);
+    return { from, to, sig, tot, quedan, completo, proporcional: tot ? Math.round(completo * quedan / tot) : completo, men: plan.billingType === "fijo_mensual" };
+}
+function aplicarPrimerPeriodo(plan, inicio, elec, desc) {
+    const x = primerPeriodoInfo(plan, inicio);
+    if (!x || elec == null || elec === "completo")
+        return plan;
+    const d = Math.max(0, Math.min(99, Number(desc) || 0));
+    const neto = n => d > 0 ? Math.round(n * (1 - d / 100)) : n;
+    let m;
+    if (elec === "proporcional")
+        m = x.proporcional;
+    else {
+        const n = Math.round(Number(elec) || 0);
+        if (!(n > 0))
+            return plan;
+        m = d > 0 ? Math.round(n / (1 - d / 100)) : n;
+        for (let i = 0; i < 4 && neto(m) < n; i++)
+            m++;
+    }
+    if (m === x.completo || !(m > 0))
+        return plan;
+    const h = Array.isArray(plan.historialPrecios) ? plan.historialPrecios.filter(t => t && (t.desde < x.from || t.desde > x.sig)) : [];
+    return Object.assign(Object.assign({}, plan), { historialPrecios: [...h.filter(t => t.desde < x.from), { desde: x.from, monto: m }, { desde: x.sig, monto: x.completo }, ...h.filter(t => t.desde > x.sig)] });
+}
+// conPrimerPeriodo (12/12, Matías: "siempre que hablamos de mejoras… se hacen en la app y la IA trabaja con la app"):
+// al guardar un perro (alta, plan nuevo, carga rápida), cada plan con la elección del formulario (g.primer) queda con
+// su primer período; la marca se borra. Inicio = el del plan (desde) o el primer paseo del perro, nunca antes de hoy.
+function primerIniDe(g, dog, hoy) { const H = hoy || td(); const f = (g && g.desde) || (dog && dog.inicioManual) || H; return f > H ? f : H; }
+function conPrimerPeriodo(dog, desc, hoy) {
+    if (!dog || !(dog.groups || []).some(g => g && g.primer != null))
+        return dog;
+    return Object.assign(Object.assign({}, dog), { groups: dog.groups.map(g => { if (!g || g.primer == null)
+            return g; const { primer } = g, r = __rest(g, ["primer"]); return aplicarPrimerPeriodo(r, primerIniDe(r, dog, hoy), primer, desc); }) });
 }
 // iaArmarPerros (12/12, Matías: "que la IA cargue los clientes"; "si falta algo, carga igual"): arma cliente/perros con
 // armarPrimerCliente (la misma función de la carga rápida). perros: [{nombre, dias:[0-6], cobro:sem_fin|sem_ini|paseo|mes,
 // monto}]. El perro sin días o sin precio queda SIN plan (lo marca "Para tener en cuenta"); grupo: {id}|{nuevo,hora}|{ind,hora}|nada.
-function iaArmarPerros(est, d, cli, T) {
+function iaArmarPerros(est, d, cli, T, I) {
     const ok = x => (x && Array.isArray(x.dias) && x.dias.length && Number(x.monto) > 0);
     const ps = (d.perros || []).filter(x => x && String(x.nombre || "").trim()).slice(0, 8);
     if (!ps.length)
@@ -22699,7 +22884,7 @@ function iaArmarPerros(est, d, cli, T) {
     const r = armarPrimerCliente(f, { T, gg: est.gg, nColor: (est.dogs || []).length });
     if (r.falta)
         return null;
-    const dogs = r.dogs.map((x, i) => ok(ps[i]) ? x : Object.assign(Object.assign({}, x), { groups: [] }));
+    const dogs = r.dogs.map((x, i) => !ok(ps[i]) ? Object.assign(Object.assign({}, x), { groups: [] }) : (ps[i].primer != null ? Object.assign(Object.assign({}, x), { groups: x.groups.map((g, j) => j ? g : aplicarPrimerPeriodo(g, I || T, ps[i].primer, 0)) }) : x));
     return { client: r.client, dogs, grupo: dogs.some(x => x.groups.length) ? r.grupo : null, sinPlan: ps.filter(x => !ok(x)).map(x => String(x.nombre).trim()) };
 }
 function iaSumarPerros(est, dogs, grupo, client) {
@@ -25492,7 +25677,8 @@ function App() {
                                 TIT("Conectar PaseoCan con tu IA", "Si lo prendés, la app guarda en tu nube un resumen para que tu IA (Claude u otra que acepte conectores) te conteste: quién te debe y cuánto, tu agenda de la semana, lo cobrado por mes, ausencias y recordatorios, con los nombres de tus clientes y perros. Solo lo puede leer tu cuenta, y una IA solo si vos la conectás con tu mail. Al apagarlo se borra de la nube."),
                                 !(nube && nube.ses) ? React.createElement("div", { style: { fontSize: 12, color: C.amb, fontWeight: 700, marginTop: 8 } }, "Necesitás la nube prendida (☰ > Guardar en la nube).") : (React.createElement("div", { style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { ia: true }))), style: SEG(!!cfg.ia) }, "Sí"),
-                                    React.createElement("button", { "data-k": "no", onClick: iaApagar, style: SEG(!cfg.ia) }, "No")))))),
+                                    React.createElement("button", { "data-k": "no", onClick: iaApagar, style: SEG(!cfg.ia) }, "No"))),
+                                cfg.ia && nube && nube.ses && React.createElement(IaConectar, null)))),
                         React.createElement("button", { id: "pc-cfg-listo", onClick: () => { setShowCfg(false); setCfgOtro(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14 }) }, "Listo")));
                 })())),
                 nubeElegir && (() => {
