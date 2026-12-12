@@ -3015,7 +3015,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-11h";
+const APP_VER = "2026-12-11i";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22510,6 +22510,9 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
         clientes: (clients || []).filter(c => c && !c.archivado).map(c => ({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 })),
         ausencias: aus, recordatorios: recs };
 }
+// 11i: cuánto esperar para subir el resumen: 3 s al abrir; después 20 s desde el último cambio, pero nunca antes de 1 minuto desde la última subida.
+function iaEspera(ult, ahora) { if (!ult)
+    return 3000; return Math.max(20000, 60000 - (ahora - ult)); }
 async function iaSubirResumen(fetchFn, ses, resumen, ver) {
     try {
         const r = await fetchFn(SUPA_URL + "/rest/v1/ia_resumen?on_conflict=user_id", { method: "POST", headers: Object.assign(Object.assign({}, nubeHeaders(ses.access)), { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify({ user_id: ses.uid, resumen, ver, actualizado: new Date().toISOString() }) });
@@ -24313,14 +24316,13 @@ function App() {
     }, []);
     // 12a: con "Tu IA" prendido (y la nube), sube el resumen para la IA: al abrir y 20 s después del último cambio,
     // como mucho uno por minuto. Al apagarlo, se borra de la nube.
+    // 11i: si el cambio cae dentro del minuto, se espera lo que falta (antes se descartaba y la IA quedaba con datos viejos).
     const iaUlt = useRef(0);
     useEffect(() => {
         if (!(cfg && cfg.ia) || !(nube && nube.ses) || (cfg && cfg.demo))
             return;
         const t = setTimeout(async () => {
             try {
-                if (Date.now() - iaUlt.current < 60000)
-                    return;
                 const ses = await sesionViva();
                 if (!ses)
                     return;
@@ -24330,7 +24332,7 @@ function App() {
                     iaUlt.current = Date.now();
             }
             catch (e) { }
-        }, iaUlt.current ? 20000 : 3000);
+        }, iaEspera(iaUlt.current, Date.now()));
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios]);
