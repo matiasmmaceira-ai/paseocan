@@ -3047,7 +3047,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12f";
+const APP_VER = "2026-12-12i";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7021,6 +7021,11 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-12i", fecha: "12/12/2026", items: [
+            "🤖 Conectá PaseoCan con tu IA (ChatGPT, Gemini, Claude, Grok o Le Chat) y manejá tu negocio escribiéndole: preguntale quién te debe, tu agenda o lo que cobraste, y pedile que anote paseos hechos, ausencias, recordatorios o clientes nuevos. También te explica cómo hacer cualquier cosa en la app.",
+            "Nada cambia sin que lo veas: lo que anota la IA se aplica cuando abrís la app, y cada cosa la podés deshacer. Pagos, cancelaciones y precios los seguís haciendo vos.",
+            "Cómo: ☰ > Configuración > Tu IA > Sí (necesita tu mail cargado en la nube). En 'Conectala con tu IA' tocás la que usás: te copia la dirección y te lleva directo a donde pegarla. Con 'Probar' la ponés a prueba y con 'Desconectar' la sacás cuando quieras."
+        ] },
     { ver: "2026-12-11d", fecha: "11/12/2026", items: [
             "🌴 Ausencias y vacaciones de un cliente: ahora tienen su botón en la ficha del cliente (al lado de Recordame) y se abren en su propia ventana, para todos sus perros a la vez. La ausencia que viene también aparece en la tarjeta del perro.",
             "🌴 Ausencias con descuento semana por semana: si las vacaciones tocan dos semanas (o dos meses), elegís en cada una cuánto no se cobra: todo, la mitad, nada u otro monto. Abajo te dice cuánto paga cada semana."
@@ -22647,10 +22652,29 @@ async function iaRevocar(fetchFn, ses, ruta, ids) {
     }
     return ok;
 }
+// "Probar en tu IA" (12h, 12/12/2026, Matías: "la pregunta puede ser que le diga lo que puede hacer en la app"): abre la IA
+// con la pregunta ya escrita (?q= donde la IA lo acepta; Gemini no tiene) y SIEMPRE la copia, por si la app de la IA
+// abre sin el texto: se pega con un toque.
+const IA_PRUEBA_TXT = "Usá PaseoCan: leé su manual y contame, cortito, qué podés hacer por mí y qué puedo hacer yo en la app.";
+function iaLinkPrueba(k, txt) {
+    const q = encodeURIComponent(txt || IA_PRUEBA_TXT);
+    if (k === "chatgpt")
+        return "https://chatgpt.com/?q=" + q;
+    if (k === "claude")
+        return "https://claude.ai/new?q=" + q;
+    if (k === "grok")
+        return "https://grok.com/?q=" + q;
+    if (k === "lechat")
+        return "https://chat.mistral.ai/chat?q=" + q;
+    if (k === "gemini")
+        return "https://gemini.google.com/app";
+    return null;
+}
 function iaFechaCorta(f) { return /^\d{4}-\d{2}-\d{2}$/.test(f || "") ? f.slice(8, 10) + "/" + f.slice(5, 7) : ""; }
-function IaConectadas({ sesion }) {
+function IaConectadas({ sesion, onLista }) {
     const [st, setSt] = useState({ cargando: true });
     const [conf, setConf] = useState(null);
+    const [probar, setProbar] = useState(null);
     const [hecho, setHecho] = useState(null);
     const [busy, setBusy] = useState(false);
     const cargar = async () => { setSt({ cargando: true }); try {
@@ -22665,6 +22689,8 @@ function IaConectadas({ sesion }) {
         setSt({ error: 0 });
     } };
     useEffect(() => { cargar(); }, []);
+    useEffect(() => { if (onLista && st.lista)
+        onLista(st.lista.map(x => x.k)); }, [st]);
     const bajar = async (x) => {
         setBusy(true);
         let ok = false;
@@ -22688,11 +22714,13 @@ function IaConectadas({ sesion }) {
             st.error === "sin" ? "Entrá a la nube para ver qué IA están conectadas." : "No pude ver qué IA están conectadas. ",
             st.error !== "sin" && React.createElement("button", { onClick: cargar, style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: 0, fontFamily: "inherit" } }, "Reintentar")),
         !st.cargando && st.error == null && !lista.length && React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginTop: 4 } }, "Todavía no conectaste ninguna IA."),
-        lista.map(x => React.createElement("div", { key: x.k, className: "pc-ia-conectada", "data-k": x.k, style: { display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: `1px solid ${C.bdr}` } },
-            React.createElement("span", { style: { flex: 1, fontSize: 13.5, color: C.txt, fontWeight: 700 } },
-                x.ic + " " + x.nom,
-                React.createElement("span", { style: { fontWeight: 400, color: C.mut, fontSize: 12 } }, x.desde ? "  desde el " + iaFechaCorta(x.desde) : "")),
-            React.createElement("button", { className: "pc-ia-desconectar", "data-k": x.k, onClick: () => { setHecho(null); setConf(x); }, style: { background: "transparent", border: `1px solid ${C.bdr}`, borderRadius: 8, color: C.red || "#f87171", fontWeight: 700, fontSize: 12.5, padding: "5px 10px", cursor: "pointer", fontFamily: "inherit" } }, "Desconectar"))),
+        lista.map(x => React.createElement("div", { key: x.k, className: "pc-ia-conectada", "data-k": x.k, style: { display: "flex", alignItems: "center", gap: 6, padding: "7px 0", borderTop: `1px solid ${C.bdr}` } },
+            React.createElement("span", { style: { flex: 1, minWidth: 0 } },
+                React.createElement("span", { style: { display: "block", fontSize: 13, color: C.txt, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, x.ic + " " + x.nom),
+                x.desde && React.createElement("span", { style: { display: "block", fontSize: 11, color: C.mut, whiteSpace: "nowrap" } }, "desde " + iaFechaCorta(x.desde))),
+            iaLinkPrueba(x.k) && React.createElement("button", { className: "pc-ia-probar", "data-k": x.k, onClick: () => { copiarTexto(IA_PRUEBA_TXT); setProbar(x); window.open(iaLinkPrueba(x.k), "_blank"); }, style: { flex: "none", background: "transparent", border: `1px solid ${C.grn}66`, borderRadius: 8, color: C.grn, fontWeight: 700, fontSize: 12, padding: "5px 7px", cursor: "pointer", fontFamily: "inherit" } }, "Probar"),
+            React.createElement("button", { className: "pc-ia-desconectar", "data-k": x.k, onClick: () => { setHecho(null); setConf(x); }, style: { flex: "none", background: "transparent", border: `1px solid ${C.bdr}`, borderRadius: 8, color: C.red || "#f87171", fontWeight: 700, fontSize: 12, padding: "5px 7px", cursor: "pointer", fontFamily: "inherit" } }, "Desconectar"))),
+        probar && React.createElement("div", { id: "pc-ia-probar-aviso", style: { marginTop: 8, fontSize: 12.5, color: C.mut, lineHeight: 1.45 } }, "Te abrí " + probar.nom + " con la pregunta: \"" + IA_PRUEBA_TXT + "\" Si no aparece escrita, mantené apretado el cuadro de texto y pegala (ya está copiada)."),
         conf && React.createElement("div", { id: "pc-ia-desconectar-conf", style: { marginTop: 8, padding: "10px 12px", border: `1px solid ${C.bdr}`, borderRadius: 12, background: C.bg } },
             React.createElement("div", { style: { fontSize: 13, color: C.txt, lineHeight: 1.45 } }, "¿Desconectar " + conf.nom + "? Deja de ver tus datos al instante. Si después la querés de nuevo, la volvés a conectar."),
             React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 8 } },
@@ -22702,17 +22730,28 @@ function IaConectadas({ sesion }) {
             hecho.ok ? (hecho.x.nom + " ya no puede ver tus datos. Para que no aparezca más en su lista de conectores, borralo también ahí.") : ("No pude desconectar " + hecho.x.nom + ". Probá de nuevo en un rato."),
             hecho.ok && hecho.x.link && React.createElement("button", { id: "pc-ia-desconectada-abrir", onClick: () => window.open(hecho.x.link, "_blank"), style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: "0 0 0 4px", fontFamily: "inherit" } }, "Abrir " + hecho.x.nom))));
 }
-function IaConectar() {
+function IaPanel({ sesion }) {
+    const [ks, setKs] = useState([]);
+    return React.createElement(React.Fragment, null,
+        React.createElement(IaConectadas, { sesion: sesion, onLista: setKs }),
+        React.createElement(IaConectar, { ocultar: ks }));
+}
+function IaConectar({ ocultar }) {
     const [sel, setSel] = useState(null);
     const [copiado, setCopiado] = useState(null);
-    const app = IA_APPS.find(a => a.k === sel);
+    const ya = new Set(ocultar || []);
+    const apps = IA_APPS.filter(a => !ya.has(a.k));
+    const app = apps.find(a => a.k === sel);
     const SEG = on => ({ padding: "8px 0", borderRadius: 10, border: `1.5px solid ${on ? C.grn : C.bdr}`, fontWeight: 700, cursor: "pointer", background: on ? C.grn + "22" : "transparent", color: on ? C.grn : C.mut, fontFamily: "inherit" });
     const elegir = a => { setSel(a.k); setCopiado(null); if (a.puede)
         copiarTexto(IA_MCP_URL).then(ok => setCopiado(ok ? a.k : "no")); };
     return (React.createElement("div", { id: "pc-ia-conectar", style: { marginTop: 12 } },
-        React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, "Conectala con tu IA"),
-        React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, "Tocá la que usás: te copio la dirección y te digo dónde pegarla."),
-        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 } }, IA_APPS.map(a => React.createElement("button", { key: a.k, className: "pc-ia-app", "data-k": a.k, onClick: () => elegir(a), style: Object.assign(Object.assign({}, SEG(sel === a.k)), { flex: "1 1 30%", opacity: a.puede ? 1 : 0.7 }) }, a.ic + " " + a.nom))),
+        React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, ya.size ? "Conectá otra IA" : "Conectala con tu IA"),
+        !apps.some(a => a.puede) ? React.createElement("div", { id: "pc-ia-todas", style: { fontSize: 12, color: C.mut, marginTop: 2 } },
+            "Ya conectaste todas las que se pueden. Si usás otra IA, fijate si acepta conectores personalizados (MCP) y pegale esta dirección:",
+            React.createElement("div", { style: { fontSize: 12, fontFamily: "monospace", wordBreak: "break-all", userSelect: "all", WebkitUserSelect: "all", color: C.txt, marginTop: 4 } }, IA_MCP_URL)) :
+            React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, "Tocá la que usás: te copio la dirección y te digo dónde pegarla."),
+        React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 } }, apps.filter(a => a.puede || apps.some(b => b.puede)).map(a => React.createElement("button", { key: a.k, className: "pc-ia-app", "data-k": a.k, onClick: () => elegir(a), style: Object.assign(Object.assign({}, SEG(sel === a.k)), { flex: "1 1 30%", opacity: a.puede ? 1 : 0.7 }) }, a.ic + " " + a.nom))),
         app && React.createElement("div", { id: "pc-ia-pasos", "data-k": app.k, style: { marginTop: 10, padding: "10px 12px", border: `1px solid ${C.bdr}`, borderRadius: 12, background: C.bg } },
             React.createElement("div", { style: { fontSize: 12.5, color: app.puede ? C.mut : C.amb, lineHeight: 1.45 } }, app.req),
             app.puede && React.createElement(React.Fragment, null,
@@ -23067,6 +23106,37 @@ function iaSinUno(c, id) {
 // 11i: cuánto esperar para subir el resumen: 3 s al abrir; después 20 s desde el último cambio, pero nunca antes de 1 minuto desde la última subida.
 function iaEspera(ult, ahora) { if (!ult)
     return 3000; return Math.max(20000, 60000 - (ahora - ult)); }
+// ── Guía de la app para la IA (13h, 12/12/2026, Matías: "hacé lo del manual: que se actualice con la app"). La arma la
+// APP con su propio código (respuestas rápidas + los tutoriales de ☰ > Aprender a usarla, resueltos con los servicios que
+// usa) y la sube a ia_manual (RLS: cada uno la suya) cuando cambia la versión o los servicios. El conector la lee en la
+// herramienta manual. Así la IA siempre explica la app que tiene cada uno, sin tocar el conector.
+const IA_MANUAL_RAPIDAS = "CÓMO SE USA LA APP (para cuando te pregunten \"¿cómo hago tal cosa en PaseoCan?\")\nUsá esta guía para explicarle los pasos en la app, con los nombres de botones tal cual. Si algo no está acá, decí que no estás seguro y que lo consulte en ☰ > Escribime (ayuda por WhatsApp). No inventes botones.\nLa app tiene 4 solapas abajo: Agenda, Clientes, Cobros y Stats. Arriba a la izquierda está el menú ☰.\n\nRESPUESTAS RÁPIDAS\n- Cargar un cliente nuevo: Clientes > '+ Añadir' (puede elegirlo de los contactos). Al tocar 'Crear' sigue con su perro: días, precio, cómo paga y con qué grupo sale.\n- Cobrar: Cobros > tocar el cliente > 'Cobrar'. Si debe de antes pregunta cuánto pagó (todo, solo esta semana, solo lo atrasado u otro monto). 'Pago parcial' para una parte. También desde la ficha del cliente con '💰 Cobrar'.\n- Mandarle a un cliente lo que debe: Cobros > el cliente > '📲 Mandarle lo que debe por WhatsApp'.\n- Descuento o recargo puntual: Cobros > el cliente > '＋ Descuento o recargo'. Descuento fijo en % del cliente: ficha del cliente > '✏️ Editar'.\n- Cancelar un paseo: Agenda > abrir el grupo del día > en la línea del perro tocar ⋯ > 'Cancelar/Mover' > 'Canceló el cliente' o 'Cancelé yo' > 'Confirmar cancelación'. Si cobra por paseo, ese paseo no se cobra; con abono, la app muestra qué pasa con lo cobrado.\n- Mover un paseo: mismo ⋯ > 'Mover a otro día o grupo' (solo esa vez o de ahora en más).\n- Marcar paseos como hechos: Agenda > el grupo > '✓ Completar paseo' (marca todos los pendientes del grupo).\n- Ausencia o vacaciones de un perro con abono: ficha del cliente > '🌴 Ausencia / vacaciones' (pregunta si esos días se cobran). Si cobra por paseo, se cancelan los paseos de esos días.\n- Vacaciones del paseador: ☰ > Mis vacaciones (días libres y a quién se le cobra).\n- Cambiar el precio o los días: ficha del perro > renglón de sus días fijos (el del ✏️). La app pregunta desde cuándo cambia, así lo ya cobrado no se toca. Si arranca a mitad de semana o mes, pregunta cómo se cobra ese primer período (completo, proporcional u otro monto).\n- Un cliente deja de venir: ficha del cliente > '✏️ Editar' > '👋 Deja el servicio' (último día y cómo se cobra ese período). Se puede deshacer.\n- Mensajes de WhatsApp a clientes (aviso de llegada, lluvia, cobro...): ☰ > Mensajes de WhatsApp. Desde la ficha del cliente, 'Mensajes'.\n- Recordatorios: ☰ > Mis recordatorios.\n- Datos que faltan de clientes y perros: ☰ > Completar datos.\n- Botones propios en la Agenda: '⭐ Mis atajos'.\n- No perder los datos: guardarlos en la nube (con el mail) y/o ☰ > Backup y restaurar.\n- Conectar o desconectar una IA: ☰ > Configuración > Tu IA. 'Conectala con tu IA' guía paso a paso; en 'IA conectadas' cada una tiene 'Desconectar'.\n- Aprender: ☰ > Aprender a usarla (tutoriales). Novedades: ☰ > Novedades.";
+function manualParaIA(svc) {
+    const ks = Object.keys(TUTO_PASOS).filter(k => !SVC_DE_TUTO[k] || svcVe(svc, SVC_DE_TUTO[k]));
+    let out = IA_MANUAL_RAPIDAS + "\n\nTUTORIALES DE LA APP (los mismos que ve el paseador en ☰ > Aprender a usarla)\n";
+    ks.forEach(k => { const t = TUTO_PASOS[k]; const ps = tutoPasos(k, svc); if (!ps.length)
+        return; out += "\n## " + t.nombre + " (" + t.desc + ")\n" + ps.map(x => "- " + x).join("\n") + "\n"; });
+    return out;
+}
+function manualFirma(svc) { return APP_VER + "|" + ["est", "cla", "ven", "wa", "rut"].map(k => svcVe(svc, k) ? k : "").join(","); }
+async function iaSubirManual(fetchFn, ses, texto, ver) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_manual?on_conflict=user_id", { method: "POST", headers: Object.assign(Object.assign({}, nubeHeaders(ses.access)), { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify({ user_id: ses.uid, texto, ver, actualizado: new Date().toISOString() }) });
+        return !!(r && r.ok);
+    }
+    catch (e) {
+        return false;
+    }
+}
+async function iaBorrarManual(fetchFn, ses) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_manual?user_id=eq." + encodeURIComponent(ses.uid), { method: "DELETE", headers: nubeHeaders(ses.access) });
+        return !!(r && r.ok);
+    }
+    catch (e) {
+        return false;
+    }
+}
 async function iaSubirResumen(fetchFn, ses, resumen, ver) {
     try {
         const r = await fetchFn(SUPA_URL + "/rest/v1/ia_resumen?on_conflict=user_id", { method: "POST", headers: Object.assign(Object.assign({}, nubeHeaders(ses.access)), { Prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify({ user_id: ses.uid, resumen, ver, actualizado: new Date().toISOString() }) });
@@ -24907,12 +24977,15 @@ function App() {
                 const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl });
                 if (await iaSubirResumen(fetch, ses, res, APP_VER))
                     iaUlt.current = Date.now();
+                const fm = manualFirma(svc);
+                if (storage.load("pc_ia_manual_firma", null) !== fm && await iaSubirManual(fetch, ses, manualParaIA(svc), APP_VER))
+                    storage.save("pc_ia_manual_firma", fm);
             }
             catch (e) { }
         }, iaEspera(iaUlt.current, Date.now()));
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl]);
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc)]);
     // 13a: pedidos de Tu IA. Al abrir (y al volver a la app) trae los pendientes, los aplica en orden y muestra el cartel
     // "Tu IA anotó N cosas" con Deshacer (vuelve todo lo de esa tanda, solo si no cambiaste nada después).
     const iaEstRef = useRef(null);
@@ -25012,9 +25085,12 @@ function App() {
         catch (e) { }
     };
     const iaApagar = async () => { setCfg(c => (Object.assign(Object.assign({}, c), { ia: false }))); try {
+        storage.remove("pc_ia_manual_firma");
         const ses = await sesionViva();
-        if (ses)
+        if (ses) {
             await iaBorrarResumen(fetch, ses);
+            await iaBorrarManual(fetch, ses);
+        }
     }
     catch (e) { } };
     // Módulos de la sesión (11e): la pantalla que abre, recién después de la bienvenida (si no, "agenda" saldría sin verla).
@@ -25820,8 +25896,7 @@ function App() {
                                 !(nube && nube.ses) ? React.createElement("div", { style: { fontSize: 12, color: C.amb, fontWeight: 700, marginTop: 8 } }, "Necesitás la nube prendida (☰ > Guardar en la nube).") : (React.createElement("div", { style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { ia: true }))), style: SEG(!!cfg.ia) }, "Sí"),
                                     React.createElement("button", { "data-k": "no", onClick: iaApagar, style: SEG(!cfg.ia) }, "No"))),
-                                cfg.ia && nube && nube.ses && React.createElement(IaConectadas, { sesion: sesionViva }),
-                                cfg.ia && nube && nube.ses && React.createElement(IaConectar, null)))),
+                                cfg.ia && nube && nube.ses && React.createElement(IaPanel, { sesion: sesionViva })))),
                         React.createElement("button", { id: "pc-cfg-listo", onClick: () => { setShowCfg(false); setCfgOtro(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14 }) }, "Listo")));
                 })())),
                 nubeElegir && (() => {
