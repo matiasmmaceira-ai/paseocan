@@ -3047,7 +3047,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12b";
+const APP_VER = "2026-12-12c";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22517,23 +22517,23 @@ const SURVEY_FACES = ["🙁", "😕", "😐", "🙂", "😍"];
 const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, sea del módulo que sea
 // ── Conectar con tu IA en un toque (12c, 12/12/2026, Matías: "las 5 opciones más usadas en Argentina y al tocarla te
 // lleve directo a conectar"). Orden = Comscore junio 2026 (ChatGPT, Gemini, Copilot, Claude, Grok). "puede" dice si esa IA
-// deja agregar un conector propio (MCP remoto con OAuth); Copilot (el de consumo) no tiene dónde. Solo Claude está
-// probada de punta a punta; las otras usan el mismo sistema (OAuth con registro dinámico) pero no se probaron.
+// deja agregar un conector propio (MCP remoto con OAuth); Copilot (el de consumo) no tiene dónde. Probadas de punta a
+// punta (12/12): Claude, Grok (celu) y Gemini (celu con Sitio de escritorio). ChatGPT no (pide Plus).
 const IA_MCP_URL = SUPA_URL + "/functions/v1/mcp";
 const IA_APPS = [
     { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, link: "https://chatgpt.com/",
         req: "Necesita ChatGPT Plus o un plan pago, y se hace desde la compu (en la app del celu no está).",
         pasos: ["En Configuración prendé el Modo desarrollador (está en Seguridad o en Aplicaciones > Configuración avanzada).", "Tocá + para crear una app nueva: nombre PaseoCan, pegá la dirección y elegí OAuth.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, link: "https://gemini.google.com/",
-        req: "Desde la compu, con tu cuenta personal de Google. Esa pantalla por ahora está en inglés.",
-        pasos: ["Abrí Settings > Connected Apps y en Custom apps tocá Add a custom app.", "Pegá la dirección y tocá Next.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, link: "https://gemini.google.com/",
+        req: "Con tu cuenta personal de Google. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
+        pasos: ["Abrí el menú (engranaje, abajo a la izquierda) > Inteligencia personalizada > Aplicaciones conectadas y agregá una app personalizada.", "Pegá la dirección, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "copilot", nom: "Copilot", ic: "🔵", puede: false,
         req: "Copilot todavía no deja conectar apps propias. Si usás otra de esta lista, conectá esa." },
     { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors",
         req: "Anda hasta en la cuenta gratis. Se agrega desde la compu o desde claude.ai en el navegador (en la app del celu no se puede agregar; después sí se usa).",
         pasos: ["Tocá Agregar > Agregar conector personalizado (Add custom connector).", "Nombre PaseoCan, pegá la dirección y tocá Agregar, después Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "grok", nom: "Grok", ic: "⚫", puede: true, link: "https://grok.com/connectors",
-        req: "Puede pedirte un plan pago de Grok.",
+    { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors",
+        req: "Se puede agregar desde la app del celu.",
         pasos: ["Tocá New Connector y elegí Custom.", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
 ];
 // Copia al portapapeles: primero la forma moderna, si no la vieja (textarea + execCommand). Devuelve una promesa de true/false.
