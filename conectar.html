@@ -70,9 +70,9 @@ async function login() {
     <button id="enviar" class="btn">Mandarme el código</button>`;
   document.getElementById("enviar").onclick = async () => {
     const email = document.getElementById("mail").value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Revisá el mail.");
-    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.href.split("#")[0] } });
     if (error) return err("No pudimos mandar el código. ¿Es el mail de tu nube de PaseoCan?");
-    caja.innerHTML = `<h2>Poné el código</h2><p>Te lo mandamos a <b>${esc(email)}</b>.</p>
+    caja.innerHTML = `<h2>Revisá tu mail</h2><p>Te lo mandamos a <b>${esc(email)}</b>. Tocá el link del mail (te trae de vuelta acá) o poné el código:</p>
       <input id="cod" class="campo" inputmode="numeric" autocomplete="one-time-code" placeholder="Código"/>
       <button id="ok" class="btn">Entrar</button>`;
     document.getElementById("ok").onclick = async () => {
