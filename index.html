@@ -3082,7 +3082,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-13a";
+const APP_VER = "2026-12-13b";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7093,6 +7093,9 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-13b", fecha: "13/12/2026", items: [
+            "💬 Tu IA te arma los mensajes de WhatsApp: \"mandale el recordatorio de pago a los que me deben\" o \"avisales a los de la mañana que llueve\". Te da un link por cliente: lo tocás y mandás vos (la IA no manda nada sola)."
+        ] },
     { ver: "2026-12-13a", fecha: "13/12/2026", items: [
             "📅 Tu IA ya cancela paseos: decile \"Hoy Luna no sale, avisó la dueña\" y te pregunta lo mismo que la app: quién canceló y, según cómo paga, si le descontás algo o si se cobra igual.",
             "🌧️ Lluvia o feriado de una: \"hoy llueve, cancelá el grupo de la mañana\" y te pregunta una sola vez para todos. Y cerrás el día en una frase: \"hoy salieron todos menos Luna\".",
@@ -22541,21 +22544,21 @@ const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, se
 // Grok y Le Chat.
 const IA_MCP_URL = SUPA_URL + "/functions/v1/mcp";
 const IA_APPS = [
-    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, link: "https://chatgpt.com/settings/plugins-settings",
+    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, link: "https://chatgpt.com/settings/plugins-settings", borrar: "En Complementos, tocá PaseoCan y elegí Eliminar.",
         req: "Anda hasta en la cuenta gratis. Desde el celu: abrilo en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de ChatGPT no está).",
         pasos: ["Abrir ChatGPT te lleva a Complementos (si no: Perfil > Configuración > Complementos). Tocá Explorar catálogo y arriba Agregar > Agregar servidor MCP personalizado.", "Nombre PaseoCan, dejá URL del servidor y pegá la dirección, Autenticación OAuth. Marcá Entiendo y quiero continuar y tocá Crear como complemento.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, link: "https://gemini.google.com/apps",
+    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, link: "https://gemini.google.com/apps", borrar: "En Aplicaciones conectadas, tocá PaseoCan y elegí Quitar.",
         req: "Con tu cuenta personal de Google. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
         pasos: ["Abrir Gemini te lleva a Aplicaciones conectadas (si no, menú > Inteligencia personalizada > Aplicaciones conectadas). Abajo, en apps personalizadas, pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "copilot", nom: "Copilot", ic: "🔵", puede: false,
         req: "Copilot todavía no deja conectar apps propias. Si usás otra de esta lista, conectá esa." },
-    { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors",
+    { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors", borrar: "En Conectores, tocá los tres puntitos de PaseoCan y elegí Eliminar.",
         req: "Anda hasta en la cuenta gratis. Se agrega desde la compu o desde claude.ai en el navegador (en la app del celu no se puede agregar; después sí se usa).",
         pasos: ["Tocá Agregar > Agregar conector personalizado (Add custom connector).", "Nombre PaseoCan, pegá la dirección y tocá Agregar, después Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors",
+    { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors", borrar: "En Connectors, tocá PaseoCan y elegí Remove.",
         req: "Se puede agregar desde la app del celu.",
         pasos: ["Tocá New Connector y elegí Custom.", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections",
+    { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Gratis, de Mistral (Francia). Se agrega desde chat.mistral.ai en Chrome.",
         pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia > Conectores). Tocá Nuevo conector > Añadir conector personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
 ];
@@ -22619,7 +22622,7 @@ function iaConexionesDe(j) {
         const k = iaClienteK(nombre) || ("x:" + (iaNorm(nombre) || id));
         const app = IA_APPS.find(a => a.k === k);
         const desde = String(g.granted_at || g.created_at || "").slice(0, 10);
-        const o = por[k] || (por[k] = { k, nom: app ? app.nom : (nombre || "Otra IA"), ic: app ? app.ic : "🤖", link: app ? app.link : null, ids: [], desde });
+        const o = por[k] || (por[k] = { k, nom: app ? app.nom : (nombre || "Otra IA"), ic: app ? app.ic : "🤖", link: app ? app.link : null, borrar: app ? app.borrar : null, ids: [], desde });
         if (!o.ids.includes(id))
             o.ids.push(id);
         if (desde && (!o.desde || desde < o.desde))
@@ -22741,8 +22744,9 @@ function IaConectadas({ sesion, onLista }) {
                 React.createElement("button", { id: "pc-ia-desconectar-si", disabled: busy, onClick: () => bajar(conf), style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 1, padding: "8px 0" }) }, busy ? "Desconectando…" : "Sí, desconectar"),
                 React.createElement("button", { onClick: () => setConf(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, padding: "8px 0" }) }, "Cancelar"))),
         hecho && React.createElement("div", { id: "pc-ia-desconectada", style: { marginTop: 8, fontSize: 12.5, color: hecho.ok ? C.grn : C.amb, lineHeight: 1.45 } },
-            hecho.ok ? (hecho.x.nom + " ya no puede ver tus datos. Para que no aparezca más en su lista de conectores, borralo también ahí.") : ("No pude desconectar " + hecho.x.nom + ". Probá de nuevo en un rato."),
-            hecho.ok && hecho.x.link && React.createElement("button", { id: "pc-ia-desconectada-abrir", onClick: () => window.open(hecho.x.link, "_blank"), style: { background: "transparent", border: "none", color: "#60a5fa", fontWeight: 700, fontSize: 12.5, cursor: "pointer", padding: "0 0 0 4px", fontFamily: "inherit" } }, "Abrir " + hecho.x.nom))));
+            hecho.ok ? (hecho.x.nom + " ya no puede ver tus datos. Falta un paso: borrá PaseoCan también en " + hecho.x.nom + ". Si no, cuando quieras volver a conectarla va a creer que sigue conectada y no te va a pedir permiso.") : ("No pude desconectar " + hecho.x.nom + ". Probá de nuevo en un rato."),
+            hecho.ok && hecho.x.borrar && React.createElement("div", { id: "pc-ia-desconectada-como", style: { marginTop: 4, color: C.txt } }, hecho.x.borrar),
+            hecho.ok && hecho.x.link && React.createElement("button", { id: "pc-ia-desconectada-abrir", onClick: () => window.open(hecho.x.link, "_blank"), style: Object.assign(Object.assign({}, BR("primario", false)), { display: "block", width: "100%", marginTop: 8, padding: "9px 0" }) }, "Ir a borrar PaseoCan en " + hecho.x.nom))));
 }
 function IaPanel({ sesion }) {
     const [ks, setKs] = useState([]);
@@ -22780,7 +22784,7 @@ function IaConectar({ ocultar }) {
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
 // pantalla: "Te deben" = quienTeDebe del encabezado, cobrado = historialCobrado de Stats) y lo sube a la tabla
 // ia_resumen SOLO si el usuario prendió "Tu IA" (y tiene la nube). Pura.
-function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl }) {
+function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl, ajustes, congeladas, ajPeriodo }) {
     const H = hoy || td();
     const nomCli = {};
     (clients || []).forEach(c => { if (c)
@@ -22827,7 +22831,8 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
     return { v: 1, generado: ahoraIso || new Date().toISOString(), hoy: H,
         te_deben: { total: Math.round(((q && q.totalPeriodo) || 0) + ((q && q.totalAntes) || 0)), clientes: filas },
         agenda_7_dias: dias, cobrado_por_mes: (hist || []).slice(-6).map(m => ({ mes: m.ym, total: Math.round(m.total || 0), paseos: Math.round(m.pas || 0), estadias: Math.round(m.est || 0), clases: Math.round(m.adi || 0), ventas: Math.round(m.ven || 0), en_curso: !!m.enCurso })),
-        clientes: (clients || []).filter(c => c && !c.archivado).map(c => ({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 })),
+        clientes: (clients || []).filter(c => c && !c.archivado).map(c => { const w = normalizarWa(c.phone); return Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 }, (w.ok ? { wa: w.wa } : {})); }),
+        mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) },
         perros_cobro: iaCobroPerros(clients, mDogs, H),
         ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })) };
 }
@@ -22858,6 +22863,32 @@ function iaPerros(mDogs, clients, nombres, cliente) {
 function iaDatosMalos(texto, permitidos) { const usados = [...new Set((String(texto || "").match(/\{([a-zA-Z]+)\}/g) || []).map(x => x.slice(1, -1)))]; return usados.filter(k => !(permitidos || []).includes(k)); }
 // Los mensajes a clientes que puede ver/editar la IA: los de waMsgsTodos (de fábrica + tuyos), con su texto.
 function iaMensajes(waTpl) { return waMsgsTodos(waTpl).map(m => ({ clave: m[0], nombre: m[2], donde: m[3], datos: m[4] || [], tuyo: !!m[7], texto: tplWa(waTpl, m[0]) })); }
+// iaMsgsPago (13/12/2026, Matías: "mensajes listos para mandar"): el "Recordarle el pago" de la lista de WhatsApp de
+// Clientes, armado con la MISMA función (mensajesDelCliente), para cada cliente que debe. {saludo} queda para que el
+// conector ponga el de la hora en que se manda.
+function iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) {
+    const out = [];
+    const debe = new Set(((q && q.filas) || []).filter(f => (f.total || 0) > 0.5).map(f => f.cid || f.id).filter(Boolean));
+    const wk = wkRange(H);
+    let ecs = null;
+    try {
+        ecs = estadoCobroClientes({ clients, mDogs, paseos, wk, ajustes: ajustes || {}, congeladas, ajPeriodo: ajPeriodo || {}, adiestramiento, guarderias });
+    }
+    catch (e) {
+        return out;
+    }
+    (clients || []).forEach(c => {
+        if (!c || c.archivado || !debe.has(c.id))
+            return;
+        try {
+            const it = mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, partes: {}, routes: [], gg: [], edgeMemory: {}, ec: ecs[c.id], T: H, saludo: "{saludo}" }).find(x => x.id === "pago");
+            if (it && it.texto)
+                out.push({ cliente: c.name, texto: it.texto });
+        }
+        catch (e) { }
+    });
+    return out;
+}
 // iaCobroPerros (13/12/2026): cómo se cobra cada perro HOY (para que la IA sepa qué preguntar al cancelar).
 function iaCobroPerros(clients, mDogs, H) {
     const nomCli = {};
@@ -25365,7 +25396,7 @@ function App() {
                 if (!ses)
                     return;
                 const d = { paseos: realPs, mDogs, clients, ajustes, congeladas, ajPeriodo, guarderias, adiestramiento, ventas };
-                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl });
+                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl, ajustes, congeladas, ajPeriodo });
                 if (await iaSubirResumen(fetch, ses, res, APP_VER))
                     iaUlt.current = Date.now();
                 const fm = manualFirma(svc);
