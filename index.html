@@ -22544,10 +22544,10 @@ const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, se
 // Grok y Le Chat.
 const IA_MCP_URL = SUPA_URL + "/functions/v1/mcp";
 const IA_APPS = [
-    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, link: "https://chatgpt.com/settings/plugins-settings", borrar: "En Complementos, tocá PaseoCan y elegí Eliminar.",
+    { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, chrome: true, link: "https://chatgpt.com/settings/plugins-settings", borrar: "En Complementos, tocá PaseoCan y elegí Eliminar.",
         req: "Anda hasta en la cuenta gratis. Desde el celu: abrilo en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de ChatGPT no está).",
         pasos: ["Abrir ChatGPT te lleva a Complementos (si no: Perfil > Configuración > Complementos). Tocá Explorar catálogo y arriba Agregar > Agregar servidor MCP personalizado.", "Nombre PaseoCan, dejá URL del servidor y pegá la dirección, Autenticación OAuth. Marcá Entiendo y quiero continuar y tocá Crear como complemento.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, link: "https://gemini.google.com/apps", borrar: "En Aplicaciones conectadas, tocá PaseoCan y elegí Quitar.",
+    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, chrome: true, link: "https://gemini.google.com/apps", borrar: "En Aplicaciones conectadas, tocá PaseoCan y elegí Quitar.",
         req: "Con tu cuenta personal de Google. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
         pasos: ["Abrir Gemini te lleva a Aplicaciones conectadas (si no, menú > Inteligencia personalizada > Aplicaciones conectadas). Abajo, en apps personalizadas, pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "copilot", nom: "Copilot", ic: "🔵", puede: false,
@@ -22557,7 +22557,7 @@ const IA_APPS = [
         pasos: ["Tocá Agregar > Agregar conector personalizado (Add custom connector).", "Nombre PaseoCan, pegá la dirección y tocá Agregar, después Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors", borrar: "En Connectors, tocá PaseoCan y elegí Remove.",
         req: "Se puede agregar desde la app del celu.",
-        pasos: ["Tocá New Connector y elegí Custom.", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+        pasos: ["Abrir Grok te lleva a Conectores. Bajá hasta el final y en Conector personalizado tocá Agrega tu propio conector personalizado (en inglés: Custom).", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Gratis, de Mistral (Francia). Se agrega desde chat.mistral.ai en Chrome.",
         pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia > Conectores). Tocá Nuevo conector > Añadir conector personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
@@ -22622,7 +22622,7 @@ function iaConexionesDe(j) {
         const k = iaClienteK(nombre) || ("x:" + (iaNorm(nombre) || id));
         const app = IA_APPS.find(a => a.k === k);
         const desde = String(g.granted_at || g.created_at || "").slice(0, 10);
-        const o = por[k] || (por[k] = { k, nom: app ? app.nom : (nombre || "Otra IA"), ic: app ? app.ic : "🤖", link: app ? app.link : null, borrar: app ? app.borrar : null, ids: [], desde });
+        const o = por[k] || (por[k] = { k, nom: app ? app.nom : (nombre || "Otra IA"), ic: app ? app.ic : "🤖", link: app ? app.link : null, chrome: !!(app && app.chrome), borrar: app ? app.borrar : null, ids: [], desde });
         if (!o.ids.includes(id))
             o.ids.push(id);
         if (desde && (!o.desde || desde < o.desde))
@@ -22687,6 +22687,28 @@ function iaLinkPrueba(k, txt) {
         return "https://gemini.google.com/app";
     return null;
 }
+// 13b (13/12/2026, Matías: "¿no podés hacer que no abra la app?"): en Android, gemini.google.com y chatgpt.com los
+// agarra la app de la IA, que no deja agregar conectores, y rebota. Con un link intent:// se fuerza Chrome (si no hay
+// Chrome, browser_fallback_url abre el link común). En la compu o iPhone, el link común.
+function iaUrlChrome(url, ua) {
+    const u = String(url || "");
+    if (!/Android/i.test(ua || ""))
+        return u;
+    return "intent://" + u.replace(/^https?:\/\//, "") + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(u) + ";end";
+}
+function iaAbrirPagina(x, url) {
+    const u = url || x.link;
+    if (!u)
+        return;
+    if (x.chrome) {
+        const i = iaUrlChrome(u, typeof navigator !== "undefined" ? navigator.userAgent : "");
+        if (i !== u) {
+            window.location.href = i;
+            return;
+        }
+    }
+    window.open(u, "_blank");
+}
 function iaFechaCorta(f) { return /^\d{4}-\d{2}-\d{2}$/.test(f || "") ? f.slice(8, 10) + "/" + f.slice(5, 7) : ""; }
 function IaConectadas({ sesion, onLista }) {
     const [st, setSt] = useState({ cargando: true });
@@ -22746,7 +22768,7 @@ function IaConectadas({ sesion, onLista }) {
         hecho && React.createElement("div", { id: "pc-ia-desconectada", style: { marginTop: 8, fontSize: 12.5, color: hecho.ok ? C.grn : C.amb, lineHeight: 1.45 } },
             hecho.ok ? (hecho.x.nom + " ya no puede ver tus datos. Falta un paso: borrá PaseoCan también en " + hecho.x.nom + ". Si no, cuando quieras volver a conectarla va a creer que sigue conectada y no te va a pedir permiso.") : ("No pude desconectar " + hecho.x.nom + ". Probá de nuevo en un rato."),
             hecho.ok && hecho.x.borrar && React.createElement("div", { id: "pc-ia-desconectada-como", style: { marginTop: 4, color: C.txt } }, hecho.x.borrar),
-            hecho.ok && hecho.x.link && React.createElement("button", { id: "pc-ia-desconectada-abrir", onClick: () => window.open(hecho.x.link, "_blank"), style: Object.assign(Object.assign({}, BR("primario", false)), { display: "block", width: "100%", marginTop: 8, padding: "9px 0" }) }, "Ir a borrar PaseoCan en " + hecho.x.nom))));
+            hecho.ok && hecho.x.link && React.createElement("button", { id: "pc-ia-desconectada-abrir", onClick: () => iaAbrirPagina(hecho.x), style: Object.assign(Object.assign({}, BR("primario", false)), { display: "block", width: "100%", marginTop: 8, padding: "9px 0" }) }, "Ir a borrar PaseoCan en " + hecho.x.nom))));
 }
 function IaPanel({ sesion }) {
     const [ks, setKs] = useState([]);
@@ -22778,7 +22800,7 @@ function IaConectar({ ocultar }) {
                 React.createElement("div", { id: "pc-ia-copiado", style: { fontSize: 12, fontWeight: 700, marginTop: 4, color: copiado === "no" ? C.amb : C.grn } }, copiado === "no" ? "No se pudo copiar solo: mantené apretada la dirección para copiarla." : copiado ? "Copiada. Ya la podés pegar." : ""),
                 React.createElement("ol", { style: { margin: "8px 0 0", paddingLeft: 18, fontSize: 13, color: C.txt, lineHeight: 1.5 } }, app.pasos.map((t, i) => React.createElement("li", { key: i }, t))),
                 !app.probada && React.createElement("div", { style: { fontSize: 11.5, color: C.mut, marginTop: 6 } }, "Si algo no anda, avisame desde ☰ > Escribime."),
-                React.createElement("button", { id: "pc-ia-abrir", onClick: () => { copiarTexto(IA_MCP_URL); window.open(app.link, "_blank"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 10 }) }, "Abrir " + app.nom)))));
+                React.createElement("button", { id: "pc-ia-abrir", onClick: () => { copiarTexto(IA_MCP_URL); iaAbrirPagina(app); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 10 }) }, "Abrir " + app.nom)))));
 }
 // ── CONECTOR CON TU IA (12a, 11/12/2026, Matías: "vamos por todo con un conector completo"; diseño en el INFORME) ──
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
