@@ -3047,12 +3047,54 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12i";
+const APP_VER = "2026-12-12j";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
 // tabla `aperturas` solo deja anotar (nadie la lee desde la app). Se apaga en Configuración > Privacidad.
 // No cuenta desde un archivo (verificador) ni sin señal.
+// ── Robots fuera del contador (12/12/2026, Matías: "dale" a limpiar los números). De 155 celulares contados desde el 8/11,
+// 140 vinieron un solo día sin tocar nada; los "nuevos" del 12/12 eran un Windows con UA de crawler (Edge/12.246) y un
+// Linux de escritorio, y ninguno dejó sesión. Ahora: (1) no se cuenta si el navegador se declara automático o su UA es
+// de robot; (2) se cuenta recién cuando hay una persona: toca, escribe o hace scroll, o mira la pantalla 8 s seguidos.
+const UA_ROBOT = /headless|bot\b|bot\/|crawl|spider|slurp|lighthouse|pagespeed|google-|googleother|bingpreview|edge\/12\.246|facebookexternalhit|whatsapp|telegrambot|twitterbot|discordbot|prerender|phantomjs|puppeteer|playwright|selenium|python-|curl\/|wget\//i;
+function esRobot({ ua, webdriver, langs }) { if (webdriver === true)
+    return true; if (UA_ROBOT.test(String(ua || "")))
+    return true; if (Array.isArray(langs) && langs.length === 0)
+    return true; return false; }
+function esRobotAhora() { try {
+    return esRobot({ ua: navigator.userAgent, webdriver: navigator.webdriver, langs: navigator.languages ? Array.from(navigator.languages) : undefined });
+}
+catch (e) {
+    return false;
+} }
+const PC_PERSONA = { ok: false, prom: null };
+function personaLista(espera) {
+    if (PC_PERSONA.prom)
+        return PC_PERSONA.prom;
+    PC_PERSONA.prom = new Promise(res => {
+        let t = null;
+        const fin = () => { if (PC_PERSONA.ok)
+            return; PC_PERSONA.ok = true; try {
+            EV.forEach(e => window.removeEventListener(e, fin, true));
+            document.removeEventListener("visibilitychange", vis);
+        }
+        catch (x) { } clearTimeout(t); res(true); };
+        const EV = ["pointerdown", "touchstart", "keydown", "scroll", "wheel"];
+        const ms = espera == null ? 8000 : espera;
+        const vis = () => { clearTimeout(t); if (document.visibilityState === "visible")
+            t = setTimeout(fin, ms); };
+        try {
+            EV.forEach(e => window.addEventListener(e, fin, { capture: true, passive: true }));
+            document.addEventListener("visibilitychange", vis);
+            vis();
+        }
+        catch (x) {
+            fin();
+        }
+    });
+    return PC_PERSONA.prom;
+}
 function debeContar({ off, ultimo, hoy, protocolo, online }) { return !off && protocolo === "https:" && online !== false && ultimo !== hoy; }
 function nuevoInst() {
     let r = "";
@@ -3190,7 +3232,7 @@ async function enviarFila(fetchFn, { url, key, tabla, body }) {
 // Se puede mandar (mismo criterio que el contador): no apagado en Privacidad, desde la web y con señal.
 function telemetriaPermitida() { try {
     const c = storage.load("pc_config", {}) || {};
-    return !c.contadorOff && window.location.protocol === "https:" && navigator.onLine !== false;
+    return !c.contadorOff && window.location.protocol === "https:" && navigator.onLine !== false && !esRobotAhora();
 }
 catch (e) {
     return false;
@@ -25126,10 +25168,10 @@ function App() {
                 inst = nuevoInst();
                 storage.save("pc_inst", inst);
             }
-            if (typeof fetch !== "function")
+            if (typeof fetch !== "function" || esRobotAhora())
                 return;
-            // Espera (máx. 6 s) la comparación del espejo de IndexedDB, para mandar cómo dio.
-            const espera = Promise.race([ESPEJO.promesa || Promise.resolve(), new Promise(r => setTimeout(r, 6000))]);
+            // Espera (máx. 6 s) la comparación del espejo de IndexedDB, para mandar cómo dio, y que haya una persona (12/12).
+            const espera = Promise.all([Promise.race([ESPEJO.promesa || Promise.resolve(), new Promise(r => setTimeout(r, 6000))]), personaLista()]);
             espera.then(() => {
                 let uso;
                 try {
