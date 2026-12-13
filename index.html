@@ -237,7 +237,7 @@
  *         lib/viewmodels.js    — buildPaseoSnapshot, buildReporteLogistica,
  *                                buildReporteEstadia(Recur), buildReporteFinanciero,
  *                                adjTotal, buildCobrosViewModel, buildStatsViewModel,
- *                                buildHeaderTotals, buildPeriodoFinanciero (los
+ *                                buildPeriodoFinanciero (los
  *                                view-models que consumen Cobros/Stats — YA
  *                                anotado como partición natural de S8 en 2, ver
  *                                nota en el comentario de Cobros más abajo)
@@ -1231,7 +1231,6 @@ function sumarMeses(fecha, meses) {
 function proximaSugerida(tipos, tipoId, fecha) { const t = (tipos || []).find(x => x.id === tipoId); return (t && fecha) ? sumarMeses(fecha, t.meses) : ""; }
 function dosisDe(dog) { return ((dog && dog.salud && dog.salud.dosis) || []).filter(x => x && x.tipo && x.fecha); }
 function proximaDeDosis(tipos, x) { return x.proxima || proximaSugerida(tipos, x.tipo, x.fecha); }
-function diasEntre(a, b) { return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000); }
 // estadoSalud: por cada tipo, su última dosis y el semáforo. Incluye los tipos sin dosis (estado "sin").
 function estadoSalud(dog, cfg, T) {
     const tipos = tiposSalud(cfg);
@@ -2295,10 +2294,12 @@ function ausPeriodos(paseos, dogs, clients, desde, hasta, sinId) {
     });
     return Object.values(out).sort((x, y) => x.pk.localeCompare(y.pk));
 }
+// Nombres de los meses (12/12/2026: antes había 4 copias de esta lista).
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 function ausPeriodoTxt(pe) {
     if (pe.men) {
         const m = Number(pe.pk.slice(5, 7));
-        return "Mes de " + (["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][m - 1] || pe.pk);
+        return "Mes de " + (MESES[m - 1] || pe.pk);
     }
     const w = wkRange(pe.pk);
     const dm = f => Number(f.slice(8, 10)) + "/" + Number(f.slice(5, 7));
@@ -2466,26 +2467,6 @@ function cobradoNetoPorCliente(paseos, mDogs, from, to, ajPeriodo) {
         });
     }
     return out;
-}
-// cobradoAtribuidoPeriodo: la misma plata que cobradoNetoPeriodo, pero atribuida
-// al periodo con EL MISMO CRITERIO con que se atribuye el TRABAJO.
-//
-// El problema que resuelve: `dineroRecibido` reparte la caja por fecha del paseo,
-// mientras que la pasada 3c valua el abono semanal anclando la semana ENTERA a un
-// mes (adelantado -> inicio, vencido -> fin). Cuando un mes parte una semana, el
-// trabajo cae de un lado y la plata del otro: el mes viejo queda con trabajo sin
-// plata (deuda fantasma) y el nuevo con plata sin trabajo (adelanto fantasma).
-//
-// Regla: la plata sigue al trabajo, caso por caso.
-//  - Semana de fijo_semanal que pasa por 3c -> se ancla entera, como su potencial.
-//  - Semana CONGELADA -> su potencial se valua por rango recortado al periodo
-//    (o sea, por fecha), asi que la caja tambien va por fecha. NO se ancla.
-//    Anclar tambien las congeladas fue el callejon sin salida ya documentado:
-//    desalinea contra un potencial que se parte por mes y reinventa fantasmas.
-//  - Todo lo demas (por_paseo, fijo_mensual, guarderia) -> por fecha, que es el
-//    criterio con que ya se valua su trabajo.
-function cobradoAtribuidoPeriodo(paseos, mDogs, from, to, congeladas) {
-    return desgloseAtribucion(paseos, mDogs, from, to, congeladas).atribuida;
 }
 // desgloseAtribucion: ademas del total atribuido, dice DE QUE MES es cada peso
 // que no coincide entre la caja y el trabajo. Sin esto solo se sabe que "sobra"
@@ -3047,7 +3028,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12j";
+const APP_VER = "2026-12-12l";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -5689,6 +5670,23 @@ function primeraParaCambiar(a, T) {
     const u = ultimaClaseDada(b);
     return adiestraFechas(b).find(f => f >= T && f > u && !claseDada(b, f)) || (u && u >= T ? addDays(u, 1) : T);
 }
+// soltarCambiosDesde (12/12/2026): los cambios puntuales (movidas, omitidas, horas) de las clases que se
+// rearman desde `desde` ya no aplican. Omitidas que se rearman: "reprogramar" había sumado 1 y "quitar" sacaba 1
+// → en los dos casos se baja 1 para que queden las MISMAS clases (antes una "quitada" volvía y se cobraba una
+// clase de más). Lo usan cambiarSerieDesde y correrPendientes (antes cada una tenía su copia).
+function soltarCambiosDesde(b, desde) {
+    const movidas = {}, omitidas = {}, horasMovidas = {};
+    let nClases = b.nClases;
+    Object.keys(b.movidas || {}).forEach(k => { if (k < desde)
+        movidas[k] = b.movidas[k]; });
+    Object.keys(b.omitidas || {}).forEach(k => { if (k < desde)
+        omitidas[k] = b.omitidas[k];
+    else
+        nClases = Math.max(1, nClases - 1); });
+    Object.keys(b.horasMovidas || {}).forEach(k => { if (k < desde)
+        horasMovidas[k] = b.horasMovidas[k]; });
+    return { movidas, omitidas, horasMovidas, nClases };
+}
 function cambiarSerieDesde(a, desde, nuevo) {
     const b = ensureAdiestra(a || {});
     const nv = { schedule: [...((nuevo && nuevo.schedule) || b.schedule)].map(Number).sort((x, y) => x - y), horaDesde: (nuevo && nuevo.horaDesde != null) ? nuevo.horaDesde : b.horaDesde, horaHasta: (nuevo && nuevo.horaHasta != null) ? nuevo.horaHasta : b.horaHasta };
@@ -5709,19 +5707,7 @@ function cambiarSerieDesde(a, desde, nuevo) {
         tramos = [...keep, cov ? Object.assign(Object.assign({}, cov), { hasta: desde }) : { hasta: desde, schedule: [...b.schedule], horaDesde: b.horaDesde, horaHasta: b.horaHasta }];
     }
     // Los cambios puntuales de las clases que se rearman (desde esa fecha) ya no aplican.
-    const movidas = {}, omitidas = {}, horasMovidas = {};
-    let nClases = b.nClases;
-    Object.keys(b.movidas || {}).forEach(k => { if (k < desde)
-        movidas[k] = b.movidas[k]; });
-    // Omitidas que se rearman: "reprogramar" había sumado 1 y "quitar" sacaba 1 → en los dos casos se baja 1
-    // para que queden las MISMAS clases (antes una "quitada" volvía y se cobraba una clase de más).
-    Object.keys(b.omitidas || {}).forEach(k => { if (k < desde)
-        omitidas[k] = b.omitidas[k];
-    else
-        nClases = Math.max(1, nClases - 1); });
-    Object.keys(b.horasMovidas || {}).forEach(k => { if (k < desde)
-        horasMovidas[k] = b.horasMovidas[k]; });
-    return Object.assign(Object.assign(Object.assign({}, b), nv), { tramosHorario: tramos, movidas, omitidas, horasMovidas, nClases });
+    return Object.assign(Object.assign(Object.assign(Object.assign({}, b), nv), { tramosHorario: tramos }), soltarCambiosDesde(b, desde));
 }
 // ── CORRER LAS CLASES QUE FALTAN (26/11/2026, Matías: "quise mover el resto de una serie de una semana a la
 // otra y me movió todo y quedaron sin dictar las que estaban dictadas", BUG-109). Antes la única forma era
@@ -5750,18 +5736,8 @@ function correrPendientes(a, fechaNueva, T) {
     if (fechaNueva <= desde)
         return b;
     // Los cambios puntuales de las que se rearman ya no aplican (igual que en cambiarSerieDesde).
-    const movidas = {}, omitidas = {}, horasMovidas = {};
-    let nClases = b.nClases;
-    Object.keys(b.movidas || {}).forEach(k => { if (k < desde)
-        movidas[k] = b.movidas[k]; });
-    Object.keys(b.omitidas || {}).forEach(k => { if (k < desde)
-        omitidas[k] = b.omitidas[k];
-    else
-        nClases = Math.max(1, nClases - 1); });
-    Object.keys(b.horasMovidas || {}).forEach(k => { if (k < desde)
-        horasMovidas[k] = b.horasMovidas[k]; });
     const pausas = [...(b.pausas || []).filter(x => x && x.desde && x.hasta), { desde, hasta: fechaNueva }];
-    const out = Object.assign(Object.assign({}, b), { pausas, movidas, omitidas, horasMovidas, nClases });
+    const out = Object.assign(Object.assign(Object.assign({}, b), { pausas }), soltarCambiosDesde(b, desde));
     // Notas de las que faltan (sin dictar, por ejemplo una nota previa): van con su clase, en orden.
     const nuevas = adiestraFechas(out).filter(f => f >= fechaNueva);
     // De una sola vez (no en cadena): si no, una nota que cae en la fecha de otra pendiente se volvía a correr.
@@ -7063,6 +7039,11 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-12l", fecha: "13/12/2026", items: [
+            "💰 Tu IA ya anota cobros: decile \"Vero me pagó 70 mil\" y va a todo lo que te debe, igual que tu botón Cobrar: primero los paseos (lo más viejo primero) y después estadías y clases.",
+            "Si te pagan de más, te pregunta si es adelanto de los próximos paseos o queda como cobrado de más. Para que no pregunte, elegilo una vez en ☰ > Configuración > Tu IA > 'Si te pagan de más'.",
+            "Como siempre, se aplica cuando abrís la app y lo podés deshacer."
+        ] },
     { ver: "2026-12-12i", fecha: "12/12/2026", items: [
             "🤖 Conectá PaseoCan con tu IA (ChatGPT, Gemini, Claude, Grok o Le Chat) y manejá tu negocio escribiéndole: preguntale quién te debe, tu agenda o lo que cobraste, y pedile que anote paseos hechos, ausencias, recordatorios o clientes nuevos. También te explica cómo hacer cualquier cosa en la app.",
             "Nada cambia sin que lo veas: lo que anota la IA se aplica cuando abrís la app, y cada cosa la podés deshacer. Pagos, cancelaciones y precios los seguís haciendo vos.",
@@ -8876,7 +8857,7 @@ function initPaseos(dogs) {
  *        adjTotal(ajustes, cid, base)         — total de ajustes de cliente
  *        buildCobrosViewModel({...})          — derivación completa pantalla Cobros
  *        buildStatsViewModel({...})           — derivación completa pantalla Stats
- *        buildHeaderTotals(ps,mDogs,cls,wk,congeladas) — total "Te deben" header Home
+ *        ("Te deben" del encabezado: sale de quienTeDebe, igual que Cobros)
  *
  *   DEPENDE DE:
  *     S2 helpers: addMin, wkRange, td, fmtHs, $, p2
@@ -10993,6 +10974,19 @@ function aplicarPagoCliente(paseos, { opcion, monto, hist, fin, historialOrdenad
         return deuda(paseos, m);
     return semana(deuda(paseos, H), m - H);
 }
+// pagoClienteParams (12/12/2026, 2c): lo que arma la ficha de Cobros al tocar Cobrar y elegir cuánto te pagó
+// (infoCobro + doPagoCliente), en una función pura. La usa la IA para anotar un cobro por el MISMO camino que vos.
+// fin = lo de este período (con ajustes), hist = lo de antes; deuda = fin + hist (lo que muestra la ficha).
+function pagoClienteParams({ cl, mDogs, paseos, wk, ajustes, congeladas, ajPeriodo }) {
+    const e = cl ? buildClientFinancials([cl], mDogs || [], paseos || [], wk, undefined, congeladas, ajPeriodo)[0] : null;
+    if (!e)
+        return null;
+    const t = totalTarjetaCobro(e, ajustes, ajPeriodo, wk, paseos, mDogs);
+    const fin = Math.max(t.fin || 0, 0), hist = Math.max(t.totalHistorico || 0, 0);
+    const apPend = ajPeriodoPendiente(ajPeriodo, cl.id, wk.from, wk.to, paseos, mDogs);
+    const pay = { ids: e.wIds.length > 0 ? e.wIds : e.ids, adj: e.wAdj.length > 0 ? e.wAdj : e.adj, amount: fin, base: t.wBase, apPend };
+    return { fin, hist, deuda: fin + hist, historialOrdenado: e.historialOrdenado, pay };
+}
 // opcionesPago: las opciones que muestra "¿Cuánto te pagó?" según lo que debe.
 function opcionesPago(fin, hist) {
     const F = Math.max(fin || 0, 0), H = Math.max(hist || 0, 0), o = [];
@@ -11951,65 +11945,8 @@ function buildStatsViewModel({ clients, mDogs, paseos, selWk, selMo, hoy, congel
         clStats, dogStats,
     };
 }
-// ─── buildHeaderTotals ────────────────────────────────────────────────────────
-// Función pura. Sin React, sin DOM, sin storage, sin Date.now().
-//
-// Total "Te deben" del header de Home (hasta 17/08/2026 se llamaba "Por cobrar":
-// competía con el "Restante al cierre" de Cobros, que mide otra cosa — ver BUG-018).
-// Antes vivía inline en App (S12) como
-// el useMemo `wkPend` — era la única lógica de dominio en el shell (ver 17.5
-// del conocimiento). Espejo EXACTO de ese loop: reitera perro/grupo y delega
-// el cálculo a calcWCharge (S6) para evitar drift con Cobros. Usa los
-// predicados centralizados de S2 (isPaseoDeGrupo / isCompImpago).
-// Recibe la misma semana visualizada (wk) que ve el header.
-// Devuelve un objeto para dejar lugar a futuros totales sin romper el call site.
-function buildHeaderTotals(paseos, mDogs, clients, wk, congeladas, ajustes, ajPeriodo, hoy) {
-    paseos = normFin(paseos, mDogs, hoy, clients);
-    // Se arma CLIENTE por cliente, como la ficha de Cobros: sus cargos de la semana + sus ajustes
-    // (25/10/2026, BUG-042: antes "Te deben" ignoraba los ajustes). Sin ajustes da lo de siempre.
-    const porCli = {};
-    const sumar = (cid, v) => { porCli[cid] = (porCli[cid] || 0) + v; };
-    mDogs.forEach(dog => (dog.groups || []).forEach(grp => {
-        if (!grp.schedule.length && !paseos.some(p => p.dogId === dog.id && isPaseoDeGrupo(p, grp)))
-            return;
-        const cl = clients.find(c => c.id === dog.cid);
-        const descCli = (cl === null || cl === void 0 ? void 0 : cl.descuento) || 0;
-        const all = paseos.filter(p => p.dogId === dog.id && (isPaseoDeGrupo(p, grp)));
-        const wp = all.filter(p => p.fecha >= wk.from && p.fecha <= wk.to);
-        if (grp.billingType === "fijo_mensual") {
-            // Mes actual = mes de HOY si cae en la semana mirada; si la semana cruza
-            // meses y hoy no está, el mes del cierre. Coherente con buildClientFinancials
-            // (no usa la regla del miércoles, que dejaba de contar el abono en la última semana).
-            const mhAct = moKey(wk.from) === moKey(wk.to) ? moKey(wk.from) : (() => { const h = td(); return (h >= wk.from && h <= wk.to) ? moKey(h) : moKey(wk.to); })();
-            const mpAct = all.filter(p => moKey(p.fecha) === mhAct);
-            const adelM = grp.billingTiming === "adelantado";
-            const debeMes = adelM ? mpAct.some(p => p.status !== "cancelado") : mpAct.some(isCompImpago);
-            if (mpAct.length && debeMes) {
-                const cobroMes = descCli > 0 ? Math.round((grp.fixedAmount || 0) * (1 - descCli / 100)) : (grp.fixedAmount || 0);
-                const abMes = mpAct.reduce((s, p) => s + (p.pa || 0), 0);
-                sumar(dog.cid, Math.max(cobroMes - abMes - ausDescSum(mpAct) - descCxlMes(mpAct, grp), 0));
-            }
-            return;
-        }
-        const unpW = wp.filter(p => isCompImpago(p));
-        const calcH = calcCobro(wp, grpEff(grp, wk.from)); // precio de ESTA semana, igual que Cobros
-        const cgHT = cobroCongelado(congeladas, dog.id, grp, wk.from, wk.to, "raw", wp.length);
-        const calc = cgHT != null ? Object.assign(Object.assign({}, calcH), { cobro: cgHT }) : calcH;
-        const abW = wp.filter(p => p.status === "completado" || cxlCobrable(p)).reduce((s, p) => s + (p.pa || 0), 0);
-        sumar(dog.cid, calcWCharge(grpEff(grp, wk.from), calc, abW, unpW, descCli, wp));
-    }));
-    let porCobrar = 0;
-    const cids = new Set(Object.keys(porCli));
-    if (ajPeriodo)
-        (clients || []).forEach(c => { if (ajPeriodoPendiente(ajPeriodo, c.id, wk.from, wk.to, paseos, mDogs) !== 0)
-            cids.add(c.id); });
-    cids.forEach(cid => {
-        const base = porCli[cid] || 0;
-        const fin = (ajustes ? adjTotal(ajustes, cid, base) : base) + (ajPeriodo ? ajPeriodoPendiente(ajPeriodo, cid, wk.from, wk.to, paseos, mDogs) : 0);
-        porCobrar += Math.max(fin, 0);
-    });
-    return { porCobrar };
-}
+// (12/12/2026, 12k) Acá estaba buildHeaderTotals, el cálculo viejo del "Te deben" del encabezado. Desde BUG-071 el
+// encabezado sale de quienTeDebe (lo mismo que Cobros, Stats y la IA): esa copia ya no se usaba y se borró.
 // ─── buildPeriodoFinanciero ──────────────────────────────────────────────────
 // Función pura. Sin React, sin DOM, sin storage, sin Date.now().
 //
@@ -12464,7 +12401,7 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
     // El PENDIENTE se calcula contra la caja ATRIBUIDA (la plata puesta en el mismo
     // periodo que el trabajo que paga), no contra la caja por fecha. Si un mes parte
     // una semana, la plata cae de un lado y el trabajo del otro, y aparecen deudas y
-    // adelantos que no existen. Ver cobradoAtribuidoPeriodo.
+    // adelantos que no existen. Ver desgloseAtribucion.
     // OJO: `dineroRecibido` NO se toca — sigue siendo la plata que entro de verdad en
     // el periodo, que es lo que la UI muestra como "Cobrado". Convertirlo a devengado
     // fue un intento anterior que fallo: mostraba plata que todavia no estaba en mano.
@@ -13552,7 +13489,6 @@ function PrimerPeriodoElegir({ plan, inicio, onChange }) {
         return null;
     const v = plan.primer == null ? "completo" : plan.primer;
     const otro = v !== "completo" && v !== "proporcional";
-    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     const per = x.men ? MESES[Number(x.from.slice(5, 7)) - 1] : "esa primera semana";
     const sig = x.men ? MESES[Number(x.sig.slice(5, 7)) - 1] : "la semana siguiente";
     const op = (k, t, monto, extra) => (React.createElement("button", { key: k, type: "button", className: "pc-primer-op", "data-k": k, role: "radio", "aria-checked": (k === "otro" ? otro : v === k) ? "true" : "false", onClick: () => onChange(k === "otro" ? (otro ? v : Math.round(x.completo / 2)) : k), style: { display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "8px 10px", borderRadius: 10, border: `1.5px solid ${(k === "otro" ? otro : v === k) ? C.grn : C.bdr}`, background: (k === "otro" ? otro : v === k) ? C.grn + "18" : "transparent", color: C.txt, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", marginTop: 6 } },
@@ -14265,10 +14201,6 @@ function resumenClaseDia(a, sel) {
         dada: claseDada(b, sel), nota: claseNota(b, sel), cancelada: b.estado === "cancelada", total: adiestraTotal(b), saldo: adiestraSaldo(b) };
 }
 // ── PASEO SUELTO (26/10/2026, BUG-048) ─────────────────────────────────────
-// membresiaEn: la membresía del perro en el grupo `gid` VIGENTE en `fecha` (desde/hasta).
-// Antes se tomaba la primera que coincidiera: Fidel (abono hasta 10/10 y por paseo desde
-// 11/10, mismo grupo) agarraba el abono viejo y el paseo suelto salía sin cobrar.
-function membresiaEn(dog, gid, fecha) { return gruposReales(dog).find(g => g.gid === gid && (!g.desde || g.desde <= fecha) && (!g.hasta || g.hasta >= fecha)) || null; }
 // gruposReales: las membresías de paseo del perro SIN las de un paseo suelto (BUG-049).
 // Una membresía `suelto` es de un solo día y solo existe para que el motor cobre ese paseo:
 // no es un grupo del perro, así que no se muestra ni se cuenta en ninguna pantalla.
@@ -17228,7 +17160,6 @@ function AjusteUnico({ cl, wk, paseos, mDogs, ajPeriodo, setAjPeriodo, tienePase
     const { destinos, aplicados } = destinosAjuste({ tienePaseos, pasPend, pasAplicado: apActual - pasPend, paseosOwed: wBase, ests: ajEsts, series: ajSeries, mDogs });
     if (!destinos.length && !aplicados.length)
         return null;
-    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     const nomPaseos = periodoLbl === "mes" ? ("Paseos de " + MESES[Number(wk.from.slice(5, 7)) - 1]) : ("Paseos de la semana del " + Number(wk.from.slice(8, 10)) + "/" + Number(wk.from.slice(5, 7)));
     const nom = x => x.tipo === "paseos" ? nomPaseos : x.l;
     const dest = destinos.find(x => x.k === ajDest) || destinos.slice().sort((a, b) => b.max - a.max)[0] || null;
@@ -19816,7 +19747,6 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
             const faltaSinConf = sinConf.some(p => !shDe(p));
             const plan = bajaM.ultimo ? bajaPlan(bajaM.cid, dogs.map(migDog), psB, bajaM.ultimo, bajaM.dogId, descCli(bajaM.cid)) : { grupos: [], cancelar: 0 };
             const perroB = bajaM.dogId ? dogs.find(d => d && d.id === bajaM.dogId) : null;
-            const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
             const per = x => x.men ? MESES[Number(x.ini.slice(5, 7)) - 1] : ("la semana del " + fechaDiaCorto(x.ini).slice(4));
             const elDe = x => bajaM.elecciones[x.grpId] || "nada";
             const montoDe = x => ((bajaM.montos || {})[x.grpId]) || "";
@@ -22842,12 +22772,12 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
         te_deben: { total: Math.round(((q && q.totalPeriodo) || 0) + ((q && q.totalAntes) || 0)), clientes: filas },
         agenda_7_dias: dias, cobrado_por_mes: (hist || []).slice(-6).map(m => ({ mes: m.ym, total: Math.round(m.total || 0), paseos: Math.round(m.pas || 0), estadias: Math.round(m.est || 0), clases: Math.round(m.adi || 0), ventas: Math.round(m.ven || 0), en_curso: !!m.enCurso })),
         clientes: (clients || []).filter(c => c && !c.archivado).map(c => ({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 })),
-        ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })) };
+        ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })) };
 }
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro"];
 const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 const iaFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
 // Día (Argentina) en que la IA anotó el pedido: el primer período se calcula desde lo acordado, aunque la app se abra después.
@@ -22871,6 +22801,86 @@ function iaPerros(mDogs, clients, nombres, cliente) {
 function iaDatosMalos(texto, permitidos) { const usados = [...new Set((String(texto || "").match(/\{([a-zA-Z]+)\}/g) || []).map(x => x.slice(1, -1)))]; return usados.filter(k => !(permitidos || []).includes(k)); }
 // Los mensajes a clientes que puede ver/editar la IA: los de waMsgsTodos (de fábrica + tuyos), con su texto.
 function iaMensajes(waTpl) { return waMsgsTodos(waTpl).map(m => ({ clave: m[0], nombre: m[2], donde: m[3], datos: m[4] || [], tuyo: !!m[7], texto: tplWa(waTpl, m[0]) })); }
+// iaAplicarCobro (12/12/2026, 2c): reparte un pago de la IA sobre lo que debe el cliente y lo que sobre. Pura.
+// Devuelve {est, partes:[texto], queda} o {error}. Cada parte usa la MISMA función que su botón en la app.
+function iaDebeCliente(est, cl, wk) {
+    const q = quienTeDebe({ clients: [cl], mDogs: est.mDogs || est.dogs || [], paseos: est.paseos || [], guarderias: est.guarderias || [], adiestramiento: est.adiestramiento || [], from: wk.from, to: wk.to, ajustes: est.ajustes || {}, congeladas: est.congeladas || {}, ajPeriodo: est.ajPeriodo || {} });
+    const f = q.porCid[cl.id];
+    return f ? f.total : 0;
+}
+function iaAplicarCobro(est, cl, m, sobrante, H) {
+    const wk = wkRange(H), mDogs = est.mDogs || est.dogs || [];
+    const ids = new Set(mDogs.filter(x => x && x.cid === cl.id).map(x => x.id));
+    const total0 = iaDebeCliente(est, cl, wk);
+    // 1) paseos
+    const ctx = { cl, mDogs, paseos: est.paseos || [], wk, ajustes: est.ajustes || {}, congeladas: est.congeladas || {}, ajPeriodo: est.ajPeriodo || {} };
+    const P = pagoClienteParams(ctx);
+    const dPas = P ? Math.round(P.deuda) : 0;
+    // 2) estadías: realizadas con saldo hasta esta semana + las de esta semana; 3) clases: lo dado o vencido sin pagar (sin el paquete).
+    const ests = (est.guarderias || []).map(ensureEstadia).filter(e => e && ids.has(e.dogId) && e.estado !== "cancelada" && estadiaSaldo(e) > 0 && fechaEstadia(e) && (e.estado === "realizada" ? fechaEstadia(e) <= wk.to : estadiaEnPeriodo(e, wk.from, wk.to)))
+        .sort((x, y) => fechaEstadia(x).localeCompare(fechaEstadia(y)));
+    const sers = (est.adiestramiento || []).map(ensureAdiestra).filter(a => a && ids.has(a.dogId) && a.estado !== "cancelada")
+        .map(a => ({ a, debe: Math.min(Math.round(buildAdiestraPeriodo([a], "1900-01-01", wk.to).pendiente || 0), adiestraSaldo(a)) })).filter(x => x.debe > 0)
+        .sort((x, y) => (x.a.desde || "").localeCompare(y.a.desde || ""));
+    const dEst = ests.reduce((t, e) => t + estadiaSaldo(e), 0), dCla = sers.reduce((t, x) => t + x.debe, 0);
+    if (Math.abs((dPas + dEst + dCla) - total0) > 1)
+        return { error: "lo que debe no se puede repartir solo (paseos, estadías y clases no dan lo de 'Te deben'). Cobralo desde Cobros." };
+    const aDeuda = Math.min(m, total0), sobra = m - aDeuda;
+    if (sobra > 0 && sobrante !== "adelanto" && sobrante !== "de_mas")
+        return { error: (total0 > 0.5 ? "te debe " + $(total0) + " y el pago es de " + $(m) + ": sobran " + $(sobra) : "no te debe nada y el pago es de " + $(m)) + ". Falta decir qué se hace con lo que sobra: adelanto de los próximos paseos o queda como cobrado de más." };
+    let out = Object.assign({}, est), rest = aDeuda;
+    const partes = [];
+    const extra = sobra > 0 && sobrante === "de_mas" ? sobra : 0;
+    // paseos (con el "de más" adentro, como Cobrar con un monto mayor: va al cobro de esta semana)
+    const mp = Math.min(rest, dPas);
+    if (mp > 0 || extra > 0) {
+        if (extra > 0 && !(P && P.fin > 0 && (P.pay.ids || []).length))
+            return { error: "no tiene un cobro de paseos de esta semana donde sumar el de más. Puede ir como adelanto de los próximos paseos." };
+        const pay = extra > 0 ? Object.assign(Object.assign({}, P.pay), { amount: P.fin + extra }) : P.pay;
+        const ps = aplicarPagoCliente(ctx.paseos, { opcion: "otro", monto: mp + extra, hist: P.hist, fin: extra > 0 ? P.fin + extra : P.fin, historialOrdenado: P.historialOrdenado, pay, mDogs });
+        if (extra > 0) {
+            const sum = xs => xs.filter(p => p && ids.has(p.dogId)).reduce((t, p) => t + (Number(p.pa) || 0), 0);
+            const sinExtra = aplicarPagoCliente(ctx.paseos, { opcion: "otro", monto: mp, hist: P.hist, fin: P.fin, historialOrdenado: P.historialOrdenado, pay: P.pay, mDogs });
+            if (Math.abs((sum(ps) - sum(sinExtra)) - extra) > 1)
+                return { error: "el de más no cerraba. Cobralo desde Cobros." };
+        }
+        out.paseos = ps;
+        if (est.ajustes && est.ajustes[cl.id] !== undefined)
+            out.ajustes = Object.assign(Object.assign({}, est.ajustes), { [cl.id]: undefined });
+        if (mp > 0)
+            partes.push($(mp) + " de paseos");
+        if (extra > 0)
+            partes.push($(extra) + " cobrado de más");
+        rest -= mp;
+    }
+    if (rest > 0 && ests.length) {
+        let g = out.guarderias || [];
+        ests.forEach(e => { if (rest <= 0)
+            return; const x = Math.min(rest, estadiaSaldo(e)); g = g.map(y => y && y.id === e.id ? registrarPagoEstadia(y, x, "saldo", H) : y); rest -= x; partes.push($(x) + " de estadía"); });
+        out.guarderias = g;
+    }
+    if (rest > 0 && sers.length) {
+        let as = out.adiestramiento || [];
+        sers.forEach(({ a, debe }) => { if (rest <= 0)
+            return; const x = Math.min(rest, debe); as = as.map(y => y && y.id === a.id ? registrarPagoAdiestra(y, x, H) : y); rest -= x; partes.push($(x) + " de clases"); });
+        out.adiestramiento = as;
+    }
+    if (rest > 0)
+        return { error: "no se pudo repartir todo lo que debe. Cobralo desde Cobros." };
+    const total1 = iaDebeCliente(out, cl, wk);
+    if (Math.abs((total0 - aDeuda) - total1) > 1)
+        return { error: "la cuenta no cerraba, no lo anoté. Cobralo desde Cobros." };
+    if (sobra > 0 && sobrante === "adelanto") {
+        const A = aplicarAdelanto(out.paseos || [], { mDogs, cid: cl.id, descCli: cl.descuento || 0, monto: sobra, hoy: H });
+        if (!A.aplicado)
+            return { error: "no tiene paseos por delante para el adelanto de " + $(sobra) + ". Puede quedar como cobrado de más." };
+        out.paseos = A.paseos;
+        partes.push($(sobra) + " de adelanto");
+        if (Math.abs(iaDebeCliente(out, cl, wk) - total1) > 1 && total1 > 0.5)
+            return { error: "el adelanto cambiaba lo que debe. Cobralo desde Cobros." };
+    }
+    return { est: out, partes, queda: total1 };
+}
 // aplicarPedidoIA: un pedido sobre los datos. est = {paseos, dogs, clients, waTpl, recordatorios}. Pura.
 // Devuelve {est, ok, texto}: ok=false → est sin tocar y texto = por qué se salteó.
 function aplicarPedidoIA(est, ped, hoy) {
@@ -22881,6 +22891,29 @@ function aplicarPedidoIA(est, ped, hoy) {
     if (!IA_TIPOS.includes(tipo))
         return no("Pedido que esta versión de la app no sabe hacer (" + tipo + "). Actualizá la app.");
     const mDogs = (est.mDogs || est.dogs || []).filter(x => x && !x.archivado);
+    // 2c (12/12/2026, Matías: "Vero pagó 70 mil"): un pago va a TODO lo que debe, como el "Te deben": primero los
+    // paseos (igual que Cobrar > ¿Cuánto te pagó? > Otro monto: lo más viejo primero), después estadías y clases
+    // (de la más vieja a la más nueva, como cobrarlas desde su ficha). Si sobra después de saldar todo:
+    // sobrante "adelanto" (como Cobrar por adelantado) o "de_mas" (queda como cobrado de más, como Cobrar con un
+    // monto mayor). Sin sobrante elegido usa el de Configuración > Tu IA; si no hay, no lo anota y dice por qué.
+    // Control final: el "Te deben" de ese cliente (quienTeDebe) tiene que bajar EXACTAMENTE lo que se aplicó a
+    // la deuda; si no, no se anota (la plata no se toca a ciegas).
+    if (tipo === "cobro") {
+        const m = Math.round(Number(d.monto));
+        if (!(m > 0))
+            return no("Cobro: falta el monto.");
+        const cq = iaNorm(d.cliente);
+        const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === cq);
+        if (!cs.length)
+            return no("Cobro de " + (d.cliente || "?") + ": no encontré ese cliente.");
+        if (cs.length > 1)
+            return no("Cobro de " + d.cliente + ": hay más de un cliente con ese nombre.");
+        const cl = cs[0];
+        const r = iaAplicarCobro(est, cl, m, d.sobrante || est.sobrantePref || null, H);
+        if (r.error)
+            return no("Cobro de " + cl.name + ": " + r.error);
+        return { est: r.est, ok: true, texto: "Cobro de " + cl.name + ": " + $(m) + " (" + r.partes.join(" + ") + ")" + (r.queda > 0.5 ? " · le queda " + $(r.queda) : " · quedó al día") };
+    }
     if (tipo === "confirmar_paseos") {
         if (!iaFecha(d.fecha))
             return no("Confirmar paseos: falta la fecha.");
@@ -25027,11 +25060,11 @@ function App() {
         }, iaEspera(iaUlt.current, Date.now()));
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc)]);
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc), cfg && cfg.iaSobrante]);
     // 13a: pedidos de Tu IA. Al abrir (y al volver a la app) trae los pendientes, los aplica en orden y muestra el cartel
     // "Tu IA anotó N cosas" con Deshacer (vuelve todo lo de esa tanda, solo si no cambiaste nada después).
     const iaEstRef = useRef(null);
-    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios };
+    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios, ajustes, ajPeriodo, congeladas, guarderias, adiestramiento, sobrantePref: (cfg && cfg.iaSobrante) || null };
     const [iaCartel, setIaCartel] = useState(null);
     const iaLeyendo = useRef(false), iaUltLect = useRef(0);
     const iaTraerPedidos = async () => {
@@ -25058,6 +25091,12 @@ function App() {
                 setClients(e1.clients);
             if (e1.gg !== e0.gg)
                 setGG(e1.gg);
+            if (e1.ajustes !== e0.ajustes)
+                setAjustes(e1.ajustes);
+            if (e1.guarderias !== e0.guarderias)
+                setGuarderias(e1.guarderias);
+            if (e1.adiestramiento !== e0.adiestramiento)
+                setAdiestramiento(e1.adiestramiento);
             if (e1.recordatorios !== e0.recordatorios)
                 setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: e1.recordatorios })));
             for (const x of res)
@@ -25095,7 +25134,7 @@ function App() {
         if (!c)
             return;
         const a = iaEstRef.current, d = c.despues;
-        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg"].every(k => a[k] === d[k])) {
+        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg", "ajustes", "guarderias", "adiestramiento"].every(k => a[k] === d[k])) {
             setIaCartel(Object.assign(Object.assign({}, c), { aviso: "Ya cambiaste otras cosas después: deshacelo a mano desde cada pantalla." }));
             return;
         }
@@ -25115,6 +25154,12 @@ function App() {
             setClients(o.clients);
         if (d.gg !== o.gg)
             setGG(o.gg);
+        if (d.ajustes !== o.ajustes)
+            setAjustes(o.ajustes);
+        if (d.guarderias !== o.guarderias)
+            setGuarderias(o.guarderias);
+        if (d.adiestramiento !== o.adiestramiento)
+            setAdiestramiento(o.adiestramiento);
         if (d.recordatorios !== o.recordatorios)
             setCfg(x => (Object.assign(Object.assign({}, x), { recordatorios: o.recordatorios })));
         setIaCartel(r.quedan > 0 ? Object.assign(Object.assign({}, c), { res: r.res, despues: o, aviso: null }) : null);
@@ -25938,7 +25983,14 @@ function App() {
                                 !(nube && nube.ses) ? React.createElement("div", { style: { fontSize: 12, color: C.amb, fontWeight: 700, marginTop: 8 } }, "Necesitás la nube prendida (☰ > Guardar en la nube).") : (React.createElement("div", { style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { ia: true }))), style: SEG(!!cfg.ia) }, "Sí"),
                                     React.createElement("button", { "data-k": "no", onClick: iaApagar, style: SEG(!cfg.ia) }, "No"))),
-                                cfg.ia && nube && nube.ses && React.createElement(IaPanel, { sesion: sesionViva })))),
+                                cfg.ia && nube && nube.ses && React.createElement(IaPanel, { sesion: sesionViva }),
+                                cfg.ia && nube && nube.ses && React.createElement("div", { id: "pc-ia-sobrante", style: { marginTop: 12 } },
+                                    React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: C.txt } }, "Si te pagan de más (cuando lo anota tu IA)"),
+                                    React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2, lineHeight: 1.4 } }, "Primero salda todo lo que debe. Lo que sobra:"),
+                                    React.createElement("div", { style: { display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" } }, [["", "Preguntarme"], ["adelanto", "Adelanto"], ["de_mas", "Cobrado de más"]].map(([k, l]) => React.createElement("button", { key: k || "preg", "data-k": k || "preg", onClick: () => setCfg(c => { const x = Object.assign({}, c); if (k)
+                                            x.iaSobrante = k;
+                                        else
+                                            delete x.iaSobrante; return x; }), style: SEG((cfg.iaSobrante || "") === k) }, l))))))),
                         React.createElement("button", { id: "pc-cfg-listo", onClick: () => { setShowCfg(false); setCfgOtro(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14 }) }, "Listo")));
                 })())),
                 nubeElegir && (() => {
