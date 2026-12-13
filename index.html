@@ -3135,7 +3135,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-13f";
+const APP_VER = "2026-12-13g";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7151,6 +7151,9 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-13g", fecha: "13/12/2026", items: [
+            "🏠 Tu IA hace estadías y clases: \"Lara se queda del 20 al 22 a $15.000 la noche, dejó $5.000 de seña\", \"Bartolo vino\", \"cancelá la estadía de Roque\", \"cargale 4 clases a Toby los martes y jueves a las 18\", \"hoy di la clase de Toby, trabajamos junto y quieto\" o \"Ana me pagó las clases\". Te pregunta lo mismo que la app (si ya te pagó, qué hacés con la seña, si la clase se mueve o se quita)."
+        ] },
     { ver: "2026-12-13f", fecha: "13/12/2026", items: [
             "📅 Aumentos desde el mes que viene (o desde este): en el abono semanal, además de esta semana o la que viene, ahora elegís el mes (arranca la semana que tiene el día 1). En el precio por paseo, atajos de Hoy, Este mes y El mes que viene.",
             "💲 Tu IA cambia precios y descuentos: \"desde el mes que viene Luna pasa a $40.000\" o \"a Vero ponele 15% de descuento\". Te pregunta desde cuándo, con las mismas opciones que la ficha.",
@@ -23012,13 +23015,13 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
                 o.cancelado_ya_cobrado = Math.round(Number(p.pa) || 0);
             return o;
         });
-        const est = (guarderias || []).map(ensureEstadia).filter(e => e && e.estado !== "cancelada" && perro[e.dogId] && (e.desde || "") <= f && (e.hasta || e.desde || "") >= f).map(e => perro[e.dogId].name);
+        const est = (guarderias || []).map(ensureEstadia).filter(e => e && e.estado !== "cancelada" && perro[e.dogId] && (e.desde || "") <= f && (e.hasta || e.desde || "") >= f).map(e => ({ perro: perro[e.dogId].name, cliente: nomCli[perro[e.dogId].cid] || "", desde: e.desde, hasta: e.hasta, estado: e.estado === "realizada" ? "vino" : "por confirmar", total: Math.round(estadiaTotal(e)), falta_pagar: Math.round(estadiaSaldo(e)) }));
         const cla = (adiestramiento || []).filter(a => a && a.estado !== "cancelada" && perro[a.dogId]).filter(a => { try {
             return adiestraFechas(ensureAdiestra(a)).includes(f);
         }
         catch (e) {
             return false;
-        } }).map(a => perro[a.dogId].name);
+        } }).map(a => { const b = ensureAdiestra(a); const h = horaClaseEn(b, f); return { perro: perro[a.dogId].name, cliente: nomCli[perro[a.dogId].cid] || "", hora: h.desde || "", dictada: claseDada(b, f), serie_falta_pagar: Math.round(adiestraSaldo(b)) }; });
         dias.push({ fecha: f, paseos: ps, estadias: est, clases: cla });
     }
     const aus = [];
@@ -23036,7 +23039,8 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste", "estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases"];
+const IA_SERV = ["estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases"];
 // Los que mueven plata a ciegas quedan esperando que el paseador toque Aplicar (13/12/2026, Matías: "Aplicar / No para lo grande").
 const IA_CONFIRMA = ["ajuste"];
 const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
@@ -23613,6 +23617,133 @@ function aplicarPedidoIA(est, ped, hoy) {
     }
     // 13/12/2026 (tanda plata, parte 1). descuento_cliente: el "Descuento permanente (%)" de Editar cliente (setClients con
     // numPct, lo mismo que el campo). Rige para todo lo que se calcula con él, igual que cambiarlo en la ficha.
+    // 13/12/2026 (tanda 3, Matías: "Dale" a estadías y clases): cada una con la MISMA función que su botón.
+    // estadia = Cargar estadía (una vez): puedeCrearEstadia + armarEstadiaNueva (incluye "¿Ya te pagó?" y que no se pise).
+    // estadia_vino = "✓ Confirmar que vino" (confirmEstadia). estadia_cancelar = el cartel de cancelar (cancelEstadia; con seña
+    // pregunta si te la quedás o la devolvés). cobro_estadia = Cobrar de la tarjeta de la estadía (registrarPagoEstadia).
+    // clases = Cargar clases (puedeCrearClase + armarClaseNueva). clase_dictada = "✓ Marcar como dictada" (setClaseRegistro).
+    // clase_cambiar = ⋯ > Cambiar día u horario: mover (moverClase) u omitir reprogramar / quitar (omitirClase).
+    // cobro_clases = Cobrar de la tarjeta de clases (registrarPagoAdiestra, hasta el saldo).
+    if (IA_SERV.includes(tipo)) {
+        const r = iaPerros(mDogs, est.clients, [d.perro], d.cliente);
+        const QUE = { estadia: "Estadía", estadia_vino: "Estadía", estadia_cancelar: "Cancelar estadía", cobro_estadia: "Cobro de estadía", clases: "Clases", clase_dictada: "Clase", clase_cambiar: "Clase", cobro_clases: "Cobro de clases" }[tipo];
+        if (r.dobles.length)
+            return no(QUE + ": hay más de un perro llamado " + d.perro + "; decime de qué cliente.");
+        if (!r.perros.length)
+            return no(QUE + ": no encontré a " + (d.perro || "ese perro") + ".");
+        const dog = r.perros[0];
+        const nom = dog.name;
+        const f = iaFecha(d.fecha) ? d.fecha : H;
+        const gs = est.guarderias || [], as = est.adiestramiento || [];
+        const conG = g => (Object.assign(Object.assign({}, est), { guarderias: g })), conA = a => (Object.assign(Object.assign({}, est), { adiestramiento: a }));
+        if (tipo === "estadia") {
+            if (!iaFecha(d.desde))
+                return no("Estadía de " + nom + ": falta el día que llega.");
+            if (d.precio == null || d.precio === "" || isNaN(Number(d.precio)) || Number(d.precio) < 0)
+                return no("Estadía de " + nom + ": falta el precio (por jornada o por noche; 0 si no cobrás).");
+            const u = ultimaEstadiaDe(gs, dog.id) || {};
+            const ng = { dogId: dog.id, tipo: "puntual", desde: d.desde, hasta: iaFecha(d.hasta) ? d.hasta : d.desde, entrada: d.entrada || u.entrada || "09:00", salida: d.salida || u.salida || "18:00", precio: String(Math.round(Number(d.precio))), pago: d.pago, sena: d.sena };
+            const ok = puedeCrearEstadia(ng, gs);
+            if (!ok.ok)
+                return no("Estadía de " + nom + ": " + ok.falta);
+            const e = armarEstadiaNueva(ng, H);
+            return { est: conG([...gs, e]), ok: true, texto: "Estadía de " + nom + ": " + iaDm(e.desde) + (e.hasta !== e.desde ? " al " + iaDm(e.hasta) : "") + " · " + $(estadiaTotal(e)) + (estadiaPagado(e) > 0 ? " · pagó " + $(estadiaPagado(e)) : "") };
+        }
+        if (tipo === "estadia_vino" || tipo === "estadia_cancelar" || tipo === "cobro_estadia") {
+            const vivas = gs.map(ensureEstadia).filter(e => e && e.dogId === dog.id && e.estado !== "cancelada");
+            let xs = tipo === "cobro_estadia" ? vivas.filter(e => estadiaSaldo(e) > 0 && (!iaFecha(d.fecha) || (e.desde <= f && f <= e.hasta))) : vivas.filter(e => e.desde <= f && f <= e.hasta);
+            if (tipo === "estadia_vino")
+                xs = xs.filter(e => e.estado === "programada");
+            if (!xs.length)
+                return no(QUE + " de " + nom + ": " + (tipo === "cobro_estadia" ? "no tiene una estadía que deba plata." : tipo === "estadia_vino" ? "no tiene una estadía por confirmar el " + iaDm(f) + "." : "no tiene una estadía el " + iaDm(f) + "."));
+            if (xs.length > 1)
+                return no(QUE + " de " + nom + ": tiene más de una (" + xs.map(e => iaDm(e.desde)).join(", ") + "); decime de qué día.");
+            const e = xs[0];
+            const cambia = fn => conG(gs.map(x => x && x.id === e.id ? fn(x) : x));
+            if (tipo === "estadia_vino") {
+                if (e.desde > H)
+                    return no("Estadía de " + nom + ": todavía no llegó (llega el " + iaDm(e.desde) + ").");
+                return { est: cambia(confirmEstadia), ok: true, texto: "Estadía de " + nom + " del " + iaDm(e.desde) + ": vino" };
+            }
+            if (tipo === "estadia_cancelar") {
+                if (e.estado === "realizada")
+                    return no("Estadía de " + nom + ": ya está confirmada como que vino; si no vino, cancelala desde la app.");
+                const pag = estadiaPagado(e);
+                if (pag > 0 && d.sena !== "me_quedo" && d.sena !== "devuelvo")
+                    return no("Cancelar estadía de " + nom + ": dejó " + $(pag) + " de seña. ¿Te la quedás o se la devolvés?");
+                return { est: cambia(x => cancelEstadia(x, pag > 0 && d.sena === "me_quedo", H)), ok: true, texto: "Estadía de " + nom + " del " + iaDm(e.desde) + " cancelada" + (pag > 0 ? (d.sena === "me_quedo" ? " (te quedás la seña de " + $(pag) + ")" : " (devolvés la seña)") : "") };
+            }
+            const m = Math.round(Number(d.monto));
+            if (!(m > 0))
+                return no("Cobro de estadía de " + nom + ": falta el monto.");
+            const sal = estadiaSaldo(e);
+            if (m > sal && d.de_mas !== "si")
+                return no("Cobro de estadía de " + nom + ": le falta pagar " + $(sal) + " y el pago es de " + $(m) + ". Si te pagó de más, confirmalo (queda como recargo de la estadía).");
+            return { est: cambia(x => registrarPagoEstadia(x, m, estadiaPagado(x) > 0 ? "saldo" : "adelanto", H, true)), ok: true, texto: "Cobro de estadía de " + nom + " (" + iaDm(e.desde) + "): " + $(m) + (m >= sal ? " · quedó pagada" : " · le queda " + $(sal - m)) };
+        }
+        if (tipo === "clases") {
+            const varias = d.tipo === "varias";
+            const dias = varias ? [...new Set((Array.isArray(d.dias) ? d.dias : []).map(Number).filter(x => Number.isInteger(x) && x >= 0 && x <= 6))] : [];
+            if (d.precio == null || d.precio === "" || isNaN(Number(d.precio)) || Number(d.precio) < 0)
+                return no("Clases de " + nom + ": falta el precio por clase (0 si no cobrás).");
+            const hora = /^\d{1,2}:\d{2}$/.test(String(d.hora || "")) ? (String(d.hora).length === 4 ? "0" + d.hora : String(d.hora)) : "";
+            const nc = { dogId: dog.id, tipo: varias ? "recurrente" : "puntual", desde: iaFecha(d.desde) ? d.desde : "", schedule: dias, nClases: varias ? d.cantidad : 1, horaDesde: hora, horaHasta: hora ? sumarHora(hora, 60) : "", precio: String(Math.round(Number(d.precio))), pago: d.pago, parte: d.parte, notas: "", objetivo: "" };
+            const ok = puedeCrearClase(nc);
+            if (!ok.ok)
+                return no("Clases de " + nom + ": " + ok.falta);
+            const a = armarClaseNueva(nc, H);
+            const fs = adiestraFechas(a);
+            return { est: conA([...as, a]), ok: true, texto: "Clases de " + nom + ": " + fs.length + (fs.length === 1 ? " clase el " : " clases desde el ") + iaDm(fs[0]) + (hora ? " a las " + hora : "") + " · " + $(adiestraTotal(a)) + (adiestraPagado(a) > 0 ? " · pagó " + $(adiestraPagado(a)) : "") };
+        }
+        const ser = as.map(ensureAdiestra).filter(a => a && a.dogId === dog.id && a.estado !== "cancelada");
+        if (tipo === "cobro_clases") {
+            const xs = ser.filter(a => adiestraSaldo(a) > 0);
+            if (!xs.length)
+                return no("Cobro de clases de " + nom + ": no debe clases.");
+            if (xs.length > 1)
+                return no("Cobro de clases de " + nom + ": tiene más de una serie con saldo; cobralo desde la app.");
+            const a = xs[0], sal = adiestraSaldo(a), m = Math.round(Number(d.monto));
+            if (!(m > 0))
+                return no("Cobro de clases de " + nom + ": falta el monto.");
+            if (m > sal)
+                return no("Cobro de clases de " + nom + ": le falta pagar " + $(sal) + " y el pago es de " + $(m) + " (en clases no se cobra de más).");
+            return { est: conA(as.map(x => x && x.id === a.id ? registrarPagoAdiestra(x, m, H) : x)), ok: true, texto: "Cobro de clases de " + nom + ": " + $(m) + (m >= sal ? " · quedaron pagas" : " · le queda " + $(sal - m)) };
+        }
+        const xs = ser.filter(a => adiestraFechas(a).includes(f));
+        if (!xs.length)
+            return no("Clase de " + nom + ": no tiene clase el " + iaDm(f) + ".");
+        if (xs.length > 1)
+            return no("Clase de " + nom + ": tiene más de una clase el " + iaDm(f) + "; hacelo desde la app.");
+        const a = xs[0];
+        const cambia = fn => conA(as.map(x => x && x.id === a.id ? fn(x) : x));
+        if (tipo === "clase_dictada") {
+            if (f > H)
+                return no("Clase de " + nom + " del " + iaDm(f) + ": todavía no llegó.");
+            if (claseDada(a, f))
+                return no("Clase de " + nom + " del " + iaDm(f) + ": ya estaba marcada como dictada.");
+            const reg = claseRegistro(a, f);
+            const nota = String(d.nota || "").trim().slice(0, 500);
+            const seg = tocaPreguntarSeg(a, f, false);
+            return { est: cambia(x => setClaseRegistro(x, f, Object.assign(Object.assign({}, reg), { dada: true, nota: nota || reg.nota }))), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + ": dictada" + (nota ? " (" + nota + ")" : "") + (seg ? " · era la última: en la app podés anotar un seguimiento" : "") };
+        }
+        if (claseDada(a, f))
+            return no("Clase de " + nom + " del " + iaDm(f) + ": ya está dictada; no se cambia.");
+        if (f < H)
+            return no("Clase de " + nom + " del " + iaDm(f) + ": ya pasó; cambialo desde la app.");
+        if (d.modo === "reprogramar" || d.modo === "quitar")
+            return { est: cambia(x => omitirClase(x, f, d.modo)), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + (d.modo === "quitar" ? ": quitada (una clase menos)" : ": no se da; se corre al próximo día (mismas clases)") };
+        if (d.modo !== "mover")
+            return no("Clase de " + nom + ": decime si la movés a otro día u horario, se reprograma (se corre al próximo día) o se quita (una menos).");
+        const nf = iaFecha(d.a_fecha) ? d.a_fecha : f;
+        const hh = /^\d{1,2}:\d{2}$/.test(String(d.hora || "")) ? (String(d.hora).length === 4 ? "0" + d.hora : String(d.hora)) : "";
+        if (nf === f && !hh)
+            return no("Clase de " + nom + ": falta a qué día u hora la movés.");
+        if (nf < H)
+            return no("Clase de " + nom + ": no se mueve a un día que ya pasó.");
+        if (nf !== f && adiestraFechas(a).includes(nf))
+            return no("Clase de " + nom + ": ya tiene clase el " + iaDm(nf) + ".");
+        return { est: cambia(x => moverClase(x, f, nf, hh ? { desde: hh, hasta: sumarHora(hh, 60) } : null)), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + " pasa al " + iaDm(nf) + (hh ? " a las " + hh : "") };
+    }
     if (tipo === "descuento_cliente") {
         const cq = iaNorm(d.cliente);
         const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === cq);
