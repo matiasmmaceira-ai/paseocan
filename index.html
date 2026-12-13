@@ -2783,6 +2783,60 @@ function cancelarEnAbono(paseos, { mDogs, clients, pid, by, monto, modo }) {
     }
     return ps;
 }
+// cancelarPaseoEn (13/12/2026): lo que hace "Confirmar cancelación" de la Agenda (doCxl), en pura. Lo usan la Agenda
+// y la IA. Abono (semanal/mensual, cualquier timing): cancelarEnAbono decide qué pasa con lo ya cobrado (desc = lo
+// que descontás, modo = "proximo"/"devuelvo" si ya te pagó). Por paseo: cobra = cuánto se cobra igual (cobraCxl).
+function cancelarPaseoEn(paseos, { mDogs, clients, pid, by, desc, cobra, modo }) {
+    const d = Number(desc) || 0;
+    const c = Math.max(0, Math.round(Number(cobra) || 0));
+    const pAb = (paseos || []).find(x => x && x.id === pid);
+    if (grupoAbonoDe(mDogs, pAb))
+        return cancelarEnAbono(paseos, { mDogs, clients, pid, by, monto: d, modo });
+    return (paseos || []).map(p => { if (!p || p.id !== pid)
+        return p; const { cobraCxl: _c } = p, r = __rest(p, ["cobraCxl"]); return Object.assign(Object.assign(Object.assign(Object.assign({}, r), { status: "cancelado", cancelBy: by }), (d > 0 ? { desc: d } : {})), (c > 0 ? { cobraCxl: c } : {})); });
+}
+// anotarCxlCliente: si canceló el cliente, queda en las cancelaciones del perro (Para mirar, Stats). fecha = el día.
+function anotarCxlCliente(dogs, { p, pid, fecha }) {
+    if (!p)
+        return dogs;
+    const dow = new Date(fecha + "T12:00:00").getDay();
+    return (dogs || []).map(d => {
+        if (!d || d.id !== p.dogId)
+            return d;
+        const cxls = d.cancellations || [];
+        const existe = cxls.findIndex(c => c.pid === pid);
+        if (existe !== -1) {
+            const upd = [...cxls];
+            upd[existe] = Object.assign(Object.assign({}, upd[existe]), { reactivado: false });
+            return Object.assign(Object.assign({}, d), { cancellations: upd });
+        }
+        return Object.assign(Object.assign({}, d), { cancellations: [...cxls, { fecha, gid: p.gid, by: "client", nota: "Cancelo el " + DAYS[dow], reactivado: false, pid }] });
+    });
+}
+// ── Acciones de la Agenda en puras (13/12/2026, tanda 1): las usan la Agenda y la IA (mismo camino) ──
+// marcarCxlReactivada: la cancelación del cliente de ese paseo queda como reactivada (Para mirar no la cuenta).
+function marcarCxlReactivada(dogs, p) { return (dogs || []).map(d => { if (!d || !p || d.id !== p.dogId)
+    return d; const upd = (d.cancellations || []).map(c => c.pid === p.id || (c.pid === undefined && c.fecha === p.fecha && c.gid === p.gid) ? Object.assign(Object.assign({}, c), { reactivado: true }) : c); return Object.assign(Object.assign({}, d), { cancellations: upd }); }); }
+// moverPaseoEn: "Mover solo esta vez" (guarda de dónde venía para poder volverlo).
+function moverPaseoEn(paseos, { pid, nuevaFecha, nuevoGid }) { return (paseos || []).map(p => p && p.id === pid ? Object.assign(Object.assign({}, p), { originalFecha: p.originalFecha || p.fecha, originalGid: p.originalGid || p.gid, fecha: nuevaFecha, gid: nuevoGid, moved: true }) : p); }
+// moverSiempreEn: "De ahora en más": el plan cambia ese día de la semana desde la fecha del paseo. {dog,base} o {error}.
+function moverSiempreEn({ paseos, dogs }, { pid, nuevaFecha, nuevoGid, hoy }) {
+    const pm = (paseos || []).find(x => x && x.id === pid);
+    if (!pm)
+        return { error: "no-paseo" };
+    const dog = (dogs || []).find(d => d && d.id === pm.dogId);
+    const plan = dog && (dog.groups || []).find(g => g.id === pm.dgid);
+    const base = pm.originalFecha || pm.fecha;
+    const r = plan ? planMovidoDesde(plan, base, nuevaFecha, nuevoGid) : { error: "no-dia" };
+    if (r.error)
+        return { error: r.error };
+    if (choquePaseo(paseos, pm.dogId, nuevaFecha, nuevoGid, pid).mismo)
+        return { error: "choque" };
+    const nuevoPlan = conTramoDias(plan, r.plan, base, hoy);
+    return { dog: Object.assign(Object.assign({}, dog), { groups: dog.groups.map(g => g.id === plan.id ? nuevoPlan : g) }), base };
+}
+// conMembresiaSuelta: el paseo de más con precio propio va con su membresía suelta de un día.
+function conMembresiaSuelta(dogs, r) { return (dogs || []).map(d => d && r && r.membresia && d.id === r.paseo.dogId ? Object.assign(Object.assign({}, d), { groups: [...(d.groups || []), r.membresia] }) : d); }
 function reactivarPregunta(p) { return !!p && (Number(p.cobraCxl) || 0) > 0 && (p.pa || 0) > 0; }
 // reactivarAvisoAbono: un cancelado de abono al que le descontaste algo. Al reactivarlo el descuento se va
 // (el paseo se hace y se cobra entero): la app lo avisa antes. null si no hay nada que avisar. Pura.
@@ -3028,7 +3082,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-12l";
+const APP_VER = "2026-12-13a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7039,6 +7093,11 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-13a", fecha: "13/12/2026", items: [
+            "📅 Tu IA ya cancela paseos: decile \"Hoy Luna no sale, avisó la dueña\" y te pregunta lo mismo que la app: quién canceló y, según cómo paga, si le descontás algo o si se cobra igual.",
+            "🌧️ Lluvia o feriado de una: \"hoy llueve, cancelá el grupo de la mañana\" y te pregunta una sola vez para todos. Y cerrás el día en una frase: \"hoy salieron todos menos Luna\".",
+            "También reactiva un paseo cancelado, lo mueve de día (solo esta vez o de ahora en más) y agrega un paseo de más. Como siempre, se aplica al abrir la app y lo podés deshacer."
+        ] },
     { ver: "2026-12-12l", fecha: "13/12/2026", items: [
             "💰 Tu IA ya anota cobros: decile \"Vero me pagó 70 mil\" y va a todo lo que te debe, igual que tu botón Cobrar: primero los paseos (lo más viejo primero) y después estadías y clases.",
             "Si te pagan de más, te pregunta si es adelanto de los próximos paseos o queda como cobrado de más. Para que no pregunte, elegilo una vez en ☰ > Configuración > Tu IA > 'Si te pagan de más'.",
@@ -14796,8 +14855,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
     // cobra (07/11/2026): en POR PASEO, cuánto se cobra igual ese cancelado (p.cobraCxl). Ver cxlCobrable.
     const doReactivar = (p, devolver) => {
         setPaseos(ps => reactivarPaseo(ps, p.id, devolver, mDogs));
-        setDogs(ds => ds.map(d => { if (d.id !== p.dogId)
-            return d; const upd = (d.cancellations || []).map(c => c.pid === p.id || (c.pid === undefined && c.fecha === p.fecha && c.gid === p.gid) ? Object.assign(Object.assign({}, c), { reactivado: true }) : c); return Object.assign(Object.assign({}, d), { cancellations: upd }); }));
+        setDogs(ds => marcarCxlReactivada(ds, p));
         setReactPend(null);
     };
     const doCxl = (pid, by, desc, cobra, modo) => {
@@ -14806,24 +14864,12 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
             const dx = px && mDogs.find(x => x.id === px.dogId);
             avisarDeshacer("Paseo de " + (dx ? dx.name : "") + " cancelado");
         }
-        const d = Number(desc) || 0;
-        const c = Math.max(0, Math.round(Number(cobra) || 0));
-        // Abono (semanal / mensual, cualquier timing): cancelarEnAbono decide qué pasa con lo ya cobrado.
-        const pAb = paseos.find(x => x.id === pid);
-        if (grupoAbonoDe(mDogs, pAb))
-            setPaseos(ps => cancelarEnAbono(ps, { mDogs, clients, pid, by, monto: d, modo }));
-        else
-            setPaseos(ps => ps.map(p => { if (p.id !== pid)
-                return p; const { cobraCxl: _c } = p, r = __rest(p, ["cobraCxl"]); return Object.assign(Object.assign(Object.assign(Object.assign({}, r), { status: "cancelado", cancelBy: by }), (d > 0 ? { desc: d } : {})), (c > 0 ? { cobraCxl: c } : {})); }));
+        // 13/12/2026: la cuenta vive en cancelarPaseoEn / anotarCxlCliente (puras): las usa también la IA.
+        setPaseos(ps => cancelarPaseoEn(ps, { mDogs, clients, pid, by, desc, cobra, modo }));
         if (by === "client") {
             const p = paseos.find(x => x.id === pid);
             if (p)
-                setDogs(ds => ds.map(d => { if (d.id !== p.dogId)
-                    return d; const cxls = d.cancellations || []; const existe = cxls.findIndex(c => c.pid === pid); if (existe !== -1) {
-                    const upd = [...cxls];
-                    upd[existe] = Object.assign(Object.assign({}, upd[existe]), { reactivado: false });
-                    return Object.assign(Object.assign({}, d), { cancellations: upd });
-                } return Object.assign(Object.assign({}, d), { cancellations: [...cxls, { fecha: sel, gid: p.gid, by: "client", nota: "Cancelo el " + DAYS[dow], reactivado: false, pid }] }); }));
+                setDogs(ds => anotarCxlCliente(ds, { p, pid, fecha: sel }));
         }
         sigCxl(by);
     };
@@ -14835,7 +14881,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
             const dx = pm && mDogs.find(x => x.id === pm.dogId);
             avisarDeshacer("Paseo de " + (dx ? dx.name : "") + " movido al " + Number(nuevaFecha.slice(8, 10)) + "/" + Number(nuevaFecha.slice(5, 7)));
         }
-        setPaseos(ps => ps.map(p => p.id === pid ? Object.assign(Object.assign({}, p), { originalFecha: p.originalFecha || p.fecha, originalGid: p.originalGid || p.gid, fecha: nuevaFecha, gid: nuevoGid, moved: true }) : p));
+        setPaseos(ps => moverPaseoEn(ps, { pid, nuevaFecha, nuevoGid }));
         sigCxl(null);
     };
     // "De ahora en más" (27/11/2026): el paseo pasa al día nuevo y el PLAN cambia ese día de la semana desde la fecha del
@@ -14845,17 +14891,13 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
         if (!pm)
             return;
         const dog = dogs.find(d => d.id === pm.dogId);
-        const plan = dog && (dog.groups || []).find(g => g.id === pm.dgid);
-        const base = pm.originalFecha || pm.fecha;
-        const r = plan ? planMovidoDesde(plan, base, nuevaFecha, nuevoGid) : { error: "no-dia" };
-        if (r.error || choquePaseo(paseos, pm.dogId, nuevaFecha, nuevoGid, pid).mismo)
+        const r = moverSiempreEn({ paseos, dogs }, { pid, nuevaFecha, nuevoGid, hoy: T });
+        if (r.error)
             return;
         avisarDeshacer("Paseo de " + dog.name + " movido al " + Number(nuevaFecha.slice(8, 10)) + "/" + Number(nuevaFecha.slice(5, 7)) + ", de ahora en m\u00e1s");
-        const nuevoPlan = conTramoDias(plan, r.plan, base, T);
-        const nd = Object.assign(Object.assign({}, dog), { groups: dog.groups.map(g => g.id === plan.id ? nuevoPlan : g) });
-        setDogs(ds => ds.map(d => d.id === nd.id ? nd : d));
+        setDogs(ds => ds.map(d => d.id === r.dog.id ? r.dog : d));
         setPaseos(ps => regenerarDesde(ps.map(p => { if (p.id !== pid)
-            return p; const { originalFecha, originalGid, moved } = p, rest = __rest(p, ["originalFecha", "originalGid", "moved"]); return Object.assign(Object.assign({}, rest), { fecha: nuevaFecha, gid: nuevoGid || null }); }), migDog(nd), base, T));
+            return p; const { originalFecha, originalGid, moved } = p, rest = __rest(p, ["originalFecha", "originalGid", "moved"]); return Object.assign(Object.assign({}, rest), { fecha: nuevaFecha, gid: nuevoGid || null }); }), migDog(r.dog), r.base, T));
         sigCxl(null);
     };
     const doRevertMove = pid => {
@@ -22754,7 +22796,21 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
     const dias = [];
     for (let i = 0; i < 7; i++) {
         const f = addDays(H, i);
-        const ps = (paseos || []).filter(p => p && p.fecha === f && perro[p.dogId]).map(p => ({ perro: perro[p.dogId].name, cliente: nomCli[perro[p.dogId].cid] || "", estado: ESTADO[p.status] || p.status, recorrido: (p.gid && nomRec[p.gid]) || null }));
+        const ps = (paseos || []).filter(p => p && p.fecha === f && perro[p.dogId]).map(p => {
+            const o = { perro: perro[p.dogId].name, cliente: nomCli[perro[p.dogId].cid] || "", estado: ESTADO[p.status] || p.status, recorrido: (p.gid && nomRec[p.gid]) || null };
+            // 13/12 (cancelar por la IA): de un abono, lo que falta cobrar del período (si es 0, ya pagó: al descontar pregunta qué hace con eso).
+            if (p.status === "programado") {
+                try {
+                    const pl = planCxlAbono({ paseos, mDogs, clients, pid: p.id, monto: 0 });
+                    if (pl)
+                        o.falta_cobrar_periodo = Math.round(pl.falta);
+                }
+                catch (e) { }
+            }
+            if (p.status === "cancelado" && reactivarPregunta(p))
+                o.cancelado_ya_cobrado = Math.round(Number(p.pa) || 0);
+            return o;
+        });
         const est = (guarderias || []).map(ensureEstadia).filter(e => e && e.estado !== "cancelada" && perro[e.dogId] && (e.desde || "") <= f && (e.hasta || e.desde || "") >= f).map(e => perro[e.dogId].name);
         const cla = (adiestramiento || []).filter(a => a && a.estado !== "cancelada" && perro[a.dogId]).filter(a => { try {
             return adiestraFechas(ensureAdiestra(a)).includes(f);
@@ -22772,12 +22828,13 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
         te_deben: { total: Math.round(((q && q.totalPeriodo) || 0) + ((q && q.totalAntes) || 0)), clientes: filas },
         agenda_7_dias: dias, cobrado_por_mes: (hist || []).slice(-6).map(m => ({ mes: m.ym, total: Math.round(m.total || 0), paseos: Math.round(m.pas || 0), estadias: Math.round(m.est || 0), clases: Math.round(m.adi || 0), ventas: Math.round(m.ven || 0), en_curso: !!m.enCurso })),
         clientes: (clients || []).filter(c => c && !c.archivado).map(c => ({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 })),
+        perros_cobro: iaCobroPerros(clients, mDogs, H),
         ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })) };
 }
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia"];
 const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 const iaFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
 // Día (Argentina) en que la IA anotó el pedido: el primer período se calcula desde lo acordado, aunque la app se abra después.
@@ -22801,6 +22858,17 @@ function iaPerros(mDogs, clients, nombres, cliente) {
 function iaDatosMalos(texto, permitidos) { const usados = [...new Set((String(texto || "").match(/\{([a-zA-Z]+)\}/g) || []).map(x => x.slice(1, -1)))]; return usados.filter(k => !(permitidos || []).includes(k)); }
 // Los mensajes a clientes que puede ver/editar la IA: los de waMsgsTodos (de fábrica + tuyos), con su texto.
 function iaMensajes(waTpl) { return waMsgsTodos(waTpl).map(m => ({ clave: m[0], nombre: m[2], donde: m[3], datos: m[4] || [], tuyo: !!m[7], texto: tplWa(waTpl, m[0]) })); }
+// iaCobroPerros (13/12/2026): cómo se cobra cada perro HOY (para que la IA sepa qué preguntar al cancelar).
+function iaCobroPerros(clients, mDogs, H) {
+    const nomCli = {};
+    (clients || []).forEach(c => { if (c && !c.archivado)
+        nomCli[c.id] = c.name; });
+    return (mDogs || []).filter(d => d && !d.baja && nomCli[d.cid]).map(d => {
+        const g = gruposReales(d).find(x => enVigenciaGrupo(x, H)) || null;
+        const cobro = !g ? "sin plan" : g.billingType === "fijo_semanal" ? "abono semanal" : g.billingType === "fijo_mensual" ? "abono mensual" : (g.unitPrice || 0) > 0 ? "por paseo" : "sin precio";
+        return Object.assign({ perro: d.name, cliente: nomCli[d.cid], cobro }, (cobro === "por paseo" ? { precio: g.unitPrice } : cobro.indexOf("abono") === 0 ? { abono: g.fixedAmount || 0 } : {}));
+    });
+}
 // iaAplicarCobro (12/12/2026, 2c): reparte un pago de la IA sobre lo que debe el cliente y lo que sobre. Pura.
 // Devuelve {est, partes:[texto], queda} o {error}. Cada parte usa la MISMA función que su botón en la app.
 function iaDebeCliente(est, cl, wk) {
@@ -22881,6 +22949,53 @@ function iaAplicarCobro(est, cl, m, sobrante, H) {
     }
     return { est: out, partes, queda: total1 };
 }
+// iaCxlPaseo (13/12/2026): cancelar UN paseo con las respuestas d (quien, descuento, cobra, si_ya_pago). La usan
+// "cancelar", "cancelar_varios" (lluvia/feriado) y "cerrar_dia". {est,texto} o {error}.
+function iaCxlPaseo(est, p, dog, d) {
+    const no = t => ({ error: t });
+    const dm = iaDm(p.fecha);
+    const QUIEN = { client: "canceló el cliente", me: "cancelaste vos", feriado: "feriado", clima: "por clima" };
+    if (!QUIEN[d.quien])
+        return no("Cancelar a " + dog.name + " el " + dm + ": falta quién canceló (el cliente, vos, feriado o clima).");
+    const mD = est.mDogs || est.dogs || [];
+    const cls = est.clients || [];
+    let desc = 0, cobra = 0, modo = null, extra = "";
+    const pl = planCxlAbono({ paseos: est.paseos, mDogs: mD, clients: cls, pid: p.id, monto: Number(d.descuento) || 0 });
+    if (pl) {
+        desc = Math.round(Number(d.descuento) || 0);
+        if (desc < 0)
+            return no("Cancelar a " + dog.name + ": el descuento no puede ser negativo.");
+        if (desc > pl.vale)
+            return no("Cancelar a " + dog.name + " el " + dm + ": como mucho podés descontar " + $(pl.vale) + " (lo que vale " + (pl.men ? "el mes" : "la semana") + ").");
+        if (pl.exceso > 0) {
+            modo = d.si_ya_pago;
+            if (modo !== "proximo" && modo !== "devuelvo")
+                return no("Cancelar a " + dog.name + " el " + dm + ": ya te pagó " + (pl.men ? "el mes" : "la semana") + "; falta decir si los " + $(pl.exceso) + " se descuentan del próximo cobro o se los devolviste.");
+            if (modo === "proximo" && !pl.prox)
+                return no("Cancelar a " + dog.name + " el " + dm + ": no tiene paseos agendados después para descontarlo del próximo cobro.");
+        }
+        extra = desc > 0 ? "; descontás " + $(desc) + (pl.exceso > 0 ? (modo === "proximo" ? " (del próximo cobro)" : " (se los devolviste)") : "") : "; sin descuento";
+    }
+    else {
+        const dog2 = mD.find(x => x.id === p.dogId);
+        const g = dog2 && (dog2.groups || []).find(x => isPaseoDeGrupo(p, x));
+        if (g && cobraPorPaseo(g)) {
+            cobra = Math.round(Number(d.cobra) || 0);
+            const pr = precioCobrable(p) || g.unitPrice || 0;
+            if (cobra < 0 || cobra > pr)
+                return no("Cancelar a " + dog.name + " el " + dm + ": se puede cobrar entre $0 y " + $(pr) + ".");
+            extra = cobra > 0 ? "; se cobra " + $(cobra) : "; no se cobra";
+        }
+    }
+    const paseos = cancelarPaseoEn(est.paseos, { mDogs: mD, clients: cls, pid: p.id, by: d.quien, desc, cobra, modo });
+    let dogs = est.dogs, mDogs2 = est.mDogs;
+    if (d.quien === "client") {
+        dogs = anotarCxlCliente(est.dogs, { p, pid: p.id, fecha: p.fecha });
+        if (est.mDogs)
+            mDogs2 = anotarCxlCliente(est.mDogs, { p, pid: p.id, fecha: p.fecha });
+    }
+    return { est: Object.assign(Object.assign(Object.assign({}, est), { paseos, dogs }), (est.mDogs ? { mDogs: mDogs2 } : {})), texto: "Cancelado el paseo de " + dog.name + " del " + dm + " (" + QUIEN[d.quien] + extra + ")" };
+}
 // aplicarPedidoIA: un pedido sobre los datos. est = {paseos, dogs, clients, waTpl, recordatorios}. Pura.
 // Devuelve {est, ok, texto}: ok=false → est sin tocar y texto = por qué se salteó.
 function aplicarPedidoIA(est, ped, hoy) {
@@ -22913,6 +23028,207 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (r.error)
             return no("Cobro de " + cl.name + ": " + r.error);
         return { est: r.est, ok: true, texto: "Cobro de " + cl.name + ": " + $(m) + " (" + r.partes.join(" + ") + ")" + (r.queda > 0.5 ? " · le queda " + $(r.queda) : " · quedó al día") };
+    }
+    // 13/12/2026 (tanda 1): cancelar un paseo, con las MISMAS preguntas que el cartel de cancelar de la Agenda: quién
+    // canceló (cliente, yo, feriado, clima); en abono cuánto descontás (0 = nada) y, si ese período ya está pagado y
+    // descontás, si va al próximo cobro o se lo devolviste; por paseo, cuánto se cobra igual (0 = nada). Aplica
+    // cancelarPaseoEn + anotarCxlCliente (lo mismo que "Confirmar cancelación").
+    if (tipo === "cancelar") {
+        if (!iaFecha(d.fecha))
+            return no("Cancelar: falta la fecha.");
+        const dm = iaDm(d.fecha);
+        const r = iaPerros(mDogs, est.clients, [d.perro], d.cliente);
+        if (r.dobles.length)
+            return no("Cancelar el " + dm + ": hay más de un perro llamado " + d.perro + ".");
+        if (!r.perros.length)
+            return no("Cancelar el " + dm + ": no encontré a " + (d.perro || "?") + ".");
+        const dog = r.perros[0];
+        if (!["client", "me", "feriado", "clima"].includes(d.quien))
+            return no("Cancelar a " + dog.name + " el " + dm + ": falta quién canceló (el cliente, vos, feriado o clima).");
+        const del = (est.paseos || []).filter(p => p && p.dogId === dog.id && p.fecha === d.fecha);
+        const vivos = del.filter(p => p.status === "programado");
+        if (!vivos.length)
+            return no("Cancelar a " + dog.name + " el " + dm + ": " + (del.some(p => p.status === "cancelado") ? "ya estaba cancelado." : del.some(p => p.status === "completado") ? "ese paseo ya está hecho (deshacelo en la app si no salió)." : "no tiene paseo ese día."));
+        if (vivos.length > 1)
+            return no("Cancelar a " + dog.name + " el " + dm + ": tiene más de un paseo ese día; cancelalo desde la Agenda.");
+        const x = iaCxlPaseo(est, vivos[0], dog, d);
+        if (x.error)
+            return no(x.error);
+        return { est: x.est, ok: true, texto: x.texto };
+    }
+    // 13/12/2026 (Matías, "lluvia o feriado de una"): cancelar varios paseos de un día (un recorrido, o todos) con UNA
+    // respuesta para todos: quién (clima, feriado...), descuento por perro (abonos) y cobra (por paseo). Es todo o
+    // nada: si a alguno le falta algo (por ejemplo ya pagó y descontás), no cancela ninguno y dice a quién.
+    if (tipo === "cancelar_varios") {
+        if (!iaFecha(d.fecha))
+            return no("Cancelar varios: falta la fecha.");
+        const dm = iaDm(d.fecha);
+        let gid;
+        if (d.recorrido) {
+            const g = (est.gg || []).find(x => x && iaNorm(x.name) === iaNorm(d.recorrido));
+            if (!g)
+                return no("Cancelar el " + dm + ": no hay un recorrido '" + d.recorrido + "'.");
+            gid = g.id;
+        }
+        else if (!d.todos)
+            return no("Cancelar el " + dm + ": falta qué recorrido (o todos).");
+        const ps = (est.paseos || []).filter(p => p && p.fecha === d.fecha && p.status === "programado" && mDogs.some(x => x.id === p.dogId) && (gid === undefined || p.gid === gid));
+        if (!ps.length)
+            return no("Cancelar el " + dm + ": no hay paseos por hacer " + (d.recorrido ? "de " + d.recorrido + " " : "") + "ese día.");
+        let e = est;
+        const errs = [], noms = [];
+        ps.forEach(p => { const dog = mDogs.find(x => x.id === p.dogId); const x = iaCxlPaseo(e, p, dog, d); if (x.error)
+            errs.push(x.error.replace(/^Cancelar a /, ""));
+        else {
+            e = x.est;
+            noms.push(dog.name);
+        } });
+        if (errs.length)
+            return no("Cancelar el " + dm + " (no cancelé ninguno): " + errs.join(" | "));
+        const QUIEN = { client: "canceló el cliente", me: "cancelaste vos", feriado: "feriado", clima: "por clima" };
+        return { est: e, ok: true, texto: "Cancelados " + noms.length + " paseos del " + dm + (d.recorrido ? " de " + d.recorrido : "") + " (" + QUIEN[d.quien] + (Number(d.descuento) > 0 ? "; abonos: descontás " + $(Number(d.descuento)) + " a cada uno" : "") + (Number(d.cobra) > 0 ? "; por paseo: se cobra " + $(Number(d.cobra)) : "") + "): " + noms.join(", ") };
+    }
+    // "Cerrar el día" (13/12/2026): "hoy salieron todos menos Luna, que avisó la dueña". Cancela los de la lista
+    // (cada uno con sus respuestas) y confirma el resto de ese día. Todo o nada.
+    if (tipo === "cerrar_dia") {
+        if (!iaFecha(d.fecha))
+            return no("Cerrar el día: falta la fecha.");
+        const dm = iaDm(d.fecha);
+        if (d.fecha > H)
+            return no("Cerrar el " + dm + ": ese día todavía no llegó.");
+        let e = est;
+        const cx = [];
+        for (const c of (Array.isArray(d.cancelados) ? d.cancelados : [])) {
+            const r = iaPerros(mDogs, est.clients, [c.perro], c.cliente);
+            if (r.dobles.length || !r.perros.length)
+                return no("Cerrar el " + dm + ": " + (r.dobles.length ? "hay más de un perro llamado " + c.perro : "no encontré a " + c.perro) + ". No hice nada.");
+            const dog = r.perros[0];
+            const vs = (e.paseos || []).filter(p => p && p.dogId === dog.id && p.fecha === d.fecha && p.status === "programado");
+            if (vs.length !== 1)
+                return no("Cerrar el " + dm + ": " + dog.name + (vs.length ? " tiene más de un paseo ese día" : " no tiene un paseo por hacer ese día") + ". No hice nada.");
+            const x = iaCxlPaseo(e, vs[0], dog, c);
+            if (x.error)
+                return no("Cerrar el " + dm + ": " + x.error.replace(/^Cancelar a /, "") + " No hice nada.");
+            e = x.est;
+            cx.push(dog.name);
+        }
+        const r = aplicarPedidoIA(e, Object.assign(Object.assign({}, ped), { tipo: "confirmar_paseos", datos: { fecha: d.fecha } }), H);
+        const hechos = (e.paseos || []).filter(p => p && p.fecha === d.fecha && p.status === "programado" && mDogs.some(x => x.id === p.dogId)).length;
+        if (!r.ok && hechos > 0)
+            return no("Cerrar el " + dm + ": " + r.texto + " No hice nada.");
+        return { est: r.ok ? r.est : e, ok: true, texto: "Día " + dm + " cerrado: " + hechos + " paseo" + (hechos === 1 ? "" : "s") + " hecho" + (hechos === 1 ? "" : "s") + (cx.length ? "; cancelado" + (cx.length > 1 ? "s" : "") + ": " + cx.join(", ") : "") };
+    }
+    // 13/12/2026 (tanda 1): reactivar, mover y paseo de más, con las mismas preguntas y funciones que la Agenda.
+    const unPerro = (etq) => {
+        const r = iaPerros(mDogs, est.clients, [d.perro], d.cliente);
+        if (r.dobles.length)
+            return { err: no(etq + ": hay más de un perro llamado " + d.perro + ".") };
+        if (!r.perros.length)
+            return { err: no(etq + ": no encontré a " + (d.perro || "?") + ".") };
+        return { dog: r.perros[0] };
+    };
+    const recorridoId = (nombre) => { if (!nombre)
+        return { id: undefined }; const g = (est.gg || []).find(x => x && iaNorm(x.name) === iaNorm(nombre)); return g ? { id: g.id } : { error: "no hay un recorrido '" + nombre + "'" }; };
+    if (tipo === "reactivar") {
+        if (!iaFecha(d.fecha))
+            return no("Reactivar: falta la fecha.");
+        const dm = iaDm(d.fecha);
+        const u = unPerro("Reactivar el " + dm);
+        if (u.err)
+            return u.err;
+        const dog = u.dog;
+        const cx = (est.paseos || []).filter(p => p && p.dogId === dog.id && p.fecha === d.fecha && p.status === "cancelado");
+        if (!cx.length)
+            return no("Reactivar a " + dog.name + " el " + dm + ": no tiene un paseo cancelado ese día.");
+        if (cx.length > 1)
+            return no("Reactivar a " + dog.name + " el " + dm + ": tiene más de un paseo cancelado ese día; reactivalo desde la Agenda.");
+        const p = cx[0];
+        let devolver = false, extra = "";
+        if (reactivarPregunta(p)) {
+            if (d.devolver !== "si" && d.devolver !== "no")
+                return no("Reactivar a " + dog.name + " el " + dm + ": ya te había pagado " + $(p.pa || 0) + " por ese cancelado; falta decir si queda a cuenta del paseo o se lo devolviste.");
+            devolver = d.devolver === "si";
+            extra = devolver ? "; le devolviste lo que había pagado" : "; lo que pagó queda a cuenta del paseo";
+        }
+        const av = reactivarAvisoAbono(p, mDogs);
+        if (av)
+            extra += "; se saca el descuento de " + $(av.desc);
+        const paseos = reactivarPaseo(est.paseos, p.id, devolver, mDogs);
+        return { est: Object.assign(Object.assign(Object.assign({}, est), { paseos, dogs: marcarCxlReactivada(est.dogs, p) }), (est.mDogs ? { mDogs: marcarCxlReactivada(est.mDogs, p) } : {})), ok: true, texto: "Reactivado el paseo de " + dog.name + " del " + dm + (extra ? " (" + extra.slice(2) + ")" : "") };
+    }
+    if (tipo === "mover") {
+        if (!iaFecha(d.fecha) || !iaFecha(d.a_fecha))
+            return no("Mover: faltan las fechas.");
+        const dm = iaDm(d.fecha), dn = iaDm(d.a_fecha);
+        const u = unPerro("Mover el " + dm);
+        if (u.err)
+            return u.err;
+        const dog = u.dog;
+        const vs = (est.paseos || []).filter(p => p && p.dogId === dog.id && p.fecha === d.fecha && p.status === "programado");
+        if (!vs.length)
+            return no("Mover a " + dog.name + " del " + dm + ": no tiene un paseo por hacer ese día.");
+        if (vs.length > 1)
+            return no("Mover a " + dog.name + " del " + dm + ": tiene más de un paseo ese día; movelo desde la Agenda.");
+        const p = vs[0];
+        if (d.a_fecha === d.fecha && !d.recorrido)
+            return no("Mover a " + dog.name + ": es el mismo día.");
+        const rg = recorridoId(d.recorrido);
+        if (rg.error)
+            return no("Mover a " + dog.name + ": " + rg.error + ".");
+        const gid = rg.id === undefined ? p.gid : rg.id;
+        if (choquePaseo(est.paseos, p.dogId, d.a_fecha, gid, p.id).mismo)
+            return no("Mover a " + dog.name + " al " + dn + ": " + textoChoque(choquePaseo(est.paseos, p.dogId, d.a_fecha, gid, p.id), dog.name, est.gg, d.a_fecha));
+        if (d.siempre) {
+            const r = moverSiempreEn({ paseos: est.paseos, dogs: est.dogs }, { pid: p.id, nuevaFecha: d.a_fecha, nuevoGid: gid, hoy: H });
+            if (r.error)
+                return no("Mover a " + dog.name + " de ahora en más: " + (r.error === "ya-sale" ? "ese día de la semana ya sale" : r.error === "no-dia" ? "ese paseo no es de un día fijo de su plan (se puede mover solo esta vez)" : "no se puede") + ".");
+            const dogs = (est.dogs || []).map(x => x && x.id === r.dog.id ? r.dog : x);
+            const paseos = regenerarDesde((est.paseos || []).map(x => { if (!x || x.id !== p.id)
+                return x; const { originalFecha, originalGid, moved } = x, rest = __rest(x, ["originalFecha", "originalGid", "moved"]); return Object.assign(Object.assign({}, rest), { fecha: d.a_fecha, gid: gid || null }); }), migDog(r.dog), r.base, H);
+            return { est: Object.assign(Object.assign(Object.assign({}, est), { paseos, dogs }), (est.mDogs ? { mDogs: dogs.map(migDog) } : {})), ok: true, texto: "Movido el paseo de " + dog.name + " del " + dm + " al " + dn + ", de ahora en más" };
+        }
+        return { est: Object.assign(Object.assign({}, est), { paseos: moverPaseoEn(est.paseos, { pid: p.id, nuevaFecha: d.a_fecha, nuevoGid: gid }) }), ok: true, texto: "Movido el paseo de " + dog.name + " del " + dm + " al " + dn + " (solo esta vez)" };
+    }
+    if (tipo === "paseo_extra") {
+        if (!iaFecha(d.fecha))
+            return no("Paseo de más: falta la fecha.");
+        const dm = iaDm(d.fecha);
+        const u = unPerro("Paseo de más el " + dm);
+        if (u.err)
+            return u.err;
+        const dog = (est.dogs || []).find(x => x && x.id === u.dog.id) || u.dog;
+        const rg = recorridoId(d.recorrido);
+        if (rg.error)
+            return no("Paseo de más de " + dog.name + ": " + rg.error + ".");
+        const c = cobroPaseoSuelto(migDog(dog), rg.id || null, d.fecha);
+        const ind = d.individual ? { hora: String(d.hora || ""), dura: Number(d.dura) || 0 } : null;
+        let args = { dog: migDog(dog), gid: rg.id || null, fecha: d.fecha, ind, id: uid() };
+        if (c.tipo === "suelto") {
+            if (!(Number(d.precio) > 0))
+                return no("Paseo de más de " + dog.name + ": no tiene plan ese día; falta cuánto le cobrás.");
+            args.price = Number(d.precio);
+        }
+        else if (c.tipo === "porPaseo") {
+            if (d.precio != null && d.precio !== "")
+                args.precioOtro = Number(d.precio);
+        }
+        else {
+            if (d.aparte === undefined)
+                return no("Paseo de más de " + dog.name + ": tiene abono; falta decir si se cobra aparte (cuánto) o va incluido.");
+            if (d.aparte) {
+                args.aparte = true;
+                args.extra = Number(d.aparte);
+            }
+        }
+        const r = armarPaseoSuelto(args);
+        if (r.error)
+            return no("Paseo de más de " + dog.name + ": " + r.error);
+        const ch = choquePaseo(est.paseos, r.paseo.dogId, r.paseo.fecha, r.paseo.gid);
+        if (ch.mismo)
+            return no("Paseo de más de " + dog.name + ": " + textoChoque(ch, dog.name, est.gg, d.fecha));
+        const dogs = r.membresia ? conMembresiaSuelta(est.dogs, r) : est.dogs;
+        const cob = c.tipo === "suelto" ? $(args.price) : c.tipo === "porPaseo" ? $(args.precioOtro != null ? args.precioOtro : c.precio) : (args.aparte ? $(args.extra) + " aparte" : "incluido en el abono");
+        return { est: Object.assign(Object.assign(Object.assign({}, est), { paseos: [...(est.paseos || []), r.paseo], dogs }), (est.mDogs && r.membresia ? { mDogs: dogs.map(migDog) } : {})), ok: true, texto: "Paseo de más de " + dog.name + " el " + dm + " (" + cob + (ch.otro ? "; es su segundo paseo del día" : "") + ")" };
     }
     if (tipo === "confirmar_paseos") {
         if (!iaFecha(d.fecha))
@@ -24581,7 +24897,7 @@ function App() {
         if (choquePaseo(paseos, r.paseo.dogId, r.paseo.fecha, r.paseo.gid).mismo)
             return;
         if (r.membresia)
-            setDogs(ds => ds.map(d => d.id === r.paseo.dogId ? Object.assign(Object.assign({}, d), { groups: [...(d.groups || []), r.membresia] }) : d));
+            setDogs(ds => conMembresiaSuelta(ds, r));
         setPaseos(ps => [...ps, r.paseo]);
         setNWalk({ dogId: "", gid: "", fecha: T, price: "", extra: "", aparte: false, precioOtro: null });
         setAddWalk(null);
