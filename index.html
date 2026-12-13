@@ -523,6 +523,9 @@ const AYUDA_MSG = "Hola Matías, te escribo desde PaseoCan. Necesito ayuda con: 
 // 28/10/2026: {saludo} ("Buen día" / "Buenas tardes" / "Buenas noches" según la hora) y "mirar"
 // (el botón de "Para mirar" en Stats, que antes tenía el texto fijo).
 const WA_AGENDA_VIEJO = "Buen día {cliente}! Llego en ";
+// 13/12/2026 (Matías: el domingo el recordatorio decía "lo que quedó pendiente" por la semana que recién empezaba):
+// el comienzo del recordatorio de pago es el dato {intro} ("lo que quedó pendiente" o "lo de esta semana").
+const WA_PAGO_VIEJO = "{saludo} {cliente}! Te paso lo que quedó pendiente 🐾\n\n{deuda}\n\n{alias}\n\n¡Gracias!";
 // "datos" (28/10/2026, pedido de Matías): pedirle al cliente todo lo que se carga en la app salvo
 // nombre y teléfono (que ya los tenés). Se manda desde la ficha del cliente; se edita en Mensajes.
 const WA_TPL_DATOS = "{saludo} {cliente}! Para tener todo a mano por cualquier cosa, ¿me pasás estos datos? 🐾\n\n{faltan}\n\n¡Gracias!";
@@ -973,7 +976,7 @@ const DEFAULT_WA_TPL = { agenda: "{saludo} {cliente}! Llego en ", mirar: "¡Hola
     curso: "{saludo} {cliente}! Te paso el resumen de las clases de {perro} 🎓\n\n{curso}\n\n¡Gracias!",
     segCla: "{saludo} {cliente}! ¿Cómo sigue {perro} después de las clases? ¿Pudieron seguir practicando lo que vimos? Cualquier duda, escribime 🐾",
     opiCla: "{saludo} {cliente}! ¿Cómo ves a {perro} después de las clases? ¿Notaste cambios en casa? Me sirve mucho saberlo para seguir mejorando 🐾\n\n{resena}\n\n¡Gracias!",
-    pago: "{saludo} {cliente}! Te paso lo que quedó pendiente 🐾\n\n{deuda}\n\n{alias}\n\n¡Gracias!",
+    pago: "{saludo} {cliente}! {intro} 🐾\n\n{deuda}\n\n{alias}\n\n¡Gracias!",
     aumento: "{saludo} {cliente}! Te aviso que desde el {fecha} {cambio}\n{descuento}\n¡Gracias por seguir confiando en mí! 🐾",
     acuerdo: "{saludo} {cliente}! Te paso cómo trabajo, así queda todo claro 🐾\n\n{acuerdo}\n\n¿Estás de acuerdo? Respondeme \"Acepto\" 🙌",
     aniversario: "{saludo} {cliente}! Hoy hace {anios} que {perro} es parte de la manada 🎉🐾\n¡Gracias por confiar en mí todo este tiempo!",
@@ -1000,7 +1003,8 @@ const WA_AUMENTO_VIEJO = "{saludo} {cliente}! Te aviso que desde el {fecha} el v
 function conDescuentoTpl(t) { t = String(t || ""); if (t.includes("{descuento}"))
     return t; const i = t.lastIndexOf("\n"); return i >= 0 ? t.slice(0, i) + "\n{descuento}" + t.slice(i) : t + "\n{descuento}"; }
 const tplWa = (waTpl, k) => { const g = waTpl && waTpl[k]; if (k === "agenda" && g === WA_AGENDA_VIEJO)
-    return DEFAULT_WA_TPL.agenda; if (k === "aumento")
+    return DEFAULT_WA_TPL.agenda; if (k === "pago" && g === WA_PAGO_VIEJO)
+    return DEFAULT_WA_TPL.pago; if (k === "aumento")
     return g == null || g === WA_AUMENTO_VIEJO ? DEFAULT_WA_TPL.aumento : conDescuentoTpl(g); return g != null ? g : (DEFAULT_WA_TPL[k] || ""); };
 // Menú de mensajes (28/10/2026): [clave, ícono, nombre, dónde aparece, datos que se pueden meter].
 const WA_MSGS = [
@@ -1023,7 +1027,7 @@ const WA_MSGS = [
     ["renovar", "🔁", "Ofrecer renovar las clases", "La última clase del paquete", ["saludo", "cliente", "perro", "paquete", "trabajado", "propuesta"], "clases"],
     ["opiCla", "⭐", "¿Cómo lo ve?", "Menú de la clase", ["saludo", "cliente", "perro", "resena"], "clases"],
     ["segCla", "🔔", "Seguimiento después del curso", "Agenda > 🔔 Seguimiento, el día que elegiste al terminar el curso", ["saludo", "cliente", "perro"], "clases"],
-    ["pago", "💰", "Recordatorio de pago", "Ficha del cliente, al lado de Cobrar", ["saludo", "cliente", "deuda", "alias"], "cobros"],
+    ["pago", "💰", "Recordatorio de pago", "Ficha del cliente, al lado de Cobrar", ["saludo", "cliente", "intro", "deuda", "alias"], "cobros"],
     ["aumento", "📈", "Aviso de aumento", "WhatsApp de Clientes, siempre: elegís el precio nuevo y desde cuándo", ["saludo", "cliente", "fecha", "cambio", "descuento", "perro", "precio"], "cobros"],
     ["cliente", "👤", "Abrir chat", "Lista de clientes", ["saludo", "cliente", "perro"], "clientes"],
     ["datos", "📋", "Solicitar datos al cliente", "Ficha del cliente y Nuevo cliente: le pide solo lo que falta cargar", ["saludo", "cliente", "perro", "faltan"], "clientes"],
@@ -1157,7 +1161,7 @@ function archivadosDelCliente(waTpl, cid) { const a = waArch(waTpl); return [...
 const WA_SECCIONES = [["paseos", "🐾", "Paseos"], ["estadias", "🏠", "Estadías"], ["clases", "🎓", "Clases"], ["cobros", "💰", "Cobros"], ["clientes", "👤", "Clientes"]];
 // En el editor los datos se ven como [Cliente] en vez de {cliente} (las llaves parecen código).
 // Se guarda siempre con llaves: los backups y los botones no cambian.
-const WA_DATOS = [["saludo", "Saludo"], ["cliente", "Cliente"], ["perro", "Perro"], ["vacuna", "Vacuna"], ["fecha", "Fecha"], ["faltan", "Lo que falta"], ["resumen", "Resumen de la clase"], ["paseo", "Cómo fue el paseo"], ["dia", "Cómo va el día"], ["estadia", "Cómo fue la estadía"], ["resena", "Link de reseña"], ["paquete", "El paquete"], ["trabajado", "Lo trabajado"], ["propuesta", "La propuesta"], ["curso", "Resumen del curso"], ["deuda", "Lo que debe"], ["alias", "Tu alias"], ["precio", "Precio nuevo"], ["cambio", "El precio nuevo"], ["descuento", "Con su descuento"], ["antes", "Precio anterior"], ["anios", "Años"], ["acuerdo", "El acuerdo"], ["cuando", "Cuándo"], ["desde", "Desde"], ["hasta", "Hasta"], ["cobro", "Si se cobra"]];
+const WA_DATOS = [["saludo", "Saludo"], ["cliente", "Cliente"], ["perro", "Perro"], ["vacuna", "Vacuna"], ["fecha", "Fecha"], ["faltan", "Lo que falta"], ["resumen", "Resumen de la clase"], ["paseo", "Cómo fue el paseo"], ["dia", "Cómo va el día"], ["estadia", "Cómo fue la estadía"], ["resena", "Link de reseña"], ["paquete", "El paquete"], ["trabajado", "Lo trabajado"], ["propuesta", "La propuesta"], ["curso", "Resumen del curso"], ["intro", "De qué es (pendiente o de esta semana)"], ["deuda", "Lo que debe"], ["alias", "Tu alias"], ["precio", "Precio nuevo"], ["cambio", "El precio nuevo"], ["descuento", "Con su descuento"], ["antes", "Precio anterior"], ["anios", "Años"], ["acuerdo", "El acuerdo"], ["cuando", "Cuándo"], ["desde", "Desde"], ["hasta", "Hasta"], ["cobro", "Si se cobra"]];
 function tplAVisible(t) { let r = String(t || ""); WA_DATOS.forEach(([k, n]) => { r = r.split("{" + k + "}").join("[" + n + "]"); }); return r; }
 function tplDeVisible(t) { let r = String(t || ""); WA_DATOS.forEach(([k, n]) => { r = r.split("[" + n + "]").join("{" + k + "}"); }); return r; }
 // Mete [Dato] donde está el cursor, con un espacio si quedaría pegado a una letra.
@@ -1191,7 +1195,7 @@ function muestraWa(k, { clients, dogs, guarderias, adiestramiento }) {
     const ej = { paseo: "⏱️ Salimos 1h 10min: 🏃 50min caminando y 🌳 20min en el canil\n🚶 3.1 km\n💧 Hizo pis\n💩 Hizo caca", dia: "🦴 Comió\n💊 Apoquel 08:00 ✓",
         estadia: "📅 Estuvo 3 noches con nosotros (30/10 al 2/11)\n🦴 Comió su comida de siempre: Royal\n\nSe portó bárbaro", resena: "Y si te gustó, me ayudarías un montón dejándome una reseña acá:\nhttps://g.page/r/tu-link",
         paquete: "el paquete de 4 clases", trabajado: "✅ Trabajamos sobre todo: caminar sin tirar y venir al llamado", propuesta: "¿Seguimos? Te propongo otro paquete de 4 clases, los lunes a las 16:30.\nSale $140.000 ($35.000 cada clase).",
-        curso: "🎯 Objetivo: que no tire de la correa\n\n📚 Clase 1 (5/10) 🙂\n✅ caminar sin tirar\n🏠 5 min por día con correa corta", deuda: "🐾 Paseos: $24.000", alias: "Podés transferir a: tu.alias",
+        curso: "🎯 Objetivo: que no tire de la correa\n\n📚 Clase 1 (5/10) 🙂\n✅ caminar sin tirar\n🏠 5 min por día con correa corta", intro: "Te paso lo que quedó pendiente", deuda: "🐾 Paseos: $24.000", alias: "Podés transferir a: tu.alias",
         precio: "$28.000 por semana", cambio: "el valor de Lara pasa a $28.000 por semana.", descuento: "Con tu descuento del 10% vas a pagar $25.200.", antes: "", anios: "3 añitos", fecha: "5/11", cuando: "hoy" };
     if (k === "acuerdo")
         return Object.assign(Object.assign({}, r), { acuerdo: "🐾 Paseos de Lara: lun, mié y vie a las 08:00\n💰 $35.000 por semana, se paga al principio de la semana\n❌ Cancelaciones: avisame con 24 horas de anticipación; si no, se cobra igual.\n🌧️ Lluvia: el paseo se recupera otro día." });
@@ -1624,6 +1628,37 @@ function sobraDespuesDeCerrar(p, dog) {
     const g = (dog.groups || []).find(x => x && isPaseoDeGrupo(p, x));
     return !!(g && g.hasta && p.fecha > g.hasta);
 }
+// guardarPerroEn (13/12/2026): lo que hace Guardar en Editar perro, como función pura (la usa la pantalla y Tu IA).
+// u00 = el perro editado; trPaseos = cambio extra a los paseos (el corte de tarifa); desdeDias = desde cuándo rigen días
+// nuevos. Solo regenera el calendario si cambiaron los días; el recorrido solo reubica (ver los comentarios de la historia
+// de este guardado: Billi 25/11, 27/11). guarderiaRecur, cuidados y ausencias se toman del perro guardado (se editan en vivo).
+function guardarPerroEn({ dogs, paseos, clients }, u00, trPaseos, desdeDias, hoy) {
+    const T = hoy || td();
+    const u0 = conPrimerPeriodo(u00, (((clients || []).find(c => c.id === (u00 && u00.cid)) || {}).descuento) || 0, T);
+    const prev = (dogs || []).find(d => d.id === u0.id);
+    const DD = desdeDias && desdeDias > T ? desdeDias : T;
+    const u = Object.assign(Object.assign({}, u0), { groups: (u0.groups || []).map(g => { if (!g)
+            return g; let r = g; if (g.nuevo) {
+            const { nuevo } = g, x = __rest(g, ["nuevo"]);
+            r = x;
+        } const a = prev && !g.nuevo && (prev.groups || []).find(x => x.id === g.id); return a ? conTramoDias(a, r, DD, T) : r; }) });
+    const schedKey = dog => (dog.groups || []).map(g => g.id + ":" + (g.schedule || []).slice().sort().join(",")).sort().join("|");
+    const recCambio = (u.groups || []).filter(g => { const a = prev && (prev.groups || []).find(x => x.id === g.id); return a && ((a.gid || null) !== (g.gid || null) || JSON.stringify(a.recorridoDia || {}) !== JSON.stringify(g.recorridoDia || {}) || (a.tipo || "") !== (g.tipo || "") || (a.hora || "") !== (g.hora || "") || (Number(a.dura) || 0) !== (Number(g.dura) || 0)); });
+    let ps = paseos || [];
+    if (recCambio.length)
+        ps = recCambio.reduce((acc, g) => reubicarSegunPlan(acc, u.id, g, DD), ps);
+    const scheduleChanged = !prev || schedKey(prev) !== schedKey(u);
+    if (!scheduleChanged && trPaseos)
+        ps = trPaseos(ps);
+    if ((u.groups || []).some(g => g && g.hasta) && ps.some(p => sobraDespuesDeCerrar(p, u)))
+        ps = ps.filter(p => !sobraDespuesDeCerrar(p, u));
+    if (scheduleChanged) {
+        const p2 = trPaseos ? trPaseos(ps) : ps;
+        const uA = Object.assign(Object.assign({}, u), { ausencias: (prev && prev.ausencias) || u.ausencias });
+        ps = regenerarDesde(p2, uA, DD, T);
+    }
+    return { dogs: (dogs || []).map(d => d.id === u.id ? Object.assign(Object.assign({}, u), { guarderiaRecur: d.guarderiaRecur, cuidados: d.cuidados, ausencias: d.ausencias }) : d), paseos: ps };
+}
 function partirGrupoDesde(dogs, paseos, dogId, grpId, desde, cambios, nuevoId) {
     const dog = (dogs || []).find(d => d.id === dogId);
     const grp = dog && (dog.groups || []).find(g => g.id === grpId);
@@ -1644,6 +1679,9 @@ function partirGrupoDesde(dogs, paseos, dogId, grpId, desde, cambios, nuevoId) {
 // perro, si a un grupo con historia le cambiaste el TIPO de cobro o el PRECIO POR PASEO, se pregunta
 // "¿desde cuándo?" y se parte el grupo: antes de esa fecha queda la tarifa anterior (con sus cobros),
 // desde esa fecha la nueva. Los aumentos de abono NO pasan por acá (tienen su historial de precios).
+// opcionesDesdeTarifa (13/12/2026, Matías: "del mes que viene o de este"): atajos del "¿Desde cuándo cambia?" de la
+// tarifa (por paseo o cambio de tipo): hoy, este mes (el 1) y el mes que viene (el 1). La fecha a mano sigue. Pura.
+function opcionesDesdeTarifa(hoy) { const H = hoy || td(); return [[H, "Hoy"], [H.slice(0, 7) + "-01", "Este mes"], [addMos(H.slice(0, 7), 1) + "-01", "El mes que viene"]]; }
 function tarifaTxt(g) {
     const $a = n => "$" + Math.round(Number(n) || 0).toLocaleString("es-AR");
     if (!g)
@@ -2883,8 +2921,8 @@ function proxPeriodoGrp(grp, fecha) {
 //    apilar uno nuevo: el input dispara un onChange por tecla, y antes tipear
 //    "45000" dejaba seis tramos falsos (0, 4, 45, 450, 4500, 45000).
 //    Los tramos anteriores al periodo en curso son historico ya facturado: intactos.
-function setPrecioFijoGrupo(grp, nuevo, desde) {
-    const hoy = td();
+function setPrecioFijoGrupo(grp, nuevo, desde, hoyX) {
+    const hoy = hoyX || td();
     const iniAct = inicioPeriodoGrp(grp, hoy);
     // Grupo VIEJO sin historial (de antes de que existiera, ej. Ciro/Billi): su precio de
     // siempre es fixedAmount. Si no se siembra como tramo base, el cambio lo trataba como
@@ -2899,10 +2937,25 @@ function setPrecioFijoGrupo(grp, nuevo, desde) {
     const previoReal = hist.filter(t => t.desde < iniAct && (t.monto || 0) > 0);
     const esAlta = !previoReal.length;
     const dsd = desde || (esAlta ? iniAct : proxPeriodoGrp(grp, hoy));
-    const base = previoReal;
+    // 13/12/2026: queda todo lo de ANTES de la fecha elegida (también un cambio ya programado, ej. +$3.000 desde la semana
+    // que viene, si el nuevo es desde el mes que viene) y se reemplaza lo de después ("desde este mes" puede arrancar antes
+    // del período en curso: un tramo viejo posterior le ganaba al nuevo).
+    const base = hist.filter(t => t.desde < dsd && (t.monto || 0) > 0);
     const vigenteAntes = base.length ? precioFijo({ historialPrecios: base }, dsd) : null;
     const out = (vigenteAntes === nuevo) ? base : [...base, { desde: dsd, monto: nuevo }];
     return Object.assign(Object.assign({}, grp), { fixedAmount: nuevo, historialPrecios: out });
+}
+// 13/12/2026: la ficha del precio (PrecioFijoEd) recalcula CADA elección sobre el historial con el que se abrió: si
+// fuera sobre lo ya cambiado, elegir "este mes" y después "la semana que viene" dejaba el tramo de este mes. Antes esto
+// vivía adentro del botón y las pruebas no lo veían; ahora el botón solo llama a estas dos.
+function precioFijoOrig(grp) {
+    const g = grp || {};
+    const h = g.historialPrecios || [];
+    return { id: g.id, h: h.length ? h : ((g.fixedAmount || 0) > 0 ? [{ desde: "2020-01-01", monto: g.fixedAmount }] : []), f: g.fixedAmount };
+}
+function precioFijoElegir(orig, grp, monto, desde, hoyX) {
+    const o = orig || precioFijoOrig(grp);
+    return setPrecioFijoGrupo(Object.assign(Object.assign({}, grp), { historialPrecios: o.h, fixedAmount: o.f }), monto, desde, hoyX);
 }
 // repararBaseHistorial: un grupo de abono cuyo historial ARRANCA DESPUÉS de semanas (o
 // meses) ya cobradas perdió su precio anterior (bug de setPrecioFijoGrupo hasta el
@@ -3082,7 +3135,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-13d";
+const APP_VER = "2026-12-13f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -6519,10 +6572,14 @@ function recordatorioPagoVars({ cliente, saludo, paseos, estadias, clases, alias
     const its = [];
     const lineas = (o, suf) => NOM.forEach(([k, n]) => { if (o[k] > 0)
         its.push(n + suf + ": " + $a(o[k])); });
-    let tot;
+    // intro: "lo que quedó pendiente" solo si hay algo atrasado; si todo es del período en curso, "lo de esta semana".
+    const PEND = "Te paso lo que quedó pendiente", SEM = "Te paso lo " + (semana || "de esta semana");
+    let tot, intro = PEND;
     if (!partido) {
         lineas(tots, "");
         tot = sum(tots);
+        if (antes && sum(ant) === 0 && sum(per) > 0)
+            intro = SEM;
     }
     else {
         const q = que === "periodo" || que === "todo" ? que : "vencido";
@@ -6533,8 +6590,9 @@ function recordatorioPagoVars({ cliente, saludo, paseos, estadias, clases, alias
         if (q !== "vencido")
             lineas(per, sPer);
         tot = q === "vencido" ? sum(ant) : q === "periodo" ? sum(per) : sum(tots);
+        intro = q === "vencido" ? PEND : q === "periodo" ? SEM : PEND + " y lo " + (semana || "de esta semana");
     }
-    return { saludo, cliente, deuda: its.join("\n") + (its.length > 1 ? "\n💰 Total: " + $a(tot) : ""), alias: String(alias || "").trim() ? "Podés transferir a: " + String(alias).trim() : "" };
+    return { saludo, cliente, intro, deuda: its.join("\n") + (its.length > 1 ? "\n💰 Total: " + $a(tot) : ""), alias: String(alias || "").trim() ? "Podés transferir a: " + String(alias).trim() : "" };
 }
 // Las 3 opciones para elegir en la vista previa (vacío si no hay vencido Y período a la vez).
 function pagoOpciones(v) {
@@ -7093,6 +7151,12 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-13f", fecha: "13/12/2026", items: [
+            "📅 Aumentos desde el mes que viene (o desde este): en el abono semanal, además de esta semana o la que viene, ahora elegís el mes (arranca la semana que tiene el día 1). En el precio por paseo, atajos de Hoy, Este mes y El mes que viene.",
+            "💲 Tu IA cambia precios y descuentos: \"desde el mes que viene Luna pasa a $40.000\" o \"a Vero ponele 15% de descuento\". Te pregunta desde cuándo, con las mismas opciones que la ficha.",
+            "✋ Lo que mueve plata espera tu OK: \"a Olga no le cobro los $5.000 que faltan\" te aparece como \"Tu IA quiere hacer esto\" con Aplicar y No. Es el mismo \"Descuento o recargo\" de la ficha de Cobros.",
+            "💬 El recordatorio de pago dice \"lo de esta semana\" cuando no hay nada atrasado, en vez de \"lo que quedó pendiente\"."
+        ] },
     { ver: "2026-12-13b", fecha: "13/12/2026", items: [
             "💬 Tu IA te arma los mensajes de WhatsApp: \"mandale el recordatorio de pago a los que me deben\" o \"avisales a los de la mañana que llueve\". Te da un link por cliente: lo tocás y mandás vos (la IA no manda nada sola)."
         ] },
@@ -11693,6 +11757,49 @@ function deshacerBaja(dogs, baja) {
 function seriesConSaldo(adiestramiento, mDogs, cid) {
     return (adiestramiento || []).map(ensureAdiestra).filter(a => a.estado !== "cancelada" && adiestraSaldo(a) > 0).filter(a => { const dog = (mDogs || []).find(d => d.id === a.dogId); return dog && dog.cid === cid; });
 }
+// 13/12/2026 (tanda plata 2): lo que Cobros le pasa al cuadro "Descuento o recargo", como funciones puras, así la ficha y
+// Tu IA usan exactamente lo mismo. estadiasQueDebeCli = las que muestra Cobros (BUG-072); estadiasAjusteCli = esas + las
+// que tocan el período aunque estén pagas; seriesAjusteCli = series con saldo o con descuento (la línea "Ya aplicado").
+function estadiasQueDebeCli(guarderias, mDogs, cid, wk) {
+    const deCli = e => { const dog = (mDogs || []).find(d => d.id === e.dogId); return !!dog && dog.cid === cid; };
+    return (guarderias || []).map(ensureEstadia).filter(e => e.estado !== "cancelada" && deCli(e) && (estadiaEnPeriodo(e, wk.from, wk.to) || (e.estado === "realizada" && fechaEstadia(e) < wk.from && estadiaSaldo(e) > 0)));
+}
+function estadiasAjusteCli(guarderias, mDogs, cid, wk) {
+    const q = estadiasQueDebeCli(guarderias, mDogs, cid, wk);
+    const ids = new Set(q.map(e => e.id));
+    const deCli = e => { const dog = (mDogs || []).find(d => d.id === e.dogId); return !!dog && dog.cid === cid; };
+    return [...q, ...(guarderias || []).map(ensureEstadia).filter(e => !ids.has(e.id) && e.estado !== "cancelada" && (e.desde || "") <= wk.to && (e.hasta || "") >= wk.from && deCli(e))];
+}
+function seriesAjusteCli(adiestramiento, mDogs, cid) { return (adiestramiento || []).map(ensureAdiestra).filter(a => a.estado !== "cancelada" && (adiestraSaldo(a) > 0 || adiestraDescuento(a) > 0)).filter(a => { const dog = (mDogs || []).find(d => d.id === a.dogId); return dog && dog.cid === cid; }); }
+// ajusteDe: los destinos del cuadro para un cliente y un período (lo mismo que arma AjusteUnico con lo que le pasa Cobros).
+function ajusteDe({ cl, wk, paseos, mDogs, ajPeriodo, congeladas, guarderias, adiestramiento, tienePaseos, wBase }) {
+    if (tienePaseos === undefined) {
+        const e = buildClientFinancials([cl], mDogs || [], paseos || [], wk, undefined, congeladas, ajPeriodo)[0];
+        const items = (e && e.items) || [];
+        tienePaseos = items.length > 0;
+        wBase = items.reduce((s, x) => s + x.wCharge, 0);
+    }
+    const clave = cl.id + ":" + wk.from + ":" + wk.to;
+    const apActual = ajPerDe(ajPeriodo, cl.id, wk.from, wk.to);
+    const pasPend = apActual ? ajPeriodoPendiente({ [clave]: apActual }, cl.id, wk.from, wk.to, paseos, mDogs) : 0;
+    const r = destinosAjuste({ tienePaseos, pasPend, pasAplicado: apActual - pasPend, paseosOwed: wBase || 0, ests: estadiasAjusteCli(guarderias, mDogs, cl.id, wk), series: seriesAjusteCli(adiestramiento, mDogs, cl.id), mDogs });
+    return Object.assign(Object.assign({}, r), { clave, apActual, pasPend });
+}
+// guardarAjuste: deja el destino x con el valor TOTAL v (negativo descuento, positivo recargo). Lo que hace "Aplicar" del cuadro. Pura.
+function guardarAjuste({ ajPeriodo, guarderias, adiestramiento }, { x, v, clave, apActual, pasPend }) {
+    if (x.tipo === "paseos") {
+        const n = Object.assign({}, (ajPeriodo || {}));
+        const nv = nuevoAjustePaseos(apActual, pasPend, v, x.max);
+        if (!nv)
+            delete n[clave];
+        else
+            n[clave] = nv;
+        return { ajPeriodo: n, guarderias, adiestramiento };
+    }
+    const d = v < 0 ? Math.min(-v, x.max) : 0, rc = v > 0 ? v : 0;
+    const upd = y => y.id === x.id ? Object.assign(Object.assign({}, y), { descuento: d || undefined, recargo: rc || undefined }) : y;
+    return x.tipo === "est" ? { ajPeriodo, guarderias: (guarderias || []).map(upd), adiestramiento } : { ajPeriodo, guarderias, adiestramiento: (adiestramiento || []).map(upd) };
+}
 // estadoCobroCliente: lo que muestra la ficha del cliente. paseos = lo mismo que su tarjeta en Cobros
 // esta semana (null si no tiene paseos); clases = lo pendiente de sus series (igual que Cobros → Clases).
 // ── quienTeDebe (26/10/2026, opción A de Matías) ──────────────────────────────
@@ -13470,13 +13577,34 @@ function PreciosBox({ grp, onChange, habitual }) {
 // En un AUMENTO sobre un grupo que ya tenia precio, lo elige el paseador: puede que
 // la semana en curso ya la haya cobrado al precio viejo, y solo el sabe eso.
 // Por defecto arranca el periodo SIGUIENTE, que es el que no toca nada ya cobrado.
+// opcionesDesdePrecio (13/12/2026, Matías: "que tenga la opción de rige a partir del mes que viene o de este, como está en
+// semana"): los botones de "Desde cuándo rige". Mensual: este mes / el que viene. Semanal: esta semana / la que viene y
+// además este mes / el que viene = la semana que tiene el día 1 (elegido por Matías). Sin repetidos, en orden. Pura.
+function opcionesDesdePrecio(grp, hoy) {
+    const H = hoy || td();
+    const ini = inicioPeriodoGrp(grp, H), prox = proxPeriodoGrp(grp, H);
+    if (grp && grp.billingType === "fijo_mensual")
+        return [[ini, "Este mes"], [prox, "El mes que viene"]];
+    const m0 = wkRange(H.slice(0, 7) + "-01").from, m1 = wkRange(addMos(H.slice(0, 7), 1) + "-01").from;
+    const out = [];
+    [[m0, "Este mes"], [ini, "Esta semana"], [prox, "La semana que viene"], [m1, "El mes que viene"]].forEach(([v, l]) => { const x = out.find(o => o[0] === v); if (x)
+        x[1] = x[1] + " / " + l.toLowerCase();
+    else
+        out.push([v, l]); });
+    return out.sort((a, b) => a[0].localeCompare(b[0]));
+}
 function PrecioFijoEd({ grp, onChange, unidad, extra, compacto }) {
     const hoy = td();
     const iniAct = inicioPeriodoGrp(grp, hoy);
     const prox = proxPeriodoGrp(grp, hoy);
-    const previoReal = (grp.historialPrecios || []).filter(t => t.desde < iniAct && (t.monto || 0) > 0);
+    // 13/12/2026: cada elección se calcula sobre el historial CON EL QUE SE ABRIÓ (si no, elegir "este mes" y después "la
+    // semana que viene" dejaba el tramo de este mes). Un grupo viejo sin historial arranca con su precio de siempre.
+    const orig = useRef(null);
+    if (!orig.current || orig.current.id !== grp.id)
+        orig.current = precioFijoOrig(grp);
+    const previoReal = orig.current.h.filter(t => t.desde < iniAct && (t.monto || 0) > 0);
     const esAlta = !previoReal.length;
-    const montoPrevio = previoReal.length ? previoReal[previoReal.length - 1].monto : 0;
+    const montoPrevio = previoReal.length ? precioFijo({ historialPrecios: previoReal }, hoy) : 0;
     const [desdeSel, setDesdeSel] = useState(prox);
     const cambio = !esAlta && (grp.fixedAmount || 0) > 0 && (grp.fixedAmount || 0) !== montoPrevio;
     const fmtF = f => { const d = new Date(f + "T12:00:00"); return DAYS[d.getDay()] + " " + p2(d.getDate()) + "/" + p2(d.getMonth() + 1); };
@@ -13486,15 +13614,15 @@ function PrecioFijoEd({ grp, onChange, unidad, extra, compacto }) {
         React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "stretch", flexWrap: "wrap" } },
             React.createElement("div", { style: Object.assign(Object.assign({ position: "relative" }, (compacto ? { flex: "1 1 96px" } : { flex: 1 })), { minWidth: 0 }) },
                 compacto && React.createElement("span", { style: { position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 15, fontWeight: 800, color: C.mut, pointerEvents: "none" } }, "$"),
-                React.createElement("input", { type: "number", className: "pc-grp-precio", value: grp.fixedAmount || "", placeholder: unidad === "mes" ? "ej: 120000" : "ej: 40000", onChange: e => onChange(setPrecioFijoGrupo(grp, numInt(e.target.value), esAlta ? undefined : desdeSel)), style: Object.assign(Object.assign({}, INP), (compacto ? { fontSize: 16, fontWeight: 800, paddingLeft: 24, paddingRight: 6, height: "100%" } : {})) })),
+                React.createElement("input", { type: "number", className: "pc-grp-precio", value: grp.fixedAmount || "", placeholder: unidad === "mes" ? "ej: 120000" : "ej: 40000", onChange: e => onChange(precioFijoElegir(orig.current, grp, numInt(e.target.value), esAlta ? undefined : desdeSel)), style: Object.assign(Object.assign({}, INP), (compacto ? { fontSize: 16, fontWeight: 800, paddingLeft: 24, paddingRight: 6, height: "100%" } : {})) })),
             extra),
         !compacto && grp.fixedAmount > 0 && React.createElement("div", { style: { fontSize: 12, color: C.grn, marginTop: 4 } }, $(grp.fixedAmount) + (unidad === "mes" ? " por mes" : " por semana")),
         cambio && (React.createElement("div", { style: { marginTop: 10, background: C.cl, borderRadius: 10, padding: 10, border: "1px solid " + C.bdr } },
             React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.txt, marginBottom: 6 } }, "Desde cuando rige " + $(grp.fixedAmount || 0)),
-            React.createElement("div", { style: { display: "flex", gap: 6 } }, [[iniAct, unidad === "mes" ? "Este mes" : "Esta semana"], [prox, unidad === "mes" ? "El mes que viene" : "La semana que viene"]].map(([val, lbl]) => (React.createElement("button", { key: val, onClick: () => { setDesdeSel(val); onChange(setPrecioFijoGrupo(grp, grp.fixedAmount || 0, val)); }, style: { flex: 1, padding: "8px 6px", borderRadius: 10, border: "1.5px solid " + (desdeSel === val ? C.grn : C.bdr), fontSize: 12, fontWeight: 700, cursor: "pointer", background: desdeSel === val ? C.grn + "22" : "transparent", color: desdeSel === val ? C.grn : C.mut } },
+            React.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, opcionesDesdePrecio(grp, hoy).map(([val, lbl]) => (React.createElement("button", { key: val, className: "pc-precio-desde", "data-v": val, onClick: () => { setDesdeSel(val); onChange(precioFijoElegir(orig.current, grp, grp.fixedAmount || 0, val)); }, style: { flex: "1 1 40%", padding: "8px 6px", borderRadius: 10, border: "1.5px solid " + (desdeSel === val ? C.grn : C.bdr), fontSize: 12, fontWeight: 700, cursor: "pointer", background: desdeSel === val ? C.grn + "22" : "transparent", color: desdeSel === val ? C.grn : C.mut } },
                 React.createElement("div", null, lbl),
                 React.createElement("div", { style: { fontSize: 12, fontWeight: 600, opacity: .8 } }, fmt(val)))))),
-            React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6 } }, desdeSel === iniAct ? ("Se revalua " + (unidad === "mes" ? "el mes" : "la semana") + " en curso. Si ya lo cobraste al precio viejo, va a figurar una diferencia.") : ("Lo ya cobrado no se toca.")))),
+            React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6 } }, desdeSel < prox ? ((unidad === "mes" ? "Se revalúa el mes en curso" : "Se revalúa desde el " + fmtF(desdeSel)) + ". Si ya lo cobraste al precio viejo, va a figurar una diferencia.") : ("Lo ya cobrado no se toca.")))),
         React.createElement(HistorialPrecios, { grp: grp, unidad: unidad })));
 }
 // alta: formulario "Nuevo perro" (sin "Grupo global"). abiertoIni: arranca desplegado.
@@ -17193,38 +17321,31 @@ function AjusteUnico({ cl, wk, paseos, mDogs, ajPeriodo, setAjPeriodo, tienePase
     // a 0. Lo cargado queda en la lista "Ajustes cargados" (con ✕ para quitarlo); cargar otro SE SUMA. Lo ya
     // usado en un cobro queda en "Ya aplicado" (sin ✕). Cada ajuste va a su destino: paseos del período
     // (ajPeriodo), una estadía o una serie de clases (su descuento / recargo).
-    const apActual = ajPerDe(ajPeriodo, cl.id, wk.from, wk.to);
+    const AJ = ajusteDe({ cl, wk, paseos, mDogs, ajPeriodo, tienePaseos, wBase, guarderias: ajEsts, adiestramiento: ajSeries });
+    const apActual = AJ.apActual;
     const [apSigno, setApSigno] = useState(-1);
     const [ajAbierto, setAjAbierto] = useState(false);
     const [ajDest, setAjDest] = useState(null);
     const [monto, setMonto] = useState("");
     const [conf, setConf] = useState(null);
-    const claveAP = cl.id + ":" + wk.from + ":" + wk.to;
     // Solo la clave de ESTE período (en Mes, los ajustes cargados por semana no se editan acá).
-    const pasPend = apActual ? ajPeriodoPendiente({ [claveAP]: apActual }, cl.id, wk.from, wk.to, paseos, mDogs) : 0;
-    const { destinos, aplicados } = destinosAjuste({ tienePaseos, pasPend, pasAplicado: apActual - pasPend, paseosOwed: wBase, ests: ajEsts, series: ajSeries, mDogs });
+    const claveAP = AJ.clave, pasPend = AJ.pasPend;
+    const { destinos, aplicados } = AJ;
     if (!destinos.length && !aplicados.length)
         return null;
     const nomPaseos = periodoLbl === "mes" ? ("Paseos de " + MESES[Number(wk.from.slice(5, 7)) - 1]) : ("Paseos de la semana del " + Number(wk.from.slice(8, 10)) + "/" + Number(wk.from.slice(5, 7)));
     const nom = x => x.tipo === "paseos" ? nomPaseos : x.l;
     const dest = destinos.find(x => x.k === ajDest) || destinos.slice().sort((a, b) => b.max - a.max)[0] || null;
     // guardar(x,v): deja el destino x con el valor TOTAL v (negativo descuento, positivo recargo).
+    // Estadía / clases: descuento (con tope en lo que falta pagar) o recargo; nunca los dos (guardarAjuste, igual que Tu IA).
     const guardar = (x, v) => {
-        if (x.tipo === "paseos") {
-            setAjPeriodo && setAjPeriodo(m => { const n = Object.assign({}, (m || {})); const nv = nuevoAjustePaseos(apActual, pasPend, v, x.max); if (!nv)
-                delete n[claveAP];
-            else
-                n[claveAP] = nv; return n; });
-        }
-        // Estadía / clases: descuento (con tope en lo que falta pagar) o recargo; nunca los dos.
-        else {
-            const d = v < 0 ? Math.min(-v, x.max) : 0, r = v > 0 ? v : 0;
-            const upd = y => y.id === x.id ? Object.assign(Object.assign({}, y), { descuento: d || undefined, recargo: r || undefined }) : y;
-            if (x.tipo === "est")
-                setGuarderias && setGuarderias(gs => (gs || []).map(upd));
-            else
-                setAdiestramiento && setAdiestramiento(as => (as || []).map(upd));
-        }
+        const g = o => guardarAjuste(o, { x, v, clave: claveAP, apActual, pasPend });
+        if (x.tipo === "paseos")
+            setAjPeriodo && setAjPeriodo(m => g({ ajPeriodo: m }).ajPeriodo);
+        else if (x.tipo === "est")
+            setGuarderias && setGuarderias(gs => g({ guarderias: gs }).guarderias);
+        else
+            setAdiestramiento && setAdiestramiento(as => g({ adiestramiento: as }).adiestramiento);
     };
     const val = Math.abs(parseInt(monto, 10) || 0);
     const libreDesc = libreDescAjuste(dest);
@@ -17659,20 +17780,15 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
     // (quienTeDebe): las del período + las realizadas de antes con saldo. Antes solo se ofrecían las que
     // tocaban la semana: una estadía vieja con saldo figuraba como deuda pero "Cobrar" abría "Adelanto de
     // paseos" (Amalia, Roque 22-24/10). Las que tocan la semana se siguen mostrando (aunque estén pagas).
-    const estadiaDeCli = (e, cid) => { const dog = mDogs.find(d => d.id === e.dogId); return !!dog && dog.cid === cid; };
-    const estadiasQueDebe = cid => (guarderias || []).map(ensureEstadia).filter(e => e.estado !== "cancelada" && estadiaDeCli(e, cid) && (estadiaEnPeriodo(e, wk.from, wk.to) || (e.estado === "realizada" && fechaEstadia(e) < wk.from && estadiaSaldo(e) > 0)));
-    const estadiasDeCliente = cid => {
-        const q = estadiasQueDebe(cid);
-        const ids = new Set(q.map(e => e.id));
-        return [...q, ...(guarderias || []).map(ensureEstadia).filter(e => !ids.has(e.id) && e.estado !== "cancelada" && (e.desde || "") <= wk.to && (e.hasta || "") >= wk.from && estadiaDeCli(e, cid))];
-    };
+    const estadiasQueDebe = cid => estadiasQueDebeCli(guarderias, mDogs, cid, wk);
+    const estadiasDeCliente = cid => estadiasAjusteCli(guarderias, mDogs, cid, wk);
     // Deuda de estadía de un cliente (suma del saldo de sus estadías del período). Fuente única para no repetir el reduce.
     const deudaEstadiaCliente = cid => estadiasQueDebe(cid).reduce((s, e) => s + estadiaPendiente(e), 0);
     // Adiestramiento (S9 v2): series activas con saldo>0 del cliente (cobro por caja, no
     // atado al período). NO toca calcCobro ni estadías.
     const seriesDeCliente = cid => seriesConSaldo(adiestramiento, mDogs, cid);
     // Para el ajuste: también las series ya saldadas con descuento (la línea "Ya aplicado").
-    const seriesDeClienteTodas = cid => (adiestramiento || []).map(ensureAdiestra).filter(a => a.estado !== "cancelada" && (adiestraSaldo(a) > 0 || adiestraDescuento(a) > 0)).filter(a => { const dog = mDogs.find(d => d.id === a.dogId); return dog && dog.cid === cid; });
+    const seriesDeClienteTodas = cid => seriesAjusteCli(adiestramiento, mDogs, cid);
     // Señas (adelantos) en mano de un cliente por sus estadías programadas del período. Informativo.
     const senasCliente = cid => senasRecibidasDetalle(guarderias, wk.from, wk.to).filter(x => { const dog = mDogs.find(d => d.id === x.dogId); return dog && dog.cid === cid; }).reduce((s, x) => s + x.monto, 0);
     const routeCobro = (entry, info) => {
@@ -19037,43 +19153,11 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
         setTarifaQ(null);
         guardarPerro(r.dog, ps => aplicarTarifaDesde(editD, prev, ps, cambios, desde, idN).paseos);
     };
+    // 13/12/2026: lo que hace Guardar en Editar perro vive en guardarPerroEn (pura), así Tu IA guarda igual.
     const guardarPerro = (u00, trPaseos, desdeDias) => {
-        const u0 = conPrimerPeriodo(u00, ((clients.find(c => c.id === (u00 && u00.cid)) || {}).descuento) || 0, td());
-        const prev = dogs.find(d => d.id === u0.id);
-        const DD = desdeDias && desdeDias > td() ? desdeDias : td();
-        // Días cambiados desde una fecha futura: el plan recuerda cómo era hasta el día antes (conTramoDias).
-        let u = Object.assign(Object.assign({}, u0), { groups: (u0.groups || []).map(g => { if (!g)
-                return g; let r = g; if (g.nuevo) {
-                const { nuevo } = g, x = __rest(g, ["nuevo"]);
-                r = x;
-            } const a = prev && !g.nuevo && (prev.groups || []).find(x => x.id === g.id); return a ? conTramoDias(a, r, DD, td()) : r; }) });
-        // Solo se borra y regenera el calendario de paseos si el horario (grupos/schedule)
-        // del perro realmente cambió. Antes se hacía en CADA guardado sin importar qué
-        // campo se tocara (notas, raza, fecha de nacimiento, "cliente desde", etc.) — eso
-        // borraba paseos movidos manualmente (moved/originalFecha) y overrides de
-        // dirección (pickAddrId/dropAddrId) por editar cualquier cosa del perfil, aunque
-        // no tuviera nada que ver con el horario. Bug real reportado por Matías (perro
-        // "Billi", movido de viernes a martes, revirtió solo al editar "Cliente desde").
-        // 25/11/2026: el recorrido (gid / recorridoDia) ya no regenera: solo reubica los paseos que vienen (reubicarSegunPlan).
-        const schedKey = dog => (dog.groups || []).map(g => g.id + ":" + (g.schedule || []).slice().sort().join(",")).sort().join("|");
-        const recCambio = (u.groups || []).filter(g => { const a = prev && (prev.groups || []).find(x => x.id === g.id); return a && ((a.gid || null) !== (g.gid || null) || JSON.stringify(a.recorridoDia || {}) !== JSON.stringify(g.recorridoDia || {}) || (a.tipo || "") !== (g.tipo || "") || (a.hora || "") !== (g.hora || "") || (Number(a.dura) || 0) !== (Number(g.dura) || 0)); });
-        if (recCambio.length)
-            setPaseos(ps => recCambio.reduce((acc, g) => reubicarSegunPlan(acc, u.id, g, DD), ps));
-        const scheduleChanged = !prev || schedKey(prev) !== schedKey(u);
-        if (!scheduleChanged && trPaseos)
-            setPaseos(trPaseos);
-        if ((u.groups || []).some(g => g && g.hasta))
-            setPaseos(ps => ps.some(p => sobraDespuesDeCerrar(p, u)) ? ps.filter(p => !sobraDespuesDeCerrar(p, u)) : ps);
-        if (scheduleChanged) {
-            // Los paseos sueltos (p.manual) se conservan: no salen del horario, no hay que regenerarlos
-            // (antes cambiar los días de un perro borraba también sus paseos sueltos futuros).
-            // 27/11/2026: desde la fecha elegida (no desde hoy); quedan los movidos a mano y lo que ya tiene plata (regenerarDesde).
-            setPaseos(ps0 => { const ps = trPaseos ? trPaseos(ps0) : ps0; const uA = Object.assign(Object.assign({}, u), { ausencias: (prev && prev.ausencias) || u.ausencias }); return regenerarDesde(ps, uA, DD); });
-        }
-        // guarderiaRecur y cuidados se editan EN VIVO desde el modal de estadía (que se puede abrir
-        // con la ficha abierta). El borrador de la ficha los tiene viejos: se toman del perro actual
-        // para no pisar una serie recién editada.
-        setDogs(ds => ds.map(d => d.id === u.id ? Object.assign(Object.assign({}, u), { guarderiaRecur: d.guarderiaRecur, cuidados: d.cuidados, ausencias: d.ausencias }) : d));
+        const T = td();
+        setPaseos(ps => guardarPerroEn({ dogs, paseos: ps, clients }, u00, trPaseos, desdeDias, T).paseos);
+        setDogs(ds => guardarPerroEn({ dogs: ds, paseos, clients }, u00, null, desdeDias, T).dogs);
         setEditD(null);
     };
     // Formulario "Nuevo perro" (orden 25/10/2026): arriba lo que hace falta para darlo de alta
@@ -20003,6 +20087,9 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
                         React.createElement("br", null),
                         "Ahora: " + c.despues))),
                     React.createElement("div", { style: { fontSize: 13, color: C.mut, lineHeight: 1.45, marginBottom: 10 } }, "Los paseos de antes de esa fecha quedan con la tarifa anterior (como se cobraron). Desde esa fecha, la nueva."),
+                    React.createElement("div", { id: "pc-tarifa-rapido", style: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 } }, opcionesDesdeTarifa(td()).map(([v, l]) => React.createElement("button", { key: l, className: "pc-tarifa-op", "data-v": v, onClick: () => setTarifaQ(q => (Object.assign(Object.assign({}, q), { desde: v }))), style: { flex: "1 1 30%", padding: "8px 6px", borderRadius: 10, border: "1.5px solid " + (tarifaQ.desde === v ? C.grn : C.bdr), background: tarifaQ.desde === v ? C.grn + "22" : "transparent", color: tarifaQ.desde === v ? C.grn : C.mut, fontSize: 12, fontWeight: 700, cursor: "pointer" } },
+                        React.createElement("div", null, l),
+                        React.createElement("div", { style: { fontSize: 12, fontWeight: 600, opacity: .8 } }, v.slice(8, 10) + "/" + v.slice(5, 7))))),
                     React.createElement("label", { style: LBL }, "Desde el"),
                     React.createElement("input", { id: "pc-tarifa-fecha", type: "date", value: tarifaQ.desde, onChange: e => setTarifaQ(q => (Object.assign(Object.assign({}, q), { desde: e.target.value }))), style: INP }),
                     corrida && React.createElement("div", { id: "pc-tarifa-corrida", style: { fontSize: 12, color: C.amb, marginTop: -6, marginBottom: 8, lineHeight: 1.4 } }, "El abono va por " + (unidadCorte(gA, gD) === "mes" ? "mes entero" : "semana entera") + ": el cambio arranca el " + dmy(ef) + "."),
@@ -22545,22 +22632,22 @@ const SURVEY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 1 encuesta por semana, se
 const IA_MCP_URL = SUPA_URL + "/functions/v1/mcp";
 const IA_APPS = [
     { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, chrome: true, link: "https://chatgpt.com/settings/plugins-settings", borrar: "En Complementos, tocá PaseoCan y elegí Eliminar.",
-        req: "Anda hasta en la cuenta gratis. Desde el celu: abrilo en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de ChatGPT no está).",
+        req: "Necesita ChatGPT Plus o superior (en la cuenta gratis no aparece la opción). Desde el celu: abrilo en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de ChatGPT no está).",
         pasos: ["Abrir ChatGPT te lleva a Complementos (si no: Perfil > Configuración > Complementos). Tocá Explorar catálogo y arriba Agregar > Agregar servidor MCP personalizado.", "Nombre PaseoCan, dejá URL del servidor y pegá la dirección, Autenticación OAuth. Marcá Entiendo y quiero continuar y tocá Crear como complemento.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, chrome: true, link: "https://gemini.google.com/customize/connectors", borrar: "En Conectores, tocá PaseoCan y elegí Quitar o Eliminar.",
-        req: "Con tu cuenta personal de Google. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
-        pasos: ["Abrir Gemini te lleva a Conectores (si rebota: abrí Chrome y escribí arriba gemini.google.com/customize/connectors). Agregá un conector personalizado y pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+        req: "Con tu cuenta personal de Google y la Actividad de Gemini prendida. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
+        pasos: ["Abrir Gemini te lleva a Conectores / Apps conectadas (si rebota: abrí Chrome y escribí arriba gemini.google.com/customize/connectors). En Apps personalizadas tocá Agregar una app personalizada y pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "copilot", nom: "Copilot", ic: "🔵", puede: false,
         req: "Copilot todavía no deja conectar apps propias. Si usás otra de esta lista, conectá esa." },
     { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors", borrar: "En Conectores, tocá los tres puntitos de PaseoCan y elegí Eliminar.",
-        req: "Anda hasta en la cuenta gratis. Se agrega desde la compu o desde claude.ai en el navegador (en la app del celu no se puede agregar; después sí se usa).",
+        req: "Anda hasta en la cuenta gratis (en la gratis, solo un conector personalizado: si ya tenés otro, sacalo primero). Se agrega desde la compu o desde claude.ai en el navegador (en la app del celu no se puede agregar; después sí se usa).",
         pasos: ["Tocá Agregar > Agregar conector personalizado (Add custom connector).", "Nombre PaseoCan, pegá la dirección y tocá Agregar, después Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Se puede agregar desde la app del celu.",
         pasos: ["Abrir Grok te lleva a Conectores. Bajá hasta el final y en Conector personalizado tocá Agrega tu propio conector personalizado (en inglés: Custom).", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Gratis, de Mistral (Francia). Se agrega desde chat.mistral.ai en Chrome.",
-        pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia > Conectores). Tocá Nuevo conector > Añadir conector personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+        pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia o Contexto > Conectores). Tocá + Agregar conector y arriba la pestaña Conector MCP personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
 ];
 // 13d (13/12/2026, Matías: "ya son dos que cambiaron la dirección"): los links, requisitos, pasos y "cómo borrarlo" de
 // cada IA también viven en la nube (tabla ia_apps_conf, la lee cualquiera). Si una IA cambia algo se corrige ahí y le
@@ -22949,7 +23036,9 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste"];
+// Los que mueven plata a ciegas quedan esperando que el paseador toque Aplicar (13/12/2026, Matías: "Aplicar / No para lo grande").
+const IA_CONFIRMA = ["ajuste"];
 const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 const iaFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
 // Día (Argentina) en que la IA anotó el pedido: el primer período se calcula desde lo acordado, aunque la app se abra después.
@@ -22992,8 +23081,13 @@ function iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg
             return;
         try {
             const it = mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, partes: {}, routes: [], gg: [], edgeMemory: {}, ec: ecs[c.id], T: H, saludo: "{saludo}" }).find(x => x.id === "pago");
-            if (it && it.texto)
-                out.push({ cliente: c.name, texto: it.texto });
+            if (it && it.texto) {
+                const pv = pagoVarsDeEc(ecs[c.id], H);
+                const N = x => Math.max(0, Math.round(Number(x) || 0));
+                const tot = N(pv.paseos) + N(pv.estadias) + N(pv.clases);
+                const atr = Math.min(tot, N(pv.antes.paseos) + N(pv.antes.estadias) + N(pv.antes.clases));
+                out.push({ cliente: c.name, texto: it.texto, es: atr > 0 ? "atrasado" : "esta_semana", atrasado: atr, esta_semana: tot - atr });
+            }
         }
         catch (e) { }
     });
@@ -23516,6 +23610,132 @@ function aplicarPedidoIA(est, ped, hoy) {
         const fm = n => "$" + Math.round(n).toLocaleString("es-AR");
         const tx = g2 === cand.g ? "completo (" + fm(x.completo) + ")" : d.cobro === "proporcional" ? fm(x.proporcional) + " (proporcional, " + x.quedan + " de " + x.tot + " paseos)" : fm(Number(d.monto) || 0);
         return { est: Object.assign(Object.assign(Object.assign({}, est), { dogs }), (est.mDogs ? { mDogs: (est.mDogs || []).map(y => y && y.id === dog.id ? Object.assign(Object.assign({}, y), { groups: (y.groups || []).map(g => g.id === cand.g.id ? g2 : g) }) : y) } : {})), ok: true, texto: dog.name + ": " + per + " se cobra " + tx };
+    }
+    // 13/12/2026 (tanda plata, parte 1). descuento_cliente: el "Descuento permanente (%)" de Editar cliente (setClients con
+    // numPct, lo mismo que el campo). Rige para todo lo que se calcula con él, igual que cambiarlo en la ficha.
+    if (tipo === "descuento_cliente") {
+        const cq = iaNorm(d.cliente);
+        const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === cq);
+        if (!cs.length)
+            return no("Descuento de " + (d.cliente || "?") + ": no encontré ese cliente.");
+        if (cs.length > 1)
+            return no("Descuento de " + d.cliente + ": hay más de un cliente con ese nombre.");
+        const v = Number(d.porcentaje);
+        if (d.porcentaje == null || d.porcentaje === "" || isNaN(v) || v < 0 || v > 100)
+            return no("Descuento de " + cs[0].name + ": el porcentaje tiene que ir de 0 a 100.");
+        const cl = cs[0], nv = numPct(v), ant = Number(cl.descuento) || 0;
+        if (nv === ant)
+            return no("Descuento de " + cl.name + ": ya tiene " + ant + "%.");
+        return { est: Object.assign(Object.assign({}, est), { clients: (est.clients || []).map(c => c && c.id === cl.id ? Object.assign(Object.assign({}, c), { descuento: nv }) : c) }), ok: true, texto: "Descuento de " + cl.name + ": " + ant + "% → " + nv + "%" };
+    }
+    // precio: el precio de un plan, como lo guarda Editar perro (guardarPerroEn). Abono: setPrecioFijoGrupo con los mismos
+    // "Desde cuándo rige" de la ficha (opcionesDesdePrecio): desde = esta (semana o mes) | proxima | este_mes | mes_que_viene.
+    // Por paseo: el campo de precio y, si ya tiene paseos hechos, el "¿Desde cuándo cambia?" de la ficha (aplicarTarifaDesde):
+    // desde = hoy | este_mes | mes_que_viene | AAAA-MM-DD (sin historia cambia directo, como la ficha).
+    if (tipo === "precio") {
+        const r = iaPerros(mDogs, est.clients, [d.perro], d.cliente);
+        if (r.dobles.length)
+            return no("Precio: hay más de un perro llamado " + d.perro + ".");
+        if (!r.perros.length)
+            return no("Precio: no encontré a " + (d.perro || "ese perro") + ".");
+        const dog = r.perros[0];
+        const m = Math.round(Number(d.monto));
+        if (!(m > 0))
+            return no("Precio de " + dog.name + ": falta el monto.");
+        let planes = (dog.groups || []).filter(g => g && !g.suelto && !(g.hasta && g.hasta < H) && (esGrupoAbono(g) || g.billingType === "por_paseo"));
+        if (d.recorrido) {
+            const nom = g => { const x = (est.gg || []).find(y => y && y.id === g.gid); return iaNorm((x && x.name) || g.name || ""); };
+            planes = planes.filter(g => nom(g) === iaNorm(d.recorrido));
+        }
+        if (!planes.length)
+            return no("Precio de " + dog.name + ": no tiene un plan con precio" + (d.recorrido ? " en " + d.recorrido : "") + ". Cargalo desde su ficha.");
+        if (planes.length > 1)
+            return no("Precio de " + dog.name + ": tiene más de un plan; decime de qué recorrido.");
+        const g = planes[0];
+        const prevDog = (est.dogs || []).find(y => y && y.id === dog.id);
+        const pg = prevDog && (prevDog.groups || []).find(x => x && x.id === g.id);
+        if (!pg)
+            return no("Precio de " + dog.name + ": no encontré su plan guardado.");
+        const conPlan = gx => (Object.assign(Object.assign({}, prevDog), { groups: (prevDog.groups || []).map(x => x && x.id === g.id ? gx : x) }));
+        const guardar = (nd, tr) => {
+            const o = guardarPerroEn({ dogs: est.dogs, paseos: est.paseos, clients: est.clients }, nd, tr, null, H);
+            const md = o.dogs.map(migDog);
+            return Object.assign(Object.assign(Object.assign({}, est), { dogs: o.dogs, paseos: o.paseos }), (est.mDogs ? { mDogs: md } : {}));
+        };
+        if (g.billingType === "por_paseo") {
+            const ant = Number(g.unitPrice) || 0;
+            if (ant === m)
+                return no("Precio de " + dog.name + ": ya es " + $(m) + " por paseo.");
+            const nd = conPlan(Object.assign(Object.assign({}, pg), { unitPrice: m }));
+            const cambios = cambiosDeTarifa(prevDog, nd, est.paseos, H);
+            if (!cambios.length)
+                return { est: guardar(nd, null), ok: true, texto: "Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + " por paseo" };
+            const op = opcionesDesdeTarifa(H);
+            const desde = d.desde === "hoy" ? op[0][0] : d.desde === "este_mes" ? op[1][0] : d.desde === "mes_que_viene" ? op[2][0] : iaFecha(d.desde) ? d.desde : null;
+            if (!desde)
+                return no("Precio de " + dog.name + ": ya tiene paseos hechos; decime desde cuándo cambia (hoy, este mes o el mes que viene).");
+            const nid = "ng" + uid();
+            const idN = i => nid + (i ? "_" + i : "");
+            const t = aplicarTarifaDesde(nd, prevDog, est.paseos, cambios, desde, idN, H);
+            return { est: guardar(t.dog, ps => aplicarTarifaDesde(nd, prevDog, ps, cambios, desde, idN, H).paseos), ok: true, texto: "Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + " por paseo, desde el " + iaDm(desde) };
+        }
+        const men = g.billingType === "fijo_mensual", iniAct = inicioPeriodoGrp(g, H), prox = proxPeriodoGrp(g, H);
+        const h0 = pg.historialPrecios || [];
+        const seed = h0.length ? h0 : ((pg.fixedAmount || 0) > 0 ? [{ desde: "2020-01-01", monto: pg.fixedAmount }] : []);
+        const esAlta = !seed.some(t => t.desde < iniAct && (t.monto || 0) > 0);
+        const ant = precioFijo(g, H) || g.fixedAmount || 0;
+        const ops = opcionesDesdePrecio(g, H);
+        const mesIni = ops[0][0], mesProx = ops[ops.length - 1][0];
+        const desde = esAlta ? undefined : d.desde === "esta" ? iniAct : d.desde === "este_mes" ? (men ? iniAct : mesIni) : d.desde === "mes_que_viene" ? (men ? prox : mesProx) : prox;
+        if (ant === m && !esAlta)
+            return no("Precio de " + dog.name + ": ya es " + $(m) + (men ? " por mes." : " por semana."));
+        const g2 = setPrecioFijoGrupo(Object.assign(Object.assign({}, pg), { historialPrecios: seed }), m, desde, H);
+        const lbl = (ops.find(o => o[0] === desde) || [null, men ? "El mes que viene" : "La semana que viene"])[1].toLowerCase();
+        const yaCobrado = desde != null && desde < prox && (est.paseos || []).some(p => p && p.dogId === dog.id && p.fecha >= desde && p.fecha < prox && (Number(p.pa) || 0) > 0);
+        return { est: guardar(conPlan(g2), null), ok: true, texto: "Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + (men ? " por mes" : " por semana") + ", desde " + lbl + " (" + iaDm(desde || iniAct) + ")" + (yaCobrado ? ". Ojo: ese período ya lo cobraste al precio viejo, va a figurar una diferencia" : "") };
+    }
+    // ajuste (tanda plata 2): el "Descuento o recargo" de la ficha de Cobros, con los mismos destinos (paseos del período, una
+    // estadía o una serie de clases), el mismo tope (un descuento no pasa lo que falta cobrar) y la misma suma (guardarAjuste +
+    // sumarAjuste). Período: la semana de la fecha (o el mes, periodo:"mes"). Control: lo que te debe ese cliente cambia
+    // exactamente el ajuste; si no, no se anota.
+    if (tipo === "ajuste") {
+        const cq = iaNorm(d.cliente);
+        const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === cq);
+        if (!cs.length)
+            return no("Descuento o recargo de " + (d.cliente || "?") + ": no encontré ese cliente.");
+        if (cs.length > 1)
+            return no("Descuento o recargo de " + d.cliente + ": hay más de un cliente con ese nombre.");
+        const cl = cs[0], m = Math.round(Number(d.monto));
+        if (!(m > 0))
+            return no("Descuento o recargo de " + cl.name + ": falta el monto.");
+        if (d.tipo !== "descuento" && d.tipo !== "recargo")
+            return no("Descuento o recargo de " + cl.name + ": falta si es descuento o recargo.");
+        const F = d.fecha || H, men = d.periodo === "mes";
+        const wk = men ? { from: F.slice(0, 7) + "-01", to: finDeMes(F.slice(0, 7)) } : wkRange(F);
+        const AJ = ajusteDe({ cl, wk, paseos: est.paseos, mDogs, ajPeriodo: est.ajPeriodo, congeladas: est.congeladas, guarderias: est.guarderias, adiestramiento: est.adiestramiento });
+        const nomP = men ? ("los paseos de " + MESES[Number(wk.from.slice(5, 7)) - 1]) : ("los paseos de la semana del " + iaDm(wk.from));
+        let ds = AJ.destinos;
+        const a = d.a === "estadia" ? "est" : d.a === "clases" ? "cla" : d.a === "paseos" ? "paseos" : null;
+        if (a)
+            ds = ds.filter(x => x.tipo === a);
+        if (d.perro && a && a !== "paseos") {
+            const pq = iaNorm(d.perro);
+            ds = ds.filter(x => iaNorm(x.l).includes(pq));
+        }
+        if (!ds.length)
+            return no("Descuento o recargo de " + cl.name + ": no hay " + (a === "est" ? "una estadía con saldo" : a === "cla" ? "clases con saldo" : a === "paseos" ? nomP + " para ajustar" : "nada para ajustar") + (a === "paseos" || !a ? " en ese período" : "") + ".");
+        if (ds.length > 1)
+            return no("Descuento o recargo de " + cl.name + ": decime a qué va: " + ds.map(x => x.tipo === "paseos" ? nomP : x.l).join(", ") + ".");
+        const x = ds[0];
+        const delta = d.tipo === "descuento" ? -m : m;
+        if (delta < 0 && m > libreDescAjuste(x))
+            return no("Descuento a " + cl.name + ": podés descontar hasta " + $(libreDescAjuste(x)) + " (" + (x.tipo === "paseos" ? nomP : x.l) + ").");
+        const o = guardarAjuste(est, { x, v: sumarAjuste(x, delta), clave: AJ.clave, apActual: AJ.apActual, pasPend: AJ.pasPend });
+        const e2 = Object.assign(Object.assign({}, est), o);
+        const wH = wkRange(H), antes = iaDebeCliente(est, cl, wH), desp = iaDebeCliente(e2, cl, wH);
+        if (Math.abs((desp - antes) - delta) > 0.5)
+            return no("Descuento o recargo de " + cl.name + ": la cuenta no cerró (iba a cambiar " + $(desp - antes) + " en vez de " + $(delta) + "). Hacelo desde la ficha de Cobros.");
+        return { est: e2, ok: true, texto: (delta < 0 ? "Descuento de " + $(m) + " a " : "Recargo de " + $(m) + " a ") + cl.name + " (" + (x.tipo === "paseos" ? nomP : x.l) + ")" + (delta < 0 ? ": va a No cobraste" : ": se suma a lo que te debe") + " · le queda " + $(Math.max(desp, 0)) };
     }
     return no("Pedido desconocido.");
 }
@@ -25523,6 +25743,63 @@ function App() {
     const iaEstRef = useRef(null);
     iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios, ajustes, ajPeriodo, congeladas, guarderias, adiestramiento, sobrantePref: (cfg && cfg.iaSobrante) || null };
     const [iaCartel, setIaCartel] = useState(null);
+    const [iaPorOk, setIaPorOk] = useState([]);
+    // Pasa a la app lo que cambió entre dos estados de Tu IA (aplicar o deshacer).
+    const iaPoner = (a, b) => {
+        if (b.paseos !== a.paseos)
+            setPaseos(b.paseos);
+        if (b.dogs !== a.dogs)
+            setDogs(b.dogs);
+        if (b.waTpl !== a.waTpl)
+            setWaTpl(b.waTpl);
+        if (b.clients !== a.clients)
+            setClients(b.clients);
+        if (b.gg !== a.gg)
+            setGG(b.gg);
+        if (b.ajustes !== a.ajustes)
+            setAjustes(b.ajustes);
+        if (b.ajPeriodo !== a.ajPeriodo)
+            setAjPeriodo(b.ajPeriodo);
+        if (b.guarderias !== a.guarderias)
+            setGuarderias(b.guarderias);
+        if (b.adiestramiento !== a.adiestramiento)
+            setAdiestramiento(b.adiestramiento);
+        if (b.recordatorios !== a.recordatorios)
+            setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: b.recordatorios })));
+    };
+    // Aplicar / No de lo que espera tu OK. Aplicar = la misma función con el estado de AHORA (y queda en el cartel con Deshacer).
+    const iaContestar = async (item, si) => {
+        setIaPorOk(l => l.filter(x => x.ped.id !== item.ped.id));
+        let ses = null;
+        try {
+            ses = await sesionViva();
+        }
+        catch (e) { }
+        if (!si) {
+            try {
+                if (ses)
+                    await iaMarcarPedido(fetch, ses, item.ped.id, "salteado", item.ok ? "No lo aplicaste (tocaste No)." : item.texto);
+            }
+            catch (e) { }
+            return;
+        }
+        const e0 = iaEstRef.current;
+        let r;
+        try {
+            r = aplicarPedidoIA(e0, item.ped, td());
+        }
+        catch (e) {
+            r = { est: e0, ok: false, texto: "No se pudo aplicar (error de la app)." };
+        }
+        if (r.ok)
+            iaPoner(e0, r.est);
+        try {
+            if (ses)
+                await iaMarcarPedido(fetch, ses, item.ped.id, r.ok ? "aplicado" : "salteado", r.texto);
+        }
+        catch (e) { }
+        setIaCartel({ id: uid(), res: [{ id: item.ped.id, ok: !!r.ok, texto: r.texto }], antes: e0, despues: r.ok ? r.est : e0, peds: [item.ped], hoy: td() });
+    };
     const iaLeyendo = useRef(false), iaUltLect = useRef(0);
     const iaTraerPedidos = async () => {
         if (iaLeyendo.current || Date.now() - iaUltLect.current < 20000 || nubeElegirRef.current)
@@ -25536,29 +25813,22 @@ function App() {
             const peds = await iaLeerPedidos(fetch, ses);
             if (!peds || !peds.length)
                 return;
+            // 13/12/2026: los de IA_CONFIRMA no se aplican solos: quedan en "Tu IA quiere hacer esto" con Aplicar / No (siguen
+            // pendientes en la nube hasta que contestes; si cerrás la app, vuelven a aparecer).
+            const esp = peds.filter(p => IA_CONFIRMA.includes(p.tipo)), auto = peds.filter(p => !IA_CONFIRMA.includes(p.tipo));
+            if (esp.length)
+                setIaPorOk(l => { const ya = new Set(l.map(x => x.ped.id)); return [...l, ...esp.filter(p => !ya.has(p.id)).map(p => { let v = null; try {
+                        v = aplicarPedidoIA(iaEstRef.current, p, td());
+                    }
+                    catch (e) { } return { ped: p, ok: !!(v && v.ok), texto: v ? v.texto : "No se pudo leer el pedido." }; })]; });
+            if (!auto.length)
+                return;
             const e0 = iaEstRef.current;
-            const { est: e1, res } = aplicarPedidosIA(e0, peds, td());
-            if (e1.paseos !== e0.paseos)
-                setPaseos(e1.paseos);
-            if (e1.dogs !== e0.dogs)
-                setDogs(e1.dogs);
-            if (e1.waTpl !== e0.waTpl)
-                setWaTpl(e1.waTpl);
-            if (e1.clients !== e0.clients)
-                setClients(e1.clients);
-            if (e1.gg !== e0.gg)
-                setGG(e1.gg);
-            if (e1.ajustes !== e0.ajustes)
-                setAjustes(e1.ajustes);
-            if (e1.guarderias !== e0.guarderias)
-                setGuarderias(e1.guarderias);
-            if (e1.adiestramiento !== e0.adiestramiento)
-                setAdiestramiento(e1.adiestramiento);
-            if (e1.recordatorios !== e0.recordatorios)
-                setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: e1.recordatorios })));
+            const { est: e1, res } = aplicarPedidosIA(e0, auto, td());
+            iaPoner(e0, e1);
             for (const x of res)
                 await iaMarcarPedido(fetch, ses, x.id, x.ok ? "aplicado" : "salteado", x.texto);
-            setIaCartel({ id: uid(), res, antes: e0, despues: e1, peds, hoy: td() });
+            setIaCartel({ id: uid(), res, antes: e0, despues: e1, peds: auto, hoy: td() });
         }
         catch (e) { }
         finally {
@@ -25591,7 +25861,7 @@ function App() {
         if (!c)
             return;
         const a = iaEstRef.current, d = c.despues;
-        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg", "ajustes", "guarderias", "adiestramiento"].every(k => a[k] === d[k])) {
+        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg", "ajustes", "ajPeriodo", "guarderias", "adiestramiento"].every(k => a[k] === d[k])) {
             setIaCartel(Object.assign(Object.assign({}, c), { aviso: "Ya cambiaste otras cosas después: deshacelo a mano desde cada pantalla." }));
             return;
         }
@@ -25601,24 +25871,7 @@ function App() {
             return;
         }
         const o = r.est;
-        if (d.paseos !== o.paseos)
-            setPaseos(o.paseos);
-        if (d.dogs !== o.dogs)
-            setDogs(o.dogs);
-        if (d.waTpl !== o.waTpl)
-            setWaTpl(o.waTpl);
-        if (d.clients !== o.clients)
-            setClients(o.clients);
-        if (d.gg !== o.gg)
-            setGG(o.gg);
-        if (d.ajustes !== o.ajustes)
-            setAjustes(o.ajustes);
-        if (d.guarderias !== o.guarderias)
-            setGuarderias(o.guarderias);
-        if (d.adiestramiento !== o.adiestramiento)
-            setAdiestramiento(o.adiestramiento);
-        if (d.recordatorios !== o.recordatorios)
-            setCfg(x => (Object.assign(Object.assign({}, x), { recordatorios: o.recordatorios })));
+        iaPoner(d, o);
         setIaCartel(r.quedan > 0 ? Object.assign(Object.assign({}, c), { res: r.res, despues: o, aviso: null }) : null);
         try {
             const ses = await sesionViva();
@@ -26126,6 +26379,15 @@ function App() {
                             React.createElement("button", { id: "pc-captura-cancelar", onClick: () => setCapturaAtajo(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, padding: "10px" }) }, "Cancelar"),
                             React.createElement("button", { id: "pc-captura-guardar", onClick: guardarCaptura, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, padding: "10px", fontWeight: 800 }) }, "⭐ Guardar acá"))));
                 })(),
+                !iaCartel && iaPorOk.length > 0 && React.createElement("div", { id: "pc-ia-espera", role: "dialog", style: { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: enPC ? 20 : "calc(72px + env(safe-area-inset-bottom,0px))", width: "calc(100% - 20px)", maxWidth: 460, background: "#1f2937", border: "1px solid " + C.amb + "88", borderRadius: 12, padding: "12px 14px", boxShadow: "0 6px 20px rgba(0,0,0,.5)", zIndex: 1490 } },
+                    React.createElement("div", { style: { fontWeight: 800, fontSize: 14.5, color: C.txt, marginBottom: 4 } }, "🤖 Tu IA quiere hacer esto. ¿Lo aplico?"),
+                    React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginBottom: 6 } }, "Mueve plata: por eso espera tu OK."),
+                    React.createElement("div", { style: { maxHeight: 240, overflowY: "auto" } }, iaPorOk.map(x => React.createElement("div", { key: x.ped.id, className: "pc-ia-esp-item", style: { padding: "6px 0", borderTop: "1px solid #374151" } },
+                        React.createElement("div", { style: { fontSize: 13, lineHeight: 1.4, color: x.ok ? C.txt : C.amb } }, x.ok ? x.texto : ("No se puede: " + x.texto)),
+                        React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6, justifyContent: "flex-end" } }, x.ok ? React.createElement(React.Fragment, null,
+                            React.createElement("button", { className: "pc-ia-esp-no", onClick: () => iaContestar(x, false), style: Object.assign(Object.assign({}, BR("secundario", false)), { padding: "6px 14px", fontSize: 13 }) }, "No"),
+                            React.createElement("button", { className: "pc-ia-esp-si", onClick: () => iaContestar(x, true), style: Object.assign(Object.assign({}, BR("primario", false)), { padding: "6px 14px", fontSize: 13, fontWeight: 800 }) }, "Aplicar"))
+                            : React.createElement("button", { className: "pc-ia-esp-no", onClick: () => iaContestar(x, false), style: Object.assign(Object.assign({}, BR("secundario", false)), { padding: "6px 14px", fontSize: 13 }) }, "Entendido")))))),
                 iaCartel && React.createElement("div", { id: "pc-ia-cartel", key: iaCartel.id, role: "status", style: { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: enPC ? 20 : "calc(72px + env(safe-area-inset-bottom,0px))", width: "calc(100% - 20px)", maxWidth: 460, background: "#1f2937", border: "1px solid #374151", borderRadius: 12, padding: "12px 14px", boxShadow: "0 6px 20px rgba(0,0,0,.5)", zIndex: 1490 } },
                     React.createElement("div", { style: { fontWeight: 800, fontSize: 14.5, color: C.txt, marginBottom: 6 } }, "🤖 Tu IA anotó " + iaCartel.res.length + (iaCartel.res.length === 1 ? " cosa" : " cosas")),
                     React.createElement("div", { style: { maxHeight: 200, overflowY: "auto" } }, iaCartel.res.map(x => {
