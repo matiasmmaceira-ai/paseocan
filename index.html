@@ -3082,7 +3082,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-13c";
+const APP_VER = "2026-12-13d";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22555,13 +22555,82 @@ const IA_APPS = [
     { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors", borrar: "En Conectores, tocá los tres puntitos de PaseoCan y elegí Eliminar.",
         req: "Anda hasta en la cuenta gratis. Se agrega desde la compu o desde claude.ai en el navegador (en la app del celu no se puede agregar; después sí se usa).",
         pasos: ["Tocá Agregar > Agregar conector personalizado (Add custom connector).", "Nombre PaseoCan, pegá la dirección y tocá Agregar, después Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors", borrar: "En Connectors, tocá PaseoCan y elegí Remove.",
+    { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Se puede agregar desde la app del celu.",
         pasos: ["Abrir Grok te lleva a Conectores. Bajá hasta el final y en Conector personalizado tocá Agrega tu propio conector personalizado (en inglés: Custom).", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Gratis, de Mistral (Francia). Se agrega desde chat.mistral.ai en Chrome.",
         pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia > Conectores). Tocá Nuevo conector > Añadir conector personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
 ];
+// 13d (13/12/2026, Matías: "ya son dos que cambiaron la dirección"): los links, requisitos, pasos y "cómo borrarlo" de
+// cada IA también viven en la nube (tabla ia_apps_conf, la lee cualquiera). Si una IA cambia algo se corrige ahí y le
+// llega a todos sin sacar versión. Lo de la nube se valida: solo IA conocidas, link https a SU dominio, textos cortos.
+// Sin internet o si algo no cierra, se usa lo que trae la app adentro (IA_APPS).
+const IA_HOSTS = { chatgpt: ["chatgpt.com"], gemini: ["gemini.google.com"], claude: ["claude.ai"], grok: ["grok.com"], lechat: ["chat.mistral.ai"] };
+function iaAppsConNube(base, filas) {
+    const por = {};
+    (Array.isArray(filas) ? filas : []).forEach(f => { if (f && typeof f.k === "string")
+        por[f.k] = f; });
+    const txt = (x, max) => typeof x === "string" && x.trim() && x.length <= max ? x.trim() : null;
+    return (base || []).map(a => {
+        const f = por[a.k];
+        if (!f || !a.puede)
+            return a;
+        const o = Object.assign({}, a);
+        const mh = /^https:\/\/([a-z0-9.-]+)(?:[\/?#]|$)/i.exec(String(f.link || ""));
+        const host = mh ? mh[1].toLowerCase() : null;
+        if (host && (IA_HOSTS[a.k] || []).includes(host))
+            o.link = String(f.link);
+        const rq = txt(f.req, 300);
+        if (rq)
+            o.req = rq;
+        const br = txt(f.borrar, 300);
+        if (br)
+            o.borrar = br;
+        if (Array.isArray(f.pasos) && f.pasos.length >= 1 && f.pasos.length <= 6 && f.pasos.every(t => txt(t, 400)))
+            o.pasos = f.pasos.map(t => t.trim());
+        return o;
+    });
+}
+let IA_APPS_NUBE = null;
+function iaApps() { if (!IA_APPS_NUBE) {
+    let g = null;
+    try {
+        g = storage.load("pc_ia_apps_nube", null);
+    }
+    catch (e) { }
+    IA_APPS_NUBE = g ? iaAppsConNube(IA_APPS, g) : IA_APPS;
+} return IA_APPS_NUBE; }
+async function iaTraerApps(fetchFn) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_apps_conf?select=k,link,req,borrar,pasos", { headers: nubeHeaders(null) });
+        if (!r || !r.ok)
+            return false;
+        const j = await r.json();
+        if (!Array.isArray(j))
+            return false;
+        storage.save("pc_ia_apps_nube", j);
+        IA_APPS_NUBE = iaAppsConNube(IA_APPS, j);
+        return true;
+    }
+    catch (e) {
+        return false;
+    }
+}
+// "Abrir X" y "No me funcionó" quedan anotados (tabla ia_intentos, cada uno los suyos). Del lado del servidor se cruza:
+// tocó Abrir y esa IA no pidió permiso en 30 minutos = algo cambió (vista control.ia_alarmas). Nunca frena a la app.
+async function iaAnotarIntento(fetchFn, ses, { k, accion, texto }) {
+    if (!ses || !ses.access || !k)
+        return false;
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/ia_intentos", { method: "POST", keepalive: true, headers: nubeHeaders(ses.access),
+            body: JSON.stringify(Object.assign(Object.assign({ k: String(k).slice(0, 20), accion }, (texto && String(texto).trim() ? { texto: String(texto).trim().slice(0, 300) } : {})), { ver: APP_VER })) });
+        return !!(r && r.ok);
+    }
+    catch (e) {
+        return false;
+    }
+}
 // Copia al portapapeles: primero la forma moderna, si no la vieja (textarea + execCommand). Devuelve una promesa de true/false.
 function copiarTexto(t) {
     const vieja = () => { try {
@@ -22620,7 +22689,7 @@ function iaConexionesDe(j) {
             return;
         const nombre = String(g.client_name || c.name || c.client_name || "").trim();
         const k = iaClienteK(nombre) || ("x:" + (iaNorm(nombre) || id));
-        const app = IA_APPS.find(a => a.k === k);
+        const app = iaApps().find(a => a.k === k);
         const desde = String(g.granted_at || g.created_at || "").slice(0, 10);
         const o = por[k] || (por[k] = { k, nom: app ? app.nom : (nombre || "Otra IA"), ic: app ? app.ic : "🤖", link: app ? app.link : null, chrome: !!(app && app.chrome), borrar: app ? app.borrar : null, ids: [], desde });
         if (!o.ids.includes(id))
@@ -22628,7 +22697,7 @@ function iaConexionesDe(j) {
         if (desde && (!o.desde || desde < o.desde))
             o.desde = desde;
     });
-    const orden = IA_APPS.map(a => a.k);
+    const orden = iaApps().map(a => a.k);
     return Object.values(por).sort((a, b) => { const i = orden.indexOf(a.k), k = orden.indexOf(b.k); return (i < 0 ? 99 : i) - (k < 0 ? 99 : k) || a.nom.localeCompare(b.nom); });
 }
 async function iaListarConexiones(fetchFn, ses) {
@@ -22772,18 +22841,29 @@ function IaConectadas({ sesion, onLista }) {
 }
 function IaPanel({ sesion }) {
     const [ks, setKs] = useState([]);
+    const [, setNube] = useState(0);
+    useEffect(() => { let vivo = true; iaTraerApps(fetch).then(ok => { if (ok && vivo)
+        setNube(n => n + 1); }); return () => { vivo = false; }; }, []);
     return React.createElement(React.Fragment, null,
         React.createElement(IaConectadas, { sesion: sesion, onLista: setKs }),
-        React.createElement(IaConectar, { ocultar: ks }));
+        React.createElement(IaConectar, { ocultar: ks, sesion: sesion }));
 }
-function IaConectar({ ocultar }) {
+function IaConectar({ ocultar, sesion }) {
     const [sel, setSel] = useState(null);
     const [copiado, setCopiado] = useState(null);
+    const [nf, setNf] = useState(null);
+    const anotar = async (k, accion, texto) => { try {
+        const ses = sesion ? await sesion() : null;
+        return await iaAnotarIntento(fetch, ses, { k, accion, texto });
+    }
+    catch (e) {
+        return false;
+    } };
     const ya = new Set(ocultar || []);
-    const apps = IA_APPS.filter(a => !ya.has(a.k));
+    const apps = iaApps().filter(a => !ya.has(a.k));
     const app = apps.find(a => a.k === sel);
     const SEG = on => ({ padding: "8px 0", borderRadius: 10, border: `1.5px solid ${on ? C.grn : C.bdr}`, fontWeight: 700, cursor: "pointer", background: on ? C.grn + "22" : "transparent", color: on ? C.grn : C.mut, fontFamily: "inherit" });
-    const elegir = a => { setSel(a.k); setCopiado(null); if (a.puede)
+    const elegir = a => { setSel(a.k); setCopiado(null); setNf(null); if (a.puede)
         copiarTexto(IA_MCP_URL).then(ok => setCopiado(ok ? a.k : "no")); };
     return (React.createElement("div", { id: "pc-ia-conectar", style: { marginTop: 12 } },
         React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: C.txt } }, ya.size ? "Conectá otra IA" : "Conectala con tu IA"),
@@ -22798,9 +22878,17 @@ function IaConectar({ ocultar }) {
                 React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 8 } }, "Dirección para pegar:"),
                 React.createElement("div", { id: "pc-ia-url", style: { fontSize: 12, fontFamily: "monospace", wordBreak: "break-all", userSelect: "all", WebkitUserSelect: "all", background: C.card, border: `1px solid ${C.bdr}`, borderRadius: 8, padding: "6px 8px", marginTop: 3, color: C.txt } }, IA_MCP_URL),
                 React.createElement("div", { id: "pc-ia-copiado", style: { fontSize: 12, fontWeight: 700, marginTop: 4, color: copiado === "no" ? C.amb : C.grn } }, copiado === "no" ? "No se pudo copiar solo: mantené apretada la dirección para copiarla." : copiado ? "Copiada. Ya la podés pegar." : ""),
-                React.createElement("ol", { style: { margin: "8px 0 0", paddingLeft: 18, fontSize: 13, color: C.txt, lineHeight: 1.5 } }, app.pasos.map((t, i) => React.createElement("li", { key: i }, t))),
-                !app.probada && React.createElement("div", { style: { fontSize: 11.5, color: C.mut, marginTop: 6 } }, "Si algo no anda, avisame desde ☰ > Escribime."),
-                React.createElement("button", { id: "pc-ia-abrir", onClick: () => { copiarTexto(IA_MCP_URL); iaAbrirPagina(app); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 10 }) }, "Abrir " + app.nom)))));
+                React.createElement("ol", { style: { margin: "8px 0 0", paddingLeft: 18, fontSize: 13, color: C.txt, lineHeight: 1.5, overflowWrap: "anywhere" } }, app.pasos.map((t, i) => React.createElement("li", { key: i }, t))),
+                React.createElement("button", { id: "pc-ia-abrir", onClick: () => { copiarTexto(IA_MCP_URL); anotar(app.k, "abrir"); iaAbrirPagina(app); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 10 }) }, "Abrir " + app.nom),
+                !nf && React.createElement("button", { id: "pc-ia-nofunciono", onClick: () => setNf({ txt: "", estado: "abierto" }), style: { background: "transparent", border: "none", color: C.mut, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", padding: "8px 0 0", fontFamily: "inherit", display: "block", margin: "0 auto" } }, "¿No te funcionó?"),
+                nf && nf.estado !== "listo" && React.createElement("div", { id: "pc-ia-nf", style: { marginTop: 10 } },
+                    React.createElement("div", { style: { fontSize: 12.5, color: C.txt, lineHeight: 1.45 } }, "Contame en una línea qué pasó (si querés): dónde te trabaste o qué viste distinto."),
+                    React.createElement(TextoAuto, { id: "pc-ia-nf-txt", value: nf.txt, maxLength: 300, rows: 2, onChange: e => setNf(Object.assign(Object.assign({}, nf), { txt: e.target.value })), placeholder: "Ej: no encuentro el botón para agregar", style: { width: "100%", boxSizing: "border-box", marginTop: 6, padding: "8px 10px", borderRadius: 10, border: `1px solid ${C.bdr}`, background: C.card, color: C.txt, fontSize: 13, fontFamily: "inherit", resize: "vertical" } }),
+                    React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6 } },
+                        React.createElement("button", { id: "pc-ia-nf-mandar", disabled: nf.estado === "mandando", onClick: async () => { setNf(Object.assign(Object.assign({}, nf), { estado: "mandando" })); const ok = await anotar(app.k, "no_funciono", nf.txt); setNf(Object.assign(Object.assign({}, nf), { estado: ok ? "listo" : "error" })); }, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 1, padding: "8px 0" }) }, nf.estado === "mandando" ? "Mandando…" : "Avisar"),
+                        React.createElement("button", { onClick: () => setNf(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, padding: "8px 0" }) }, "Cancelar")),
+                    nf.estado === "error" && React.createElement("div", { id: "pc-ia-nf-error", style: { fontSize: 12, color: C.amb, marginTop: 6 } }, "No pude mandarlo. Escribime desde ☰ > Escribime y lo vemos.")),
+                nf && nf.estado === "listo" && React.createElement("div", { id: "pc-ia-nf-listo", style: { fontSize: 12.5, color: C.grn, marginTop: 8, lineHeight: 1.45 } }, "Gracias, me llegó. Lo reviso y si cambió algo en " + app.nom + " lo corrijo para todos.")))));
 }
 // ── CONECTOR CON TU IA (12a, 11/12/2026, Matías: "vamos por todo con un conector completo"; diseño en el INFORME) ──
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
