@@ -3082,7 +3082,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-13b";
+const APP_VER = "2026-12-13c";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -22547,9 +22547,9 @@ const IA_APPS = [
     { k: "chatgpt", nom: "ChatGPT", ic: "🟢", puede: true, probada: true, chrome: true, link: "https://chatgpt.com/settings/plugins-settings", borrar: "En Complementos, tocá PaseoCan y elegí Eliminar.",
         req: "Anda hasta en la cuenta gratis. Desde el celu: abrilo en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de ChatGPT no está).",
         pasos: ["Abrir ChatGPT te lleva a Complementos (si no: Perfil > Configuración > Complementos). Tocá Explorar catálogo y arriba Agregar > Agregar servidor MCP personalizado.", "Nombre PaseoCan, dejá URL del servidor y pegá la dirección, Autenticación OAuth. Marcá Entiendo y quiero continuar y tocá Crear como complemento.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, chrome: true, link: "https://gemini.google.com/apps", borrar: "En Aplicaciones conectadas, tocá PaseoCan y elegí Quitar.",
+    { k: "gemini", nom: "Gemini", ic: "🔷", puede: true, probada: true, chrome: true, link: "https://gemini.google.com/customize/connectors", borrar: "En Conectores, tocá PaseoCan y elegí Quitar o Eliminar.",
         req: "Con tu cuenta personal de Google. Desde el celu: abrila en Chrome y en los tres puntos prendé Sitio de escritorio (en la app de Gemini no está).",
-        pasos: ["Abrir Gemini te lleva a Aplicaciones conectadas (si no, menú > Inteligencia personalizada > Aplicaciones conectadas). Abajo, en apps personalizadas, pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+        pasos: ["Abrir Gemini te lleva a Conectores (si rebota: abrí Chrome y escribí arriba gemini.google.com/customize/connectors). Agregá un conector personalizado y pegá la dirección.", "Tocá Next / Siguiente, aceptá los avisos de Google (son para cualquier app que no sea de ellos) y tocá Conectar.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
     { k: "copilot", nom: "Copilot", ic: "🔵", puede: false,
         req: "Copilot todavía no deja conectar apps propias. Si usás otra de esta lista, conectá esa." },
     { k: "claude", nom: "Claude", ic: "🟠", puede: true, probada: true, link: "https://claude.ai/customize/connectors", borrar: "En Conectores, tocá los tres puntitos de PaseoCan y elegí Eliminar.",
