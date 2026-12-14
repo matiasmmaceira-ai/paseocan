@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   <meta name="apple-mobile-web-app-title" content="PaseoCan"/>
   <meta name="theme-color" content="#0f1a14"/>
-  <title>PaseoCan: la app para paseadores de perros</title>
+  <title>PaseoCan: app para paseadores de perros. Agenda de paseos y cobros</title>
   <!-- Google y vista previa de links (WhatsApp, Facebook, Telegram). 18/11/2026.
        og.jpg va en el repositorio al lado de index.html y sw.js. -->
-  <meta name="description" content="Agenda, cobros, mensajes a clientes, estadías y clases en un solo lugar. Hecha por un paseador, para paseadores. Desde el celular, sin instalar nada."/>
+  <meta name="description" content="App para paseadores de perros en Argentina: agenda de paseos, cobros a clientes, mensajes por WhatsApp, estadías y clases. Desde el celular, sin instalar nada."/>
   <link rel="canonical" href="https://paseocan.com.ar/"/>
   <meta property="og:type" content="website"/>
   <meta property="og:site_name" content="PaseoCan"/>
@@ -37,6 +37,7 @@
   <link rel="icon" type="image/png" href="https://paseocan.com.ar/icon-192.png"/>
   <link rel="apple-touch-icon" href="https://paseocan.com.ar/apple-touch-icon.png"/>
 
+  <script>document.documentElement.className+=" pc-js";</script>
   <style>
     *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
     /* Scrollea la VENTANA, no el body (21/10/2026). Antes html y body tenían height:100% +
@@ -70,6 +71,17 @@
     /* Safe area para iPhone con notch */
     .safe-top{ padding-top: env(safe-area-inset-top, 0px); }
     .safe-bottom{ padding-bottom: env(safe-area-inset-bottom, 0px); }
+    /* Texto de la portada para Google (14/12/2026, 2026-12-14b). Va dentro de #root: lo leen los buscadores
+       y quien abre sin JavaScript; React lo reemplaza al dibujar la app. Con JavaScript (clase pc-js en <html>)
+       queda invisible, así no se ve un instante entre que se va el splash y aparece la app. */
+    #pc-seo{ max-width:640px; margin:0 auto; padding:28px 20px 40px; color:#f0fdf4; line-height:1.5; font-size:16px; }
+    #pc-seo h1{ font-size:26px; line-height:1.2; margin-bottom:10px; }
+    #pc-seo h2{ font-size:20px; margin:22px 0 10px; }
+    #pc-seo p{ margin-bottom:10px; color:#d7efe0; }
+    #pc-seo ul{ margin:0 0 12px 20px; }
+    #pc-seo li{ margin-bottom:8px; color:#d7efe0; }
+    #pc-seo a{ color:#22c55e; }
+    .pc-js #pc-seo{ visibility:hidden; }
     /* Splash inicial mientras React carga */
     #initial-splash{ position:fixed; inset:0; background:#0f1a14; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; z-index:9999; color:#86efac; font-family:system-ui,-apple-system,sans-serif; }
     #initial-splash .logo{ font-size:64px; }
@@ -78,7 +90,21 @@
   </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div id="pc-seo">
+    <h1>PaseoCan, la app para paseadores de perros</h1>
+    <p>Organizá tus paseos, tus cobros y tus clientes desde el celular. La hizo un paseador de perros de Buenos Aires, para paseadores de todo el país.</p>
+    <h2>Qué podés hacer con PaseoCan</h2>
+    <ul>
+      <li><strong>Agenda de paseos y grupos:</strong> cada mañana ves qué perros salen hoy, en qué grupo y a qué hora.</li>
+      <li><strong>Cobros a tus clientes:</strong> por semana, por mes o por paseo. Sabés cuánto cobraste y quién te debe.</li>
+      <li><strong>Mensajes por WhatsApp:</strong> recordatorios de pago, avisos de aumento e informes del paseo, ya escritos con los datos de cada cliente.</li>
+      <li><strong>Recorrido del día:</strong> en qué orden buscás a cada perro, a qué hora pasás por cada casa y a qué hora volvés.</li>
+      <li><strong>Estadías, guardería y clases de adiestramiento,</strong> si también las hacés.</li>
+      <li><strong>Recordatorios y vacunas</strong> de cada perro, para que no se te pase nada.</li>
+    </ul>
+    <p>No hay que instalar nada: se abre desde el navegador del celular y sigue andando sin señal.</p>
+    <p><a href="https://paseocan.com.ar/acerca">Conocé más sobre PaseoCan</a></p>
+  </div></div>
   <div id="initial-splash">
     <div class="logo">🐕</div>
     <div class="title">PaseoCan</div>
