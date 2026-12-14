@@ -3135,7 +3135,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-13g";
+const APP_VER = "2026-12-14a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -3444,6 +3444,25 @@ async function enviarPaso(fetchFn, { url, key, inst, paso, ya, ver }) {
         const r = await fetchFn(url + "/rest/v1/pasos", { method: "POST", headers: { apikey: key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ inst, paso, ya: !!ya, ver }) });
         return !!r && (r.ok || r.status === 409);
     } // 409 = ese paso ya estaba anotado
+    catch (e) {
+        return false;
+    }
+}
+// ── AVISO DE PRIVACIDAD APAGADA (14/12/2026, Matías: "deberíamos hacerlo como para saber si hay usuarios que la están
+// usando, pero que están con la privacidad apagada", y "así está perfecto" a: un aviso anónimo, sin ningún dato de uso, y
+// solo la primera vez que alguien apaga la Privacidad). Al tocar No en Configuración > Privacidad, este celular manda UNA
+// sola vez en su vida una fila a `privacidad_off` con la versión de la app (el día lo pone la base). Sin el número al azar
+// del celular (pc_inst), sin conteos, sin nada del negocio. Si la vuelve a prender y apagar, no se manda de nuevo.
+// Quien ya la tenía apagada antes de esta versión no manda nada: la apagó cuando la pantalla no decía que avisaba.
+// pc_priv_aviso (no viaja en el backup): null = nunca tocó No con esta versión · "pend" = tocó No y falta mandar
+// (sin señal, base caída) · "env" = ya se mandó. Con "pend" se reintenta al abrir, solo mientras siga apagada.
+function privAvisoAlApagar(estado) { return estado === "env" ? "env" : "pend"; }
+function privAvisoDebeMandar({ estado, off, protocolo, online, robot }) { return estado === "pend" && !!off && protocolo === "https:" && online !== false && !robot; }
+async function enviarAvisoPrivOff(fetchFn, { url, key, ver }) {
+    try {
+        const r = await fetchFn(url + "/rest/v1/privacidad_off", { method: "POST", keepalive: true, headers: { apikey: key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ ver }) });
+        return !!r && r.ok;
+    }
     catch (e) {
         return false;
     }
@@ -26169,6 +26188,24 @@ function App() {
             pasosEnviando.current = false;
         })();
     }, [pasosHechos, !!(cfg && cfg.contadorOff)]);
+    // Aviso de Privacidad apagada (14/12/2026): una sola vez, sin pc_inst ni datos. Ver privAvisoDebeMandar.
+    const privAvisoEnviando = useRef(false);
+    useEffect(() => {
+        if (!(cfg && cfg.contadorOff) || privAvisoEnviando.current || typeof fetch !== "function")
+            return;
+        let prot = "", onl = true, rob = false;
+        try {
+            prot = window.location.protocol;
+            onl = navigator.onLine;
+            rob = esRobotAhora();
+        }
+        catch (e) { }
+        if (!privAvisoDebeMandar({ estado: storage.load("pc_priv_aviso", null), off: true, protocolo: prot, online: onl, robot: rob }))
+            return;
+        privAvisoEnviando.current = true;
+        enviarAvisoPrivOff(fetch, { url: SUPA_URL, key: SUPA_KEY, ver: APP_VER }).then(ok => { if (ok)
+            storage.save("pc_priv_aviso", "env"); privAvisoEnviando.current = false; });
+    }, [!!(cfg && cfg.contadorOff)]);
     // Primeros pasos: lista, acciones y el "Listo" cuando el paso que te guía se tilda solo.
     const copia = ultimaCopia(ultimoBackup, nube, nubeEsLink);
     const pasosPP = primerosPasos({ svc, cobroInicial: cfg && cfg.cobroInicial, dogs, paseos, guarderias, adiestramiento, ultimoBackup: copia.fecha, enNube: !!(nubeEsLink && nube && nube.ses) });
@@ -26823,10 +26860,11 @@ function App() {
                                 React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6, textAlign: "center" } }, (TEXT_SCALES.find(x => x[0] === normScale(cfg.textScale)) || TEXT_SCALES[0])[1])))),
                         G("privacidad", "🔒", "Privacidad", cfg.contadorOff ? "No avisa que se usa" : "Avisa de forma anónima que se usa", React.createElement(React.Fragment, null,
                             React.createElement("div", { style: { padding: "10px 0" } },
-                                TIT("Contar que se usa la app", "Una vez por día manda un número al azar de este celular, para saber cuánta gente usa PaseoCan, junto con cuánto espacio ocupa la app (en %), más o menos cuántos paseos tenés (por ejemplo, entre 100 y 999), si usás la nube, si terminaste la bienvenida y, siempre más o menos, cuántos clientes y perros tenés (por ejemplo, entre 5 y 9) y cuántos paseos completaste en la última semana (por ejemplo, entre 10 y 29). Además avisa una sola vez cuando llegás a un primer paso (primer cliente, primer perro, primer paseo, primer cobro), qué pantallas abrís, si la abrís instalada o desde el navegador, de qué link llegaste y los errores de la app. Sin nombres, mail, teléfonos, direcciones ni plata. Con No, tampoco se mandan conteos con las encuestas."),
+                                TIT("Contar que se usa la app", "Una vez por día manda un número al azar de este celular, para saber cuánta gente usa PaseoCan, junto con cuánto espacio ocupa la app (en %), más o menos cuántos paseos tenés (por ejemplo, entre 100 y 999), si usás la nube, si terminaste la bienvenida y, siempre más o menos, cuántos clientes y perros tenés (por ejemplo, entre 5 y 9) y cuántos paseos completaste en la última semana (por ejemplo, entre 10 y 29). Además avisa una sola vez cuando llegás a un primer paso (primer cliente, primer perro, primer paseo, primer cobro), qué pantallas abrís, si la abrís instalada o desde el navegador, de qué link llegaste y los errores de la app. Sin nombres, mail, teléfonos, direcciones ni plata. Con No, tampoco se mandan conteos con las encuestas. Al tocar No se manda un único aviso anónimo de que se apagó (solo la versión de la app, sin el número de este celular ni ningún otro dato) y después no se manda nada más."),
                                 React.createElement("div", { id: "pc-cfg-contador", style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { contadorOff: false }))), style: SEG(!cfg.contadorOff) }, "Sí"),
-                                    React.createElement("button", { "data-k": "no", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { contadorOff: true }))), style: SEG(!!cfg.contadorOff) }, "No"))))),
+                                    React.createElement("button", { "data-k": "no", onClick: () => { if (!cfg.contadorOff)
+                                            storage.save("pc_priv_aviso", privAvisoAlApagar(storage.load("pc_priv_aviso", null))); setCfg(c => (Object.assign(Object.assign({}, c), { contadorOff: true }))); }, style: SEG(!!cfg.contadorOff) }, "No"))))),
                         G("ia", "🤖", "Tu IA", cfg.ia ? "Tu IA puede leer tu resumen" : "Apagado", React.createElement(React.Fragment, null,
                             React.createElement("div", { id: "pc-cfg-ia", style: { padding: "10px 0" } },
                                 TIT("Conectar PaseoCan con tu IA", "Si lo prendés, la app guarda en tu nube un resumen para que tu IA (Claude u otra que acepte conectores) te conteste: quién te debe y cuánto, tu agenda de la semana, lo cobrado por mes, ausencias y recordatorios, con los nombres de tus clientes y perros. Solo lo puede leer tu cuenta, y una IA solo si vos la conectás con tu mail. Al apagarlo se borra de la nube."),
