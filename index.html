@@ -560,6 +560,9 @@ const WA_TPL_DATOS = "{saludo} {cliente}! Para tener todo a mano por cualquier c
 // Solicitar datos PARA CLASES (28/10/2026): qué quiere trabajar, dirección (las clases son en su
 // casa), edad, carácter, vacunas y premios / lo que no puede comer. Solo lo vacío.
 const WA_TPL_DATOS_CLA = "{saludo} {cliente}! Para arrancar bien las clases de {perro}, ¿me contás esto? 🎓\n\n{faltan}\n\n¡Gracias!";
+// CONFIRMAR VISITA (16/12/2026, Matías: un mensaje en Clases para confirmar la visita, "ponerle algún botón en la app
+// como para seleccionar el horario"). {hora} la elegís al abrirlo (arranca en la hora de la clase); {cuando} = "de hoy", "de mañana" o "del jueves 18/12".
+const WA_TPL_CONF_VIS = "{saludo} {cliente}! ¿Cómo andás? Te escribo para confirmar la visita {cuando} con {perro} a las {hora}. Cualquier cosa avisame. ¡Saludos!";
 const WA_TPL_RESUMEN_CLA = "{saludo} {cliente}! Te cuento cómo fue la clase de {perro} 🎓\n\n{resumen}\n\n¡Gracias!";
 const WA_TPL_DATOS_EST = "{saludo} {cliente}! Para tener todo listo para la estadía de {perro} {fecha}, ¿me pasás esto? 🏠\n\n{faltan}\n\n¡Gracias!";
 // Qué dato le falta a un perro (lo usan faltanDatos y las sugerencias). Pura.
@@ -986,7 +989,7 @@ function textoFaltan(f) {
         b.push((f.perros.length ? "Y también:\n" : "") + f.extra.map(t => "• " + t).join("\n"));
     return b.join("\n\n");
 }
-const DEFAULT_WA_TPL = { agenda: "{saludo} {cliente}! Llego en ", mirar: "¡Hola {cliente}! ¿Cómo anda {perro}?", datos: WA_TPL_DATOS, datosEst: WA_TPL_DATOS_EST, datosCla: WA_TPL_DATOS_CLA, resumenCla: WA_TPL_RESUMEN_CLA,
+const DEFAULT_WA_TPL = { agenda: "{saludo} {cliente}! Llego en ", mirar: "¡Hola {cliente}! ¿Cómo anda {perro}?", datos: WA_TPL_DATOS, datosEst: WA_TPL_DATOS_EST, datosCla: WA_TPL_DATOS_CLA, resumenCla: WA_TPL_RESUMEN_CLA, confVis: WA_TPL_CONF_VIS,
     // 28/10/2026: los que eran texto fijo pasan a ser plantillas editables (lo que cambia por cliente va en [datos]).
     parte: "{saludo} {cliente}! {perro} ya está en casa 🐾\n{paseo}",
     // {cuando} (05/11/2026, Matías: "no cambia de día el mensaje"): "hoy", "mañana" o "el lunes 9/11"
@@ -1047,6 +1050,7 @@ const WA_MSGS = [
     ["finEst", "🏠", "Resumen de la estadía", "El día que se va (y en el ⋯ de la estadía)", ["saludo", "cliente", "perro", "estadia"], "estadias"],
     ["opiEst", "⭐", "¿Cómo lo encontraste?", "⋯ de la estadía, después de que se fue", ["saludo", "cliente", "perro", "resena"], "estadias"],
     ["clase", "🎓", "Clase", "Ficha de clase en la Agenda", ["saludo", "cliente", "perro"], "clases"],
+    ["confVis", "✅", "Confirmar visita", "Ficha de clase en la Agenda (y su ⋯): elegís la hora antes de mandarlo", ["saludo", "cliente", "perro", "cuando", "hora"], "clases"],
     ["datosCla", "📋", "Solicitar datos para las clases", "Ficha de clase en la Agenda: qué quiere trabajar, dirección, edad y lo que falte", ["saludo", "cliente", "perro", "faltan"], "clases"],
     ["resumenCla", "📚", "Resumen de la clase", "Ficha de clase en la Agenda, después de dictarla", ["saludo", "cliente", "perro", "resumen"], "clases"],
     ["curso", "📚", "Resumen del curso", "Progreso de la serie de clases", ["saludo", "cliente", "perro", "curso"], "clases"],
@@ -1187,7 +1191,7 @@ function archivadosDelCliente(waTpl, cid) { const a = waArch(waTpl); return [...
 const WA_SECCIONES = [["paseos", "🐾", "Paseos"], ["estadias", "🏠", "Estadías"], ["clases", "🎓", "Clases"], ["cobros", "💰", "Cobros"], ["clientes", "👤", "Clientes"]];
 // En el editor los datos se ven como [Cliente] en vez de {cliente} (las llaves parecen código).
 // Se guarda siempre con llaves: los backups y los botones no cambian.
-const WA_DATOS = [["saludo", "Saludo"], ["cliente", "Cliente"], ["perro", "Perro"], ["vacuna", "Vacuna"], ["fecha", "Fecha"], ["faltan", "Lo que falta"], ["resumen", "Resumen de la clase"], ["paseo", "Cómo fue el paseo"], ["dia", "Cómo va el día"], ["estadia", "Cómo fue la estadía"], ["resena", "Link de reseña"], ["paquete", "El paquete"], ["trabajado", "Lo trabajado"], ["propuesta", "La propuesta"], ["curso", "Resumen del curso"], ["intro", "De qué es (pendiente o de esta semana)"], ["deuda", "Lo que debe"], ["alias", "Tu alias"], ["precio", "Precio nuevo"], ["cambio", "El precio nuevo"], ["descuento", "Con su descuento"], ["antes", "Precio anterior"], ["anios", "Años"], ["acuerdo", "El acuerdo"], ["cuando", "Cuándo"], ["desde", "Desde"], ["hasta", "Hasta"], ["cobro", "Si se cobra"]];
+const WA_DATOS = [["saludo", "Saludo"], ["cliente", "Cliente"], ["perro", "Perro"], ["vacuna", "Vacuna"], ["fecha", "Fecha"], ["faltan", "Lo que falta"], ["resumen", "Resumen de la clase"], ["paseo", "Cómo fue el paseo"], ["dia", "Cómo va el día"], ["estadia", "Cómo fue la estadía"], ["resena", "Link de reseña"], ["paquete", "El paquete"], ["trabajado", "Lo trabajado"], ["propuesta", "La propuesta"], ["curso", "Resumen del curso"], ["intro", "De qué es (pendiente o de esta semana)"], ["deuda", "Lo que debe"], ["alias", "Tu alias"], ["precio", "Precio nuevo"], ["cambio", "El precio nuevo"], ["descuento", "Con su descuento"], ["antes", "Precio anterior"], ["anios", "Años"], ["acuerdo", "El acuerdo"], ["cuando", "Cuándo"], ["desde", "Desde"], ["hasta", "Hasta"], ["cobro", "Si se cobra"], ["hora", "Hora"]];
 function tplAVisible(t) { let r = String(t || ""); WA_DATOS.forEach(([k, n]) => { r = r.split("{" + k + "}").join("[" + n + "]"); }); return r; }
 function tplDeVisible(t) { let r = String(t || ""); WA_DATOS.forEach(([k, n]) => { r = r.split("[" + n + "]").join("{" + k + "}"); }); return r; }
 // Mete [Dato] donde está el cursor, con un espacio si quedaría pegado a una letra.
@@ -1209,7 +1213,7 @@ function muestraWa(k, { clients, dogs, guarderias, adiestramiento }) {
         const g = [...(guarderias || [])].sort((a, b) => String(b.desde || b.fecha || "").localeCompare(String(a.desde || a.fecha || ""))).find(g => deDog(g.dogId));
         r = g && deDog(g.dogId);
     }
-    if (k === "clase" || k === "datosCla" || k === "resumenCla") {
+    if (k === "clase" || k === "datosCla" || k === "resumenCla" || k === "confVis") {
         const a = [...(adiestramiento || [])].sort((x, y) => String(y.desde || "").localeCompare(String(x.desde || ""))).find(a => deDog(a.dogId));
         r = a && deDog(a.dogId);
     }
@@ -1231,6 +1235,8 @@ function muestraWa(k, { clients, dogs, guarderias, adiestramiento }) {
         return Object.assign(Object.assign({}, r), { desde: "lunes 9/11", hasta: "viernes 13/11", cobro: "El abono se cobra igual." });
     if (["parte", "pdia", "finEst", "opiEst", "renovar", "curso", "opiCla", "pago", "aumento", "cumple", "avLluvia", "avTarde", "avFeriado"].includes(k))
         return Object.assign(Object.assign({}, r), ej);
+    if (k === "confVis")
+        return Object.assign(Object.assign({}, r), { cuando: "de hoy", hora: "17:00" });
     if (k === "resumenCla")
         return Object.assign(Object.assign({}, r), { resumen: "📚 Clase 2 de 4\n✅ Trabajamos: caminar sin tirar y venir al llamado\n🤩 Le fue muy bien\n\n🏠 Para practicar en casa:\n5 minutos por día con correa corta" });
     if (k === "datosCla")
@@ -3161,7 +3167,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-16a";
+const APP_VER = "2026-12-16b";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -6571,6 +6577,8 @@ function setParte(partes, fecha, dogId, cambio) {
 // AVISO A TODO UN GRUPO (28/10/2026): mismo texto para cada cliente del paseo, con su nombre y el
 // de sus perros. WhatsApp no deja mandar a varios a la vez: se abre uno por uno y se tilda.
 // cuandoAviso: cómo nombrar el día del aviso ("hoy", "mañana", "el lunes 9/11"). Pura.
+// Para "Confirmar visita": "de hoy", "de mañana" o "del jueves 18/12".
+function cuandoVisita(fecha, hoy) { const c = cuandoAviso(fecha, hoy); return c.startsWith("el ") ? "del " + c.slice(3) : "de " + c; }
 function cuandoAviso(fecha, hoy) {
     if (!fecha || fecha === hoy)
         return "hoy";
@@ -7196,6 +7204,9 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-16b", fecha: "16/12/2026", items: [
+            "✅ Mensaje nuevo en Clases: \"Confirmar visita\". En la ficha de la clase (o en su ⋯) tocás ✅ Confirmar visita, elegís la hora y se arma el mensaje para el cliente. El texto se cambia en ☰ > Mensajes de WhatsApp."
+        ] },
     { ver: "2026-12-16a", fecha: "16/12/2026", items: [
             "🛍️ Tu IA anota ventas: \"vendí una vacuna a $10.000\" o \"hoy vendí 2 correas y un collar\". Queda igual que si tocaras Registrar venta en la Agenda (si el artículo no estaba en tu lista, lo suma) y la podés deshacer."
         ] },
@@ -14976,6 +14987,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
     const [claseDel, setClaseDel] = useState(null);
     // Agenda nueva: menú ⋯ de una clase y el modal de cobro (mismas tarjetas que Cobros).
     const [claseMenu, setClaseMenu] = useState(null);
+    const [confVisita, setConfVisita] = useState(null); // {aId, fecha, hora}: "Confirmar visita" con la hora para elegir
     // Formulario de la clase (28/10/2026): qué trabajaron, cómo le fue, tarea y nota privada.
     const [claseForm, setClaseForm] = useState(null);
     const [segPreg, setSegPreg] = useState(null);
@@ -16731,6 +16743,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                         const fc = faltanClase(a, dog, cl, pideOff(waTpl, "datosCla"));
                         return fc.total > 0 && (React.createElement("button", { className: "pc-clase-pedir", onClick: () => abrirPedido(cl.phone, "dcla:" + a.id, "Solicitar datos para las clases", pedidoCla(a, dog, cl, waTpl, saludoPorHora(new Date()))), style: { width: "100%", marginTop: 10, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${C.grn}66`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left" } }, "📋 Solicitar datos al cliente (" + fc.total + (fc.total === 1 ? " dato)" : " datos)")));
                     })(),
+                    waOk && !cancel && !r.dada && sel >= T && cl && cl.phone && !waArchivado(waTpl, "confVis", cl.id) && React.createElement("button", { className: "pc-clase-confvis", onClick: () => setConfVisita({ aId: a.id, fecha: sel, hora: horaClaseEn(a, sel).desde || "" }), style: { width: "100%", marginTop: 10, padding: "9px 10px", borderRadius: 10, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontSize: 14, fontWeight: 800, cursor: "pointer" } }, "✅ Confirmar visita"),
                     esHoyOPasada && !r.dada && React.createElement("button", { className: "pc-clase-dictada", onClick: () => abrirClaseForm(a, sel), style: { width: "100%", marginTop: 12, padding: "11px", borderRadius: 12, border: "none", background: C.blu, color: "#fff", fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "✓ Marcar como dictada"),
                     esHoyOPasada && r.dada && (() => {
                         const rg = claseRegistro(a, sel);
@@ -16849,10 +16862,12 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
             const fc = !cancel && tel ? faltanClase(a, dog, cl, pideOff(waTpl, "datosCla")) : null;
             const esta = !cancel && (sel >= T || !dada);
             const opina = !cancel && tel && adiestraDictadas(a) > 0;
+            const confV = !cancel && tel && !dada && sel >= T && !waArchivado(waTpl, "confVis", cl.id);
             return (React.createElement(Modal, { onClose: cerrar, title: dog.name || "Clase" },
                 esta && tit("Esta clase"),
                 esta && btn("📅 Cambiar día u horario", "Solo esta clase o esta y las que siguen; también no darla", () => setCambioQue({ a, fecha: sel })),
-                (fc || opina) && tit("Mensajes a " + String(cl.name || "").trim()),
+                (fc || opina || confV) && tit("Mensajes a " + String(cl.name || "").trim()),
+                confV && btn("✅ Confirmar visita", "Elegís la hora y se arma el mensaje", () => setConfVisita({ aId: a.id, fecha: sel, hora: horaClaseEn(a, sel).desde || "" }), null, "pc-clase-confvis-menu"),
                 fc && btn(fc.total > 0 ? ("📋 Solicitar datos (" + fc.total + (fc.total === 1 ? " dato)" : " datos)")) : "📋 Tiene todo lo de las clases cargado", fc.total > 0 ? "Lo que falta para las clases" : null, () => abrirPedido(cl.phone, "dcla:" + a.id, "Solicitar datos para las clases", pedidoCla(a, dog, cl, waTpl, saludoPorHora(new Date()))), null, "pc-clase-pedir-menu", fc.total === 0),
                 opina && btn("⭐ Preguntarle cómo lo ve", "Qué cambios notó en casa" + (cfg && cfg.resena ? " (con tu link de reseña)" : ""), () => abrirWa(cl.phone, comoLoEncontrasteTexto({ waTpl, cliente: cl.name, saludo: saludoPorHora(new Date()), perro: dog.name, tipo: "clases", resena: cfg && cfg.resena }), "¿Cómo lo ve?", "⭐")),
                 tit("La serie"),
@@ -16860,6 +16875,27 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                 n > 1 && !cancel && idx === n - 1 && btn("➕ Sumar clases", "Agregar más a esta serie", () => setAgregarSesiones({ id: a.id, actual: n, cantidad: "4" }), C.grn),
                 btn(cancel ? "⚙️ Opciones (reactivar o eliminar)" : "✏️ Editar o cancelar la serie", null, () => setClaseChooser(a)),
                 onGoFicha && btn("🐶 Abrir la ficha del perro", null, () => onGoFicha(a.dogId))));
+        })(),
+        confVisita && (() => {
+            const a = (adiestramiento || []).find(x => x.id === confVisita.aId);
+            const dog = a ? (dogs.find(d => d.id === a.dogId) || {}) : {};
+            const cl = clients.find(c => c.id === dog.cid);
+            const cerrar = () => setConfVisita(null);
+            if (!a || !cl)
+                return null;
+            const hora = confVisita.hora || "";
+            const texto = armarMsg(tplWa(waTpl, "confVis"), { cliente: cl.name, perro: dog.name, cuando: cuandoVisita(confVisita.fecha, T), hora: hora || "__:__" });
+            const horaClase = horaClaseEn(a, confVisita.fecha).desde || "";
+            return (React.createElement(Modal, { onClose: cerrar, title: "✅ Confirmar visita" },
+                React.createElement("div", { style: { fontSize: 13, color: C.mut, marginBottom: 12 } }, (dog.name || "Perro") + " · " + String(cl.name || "").trim() + " · " + cuandoAviso(confVisita.fecha, T)),
+                React.createElement("label", { style: LBL, htmlFor: "pc-confvis-hora" }, "¿A qué hora vas?"),
+                React.createElement("input", { id: "pc-confvis-hora", type: "time", value: hora, onChange: e => setConfVisita(c => (Object.assign(Object.assign({}, c), { hora: e.target.value }))), style: Object.assign(Object.assign({}, INP), { width: "auto", minWidth: 130 }), autoFocus: !hora }),
+                horaClase && hora !== horaClase && React.createElement("button", { className: "pc-confvis-volver", onClick: () => setConfVisita(c => (Object.assign(Object.assign({}, c), { hora: horaClase }))), style: { marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.bdr}`, background: "transparent", color: C.blu, fontSize: 12, fontWeight: 700, cursor: "pointer" } }, "La de la clase (" + horaClase + ")"),
+                React.createElement("div", { className: "pc-confvis-previa", style: { whiteSpace: "pre-wrap", background: C.cl, border: `1px solid ${C.bdr}`, borderRadius: 10, padding: "10px 12px", marginTop: 14, fontSize: 14, color: C.txt, lineHeight: 1.45 } }, texto),
+                React.createElement("div", { style: { display: "flex", gap: 10, marginTop: 16 } },
+                    React.createElement("button", { onClick: cerrar, style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar"),
+                    React.createElement("button", { className: "pc-confvis-mandar", disabled: !hora, onClick: () => { if (!hora)
+                            return; cerrar(); abrirWa(cl.phone, texto, "Confirmar visita", "✅"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 1, opacity: hora ? 1 : 0.5 }) }, "📲 Mandar por WhatsApp"))));
         })(),
         pedWa && React.createElement(PreviaWa, { key: pedWa.msg.id, msg: pedWa.msg, phone: pedWa.phone, onClose: () => setPedWa(null), onPide: setWaTpl ? ((t, k, v) => setWaTpl(w => setPideOff(w, t, k, v))) : null, onPideExtra: setWaTpl ? ((t, k, l, add, tx, em) => setWaTpl(w => add === "edit" ? editPideExtra(w, t, k, l, tx, em) : (add ? addPideExtra(w, t, k, l, tx, em) : delPideExtra(w, t, k)))) : null }),
         claseDel && (() => {
