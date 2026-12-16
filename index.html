@@ -1050,7 +1050,7 @@ const WA_MSGS = [
     ["finEst", "🏠", "Resumen de la estadía", "El día que se va (y en el ⋯ de la estadía)", ["saludo", "cliente", "perro", "estadia"], "estadias"],
     ["opiEst", "⭐", "¿Cómo lo encontraste?", "⋯ de la estadía, después de que se fue", ["saludo", "cliente", "perro", "resena"], "estadias"],
     ["clase", "🎓", "Clase", "Ficha de clase en la Agenda", ["saludo", "cliente", "perro"], "clases"],
-    ["confVis", "✅", "Confirmar visita", "Ficha de clase en la Agenda (y su ⋯): elegís la hora antes de mandarlo", ["saludo", "cliente", "perro", "cuando", "hora"], "clases"],
+    ["confVis", "✅", "Confirmar visita", "Ficha de clase en la Agenda (y su ⋯) y Mensajes del cliente: elegís la hora antes de mandarlo", ["saludo", "cliente", "perro", "cuando", "hora"], "clases"],
     ["datosCla", "📋", "Solicitar datos para las clases", "Ficha de clase en la Agenda: qué quiere trabajar, dirección, edad y lo que falte", ["saludo", "cliente", "perro", "faltan"], "clases"],
     ["resumenCla", "📚", "Resumen de la clase", "Ficha de clase en la Agenda, después de dictarla", ["saludo", "cliente", "perro", "resumen"], "clases"],
     ["curso", "📚", "Resumen del curso", "Progreso de la serie de clases", ["saludo", "cliente", "perro", "curso"], "clases"],
@@ -1077,7 +1077,7 @@ const WA_MSGS = [
 // "Abrir chat" no se archiva. Los informes que no tienen texto editable también se archivan:
 const WA_INFORMES = [["ruta", "🐕", "Informe de ruta de la semana", "WhatsApp de Clientes: tiempos, km e informes diarios", "paseos"], ["conf", "🏠", "Confirmación de estadía", "WhatsApp de Clientes, antes de una estadía", "estadias"], ["finCta", "📄", "Estado de cuenta", "WhatsApp de Clientes: informe de la semana", "cobros"]];
 const WA_NO_ARCH = ["cliente"];
-const WA_TIPO_KEY = { llegada: "agenda", parte: "parte", pdia: "pdia", fin: "finEst", opi: "opiEst", dest: "datosEst", dcla: "datosCla", rcla: "resumenCla", cur: "curso", ren: "renovar", opc: "opiCla", pago: "pago", aum: "aumento", datos: "datos", vac: "vacuna", acuerdo: "acuerdo", aniv: "aniversario", cumple: "cumple", chat: "cliente", ruta: "ruta", conf: "conf", fin_cta: "finCta" };
+const WA_TIPO_KEY = { llegada: "agenda", parte: "parte", pdia: "pdia", fin: "finEst", opi: "opiEst", dest: "datosEst", dcla: "datosCla", cvis: "confVis", rcla: "resumenCla", cur: "curso", ren: "renovar", opc: "opiCla", pago: "pago", aum: "aumento", datos: "datos", vac: "vacuna", acuerdo: "acuerdo", aniv: "aniversario", cumple: "cumple", chat: "cliente", ruta: "ruta", conf: "conf", fin_cta: "finCta" };
 function waKeyDeId(id) { const t = tipoWa(id); return WA_TIPO_KEY[t] || t; }
 function waArch(waTpl) { const a = (waTpl && waTpl._arch) || {}; return { g: Array.isArray(a.g) ? a.g : [], c: a.c && typeof a.c === "object" ? a.c : {} }; }
 function waArchivado(waTpl, k, cid) { if (WA_NO_ARCH.includes(k))
@@ -3167,7 +3167,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-16b";
+const APP_VER = "2026-12-16c";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7204,6 +7204,9 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-16c", fecha: "16/12/2026", items: [
+            "✅ \"Confirmar visita\" también en la ficha del cliente: en Mensajes > Clases aparece para su próxima clase. Arranca en la hora de la clase y la cambiás con el reloj antes de mandarlo."
+        ] },
     { ver: "2026-12-16b", fecha: "16/12/2026", items: [
             "✅ Mensaje nuevo en Clases: \"Confirmar visita\". En la ficha de la clase (o en su ⋯) tocás ✅ Confirmar visita, elegís la hora y se arma el mensaje para el cliente. El texto se cambia en ☰ > Mensajes de WhatsApp."
         ] },
@@ -10367,6 +10370,17 @@ function mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg,
         // Clases también podría estar"). Misma plantilla y mismo archivado que el de Paseos (tipo "llegada").
         if (fs.includes(T) && !claseDada(a, T))
             add("clases", "llegada:cla:" + a.id, "📅", "Aviso de llegada", d.name + " · clase hoy" + (horaClaseEn(a, T).desde ? " " + horaClaseEn(a, T).desde : ""), fill("agenda", { perro: d.name }));
+        // Confirmar visita (16/12/2026, Matías: "En los clientes con clases tiene que aparecer el mensaje de
+        // confirmación de visita"): la próxima clase sin dictar, hoy o más adelante. La hora se cambia en la vista previa.
+        {
+            const prox = fs.find(f => f >= T && !claseDada(a, f));
+            if (prox) {
+                const h = horaClaseEn(a, prox).desde || "";
+                add("clases", "cvis:" + a.id, "✅", "Confirmar visita", d.name + " · " + cuandoAviso(prox, T) + (h ? " " + h : ""), fill("confVis", { perro: d.name, cuando: cuandoVisita(prox, T), hora: h || "__:__" }));
+                if (out.length && out[out.length - 1].id === "cvis:" + a.id)
+                    out[out.length - 1].horaVis = { valor: h, tpl: tplWa(waTpl, "confVis"), vars: Object.assign({ saludo: sal, cliente: c.name }, { perro: d.name, cuando: cuandoVisita(prox, T) }) };
+            }
+        }
         if (!dadas.length) {
             const fc = faltanClase(a, d, c, pideOff(waTpl, "datosCla"));
             if (fc.total > 0) {
@@ -10800,6 +10814,11 @@ function PreviaWa({ msg, phone, onClose, onAbrirAcuerdos, onPideExtra, onAcuerdo
     const [pgSel, setPgSel] = useState("vencido");
     const elegirPago = id => { setPgSel(id); setTxt(paraDest(armarMsg(pg.tpl, recordatorioPagoVars(Object.assign(Object.assign({}, pg.vars), { que: id }))))); };
     // Aviso de aumento: precio nuevo y fecha arriba; al cambiarlos se rearma el texto.
+    // Confirmar visita (16/12/2026): reloj para elegir la hora; al cambiarla se rearma el texto.
+    const hv = msg.horaVis;
+    const [hvVal, setHvVal] = useState(hv ? (hv.valor || "") : "");
+    const reHora = v => { setHvVal(v); if (hv)
+        setTxt(paraDest(armarMsg(hv.tpl, Object.assign(Object.assign({}, hv.vars), { hora: v || "__:__" })))); };
     const au = msg.aum;
     const [auMs, setAuMs] = useState(() => { const o = {}; if (au)
         au.perros.forEach(p => { o[p.id] = String(p.monto || ""); }); return o; });
@@ -10869,6 +10888,10 @@ function PreviaWa({ msg, phone, onClose, onAbrirAcuerdos, onPideExtra, onAcuerdo
                 React.createElement("input", { className: "pc-wa-parte-notamal", defaultValue: pr.notaMal || "", onBlur: e => { if (e.target.value !== (pr.notaMal || ""))
                         marcar(d.id, { notaMal: e.target.value }); }, placeholder: NOTA_MAL_PH, style: Object.assign(Object.assign({}, INP), { marginTop: 6, marginBottom: 0, fontSize: 13, borderColor: C.amb + "66" }) })));
         })),
+        hv && React.createElement("div", { id: "pc-wa-hora", style: { marginBottom: 10 } },
+            React.createElement("label", { htmlFor: "pc-wa-hora-in", style: { fontSize: 12, color: C.mut, fontWeight: 700, display: "block", marginBottom: 4 } }, "¿A qué hora vas?"),
+            React.createElement("input", { id: "pc-wa-hora-in", type: "time", value: hvVal, onChange: e => reHora(e.target.value), style: Object.assign(Object.assign({}, INP), { width: "auto", minWidth: 130, fontSize: 15 }) }),
+            hv.valor && hvVal !== hv.valor && React.createElement("button", { className: "pc-wa-hora-volver", onClick: () => reHora(hv.valor), style: { marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.bdr}`, background: "transparent", color: C.blu, fontSize: 12, fontWeight: 700, cursor: "pointer" } }, "La de la clase (" + hv.valor + ")")),
         au && React.createElement(CamposFila, { gap: 8, style: { marginBottom: 10 } },
             React.createElement("div", { id: "pc-wa-aum", style: { display: "contents" } },
                 au.perros.map(p => (React.createElement("label", { key: "m" + p.id, style: { fontSize: 12, color: C.mut, fontWeight: 700 } },
