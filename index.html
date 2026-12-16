@@ -3161,7 +3161,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-14a";
+const APP_VER = "2026-12-16a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7196,6 +7196,9 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-16a", fecha: "16/12/2026", items: [
+            "🛍️ Tu IA anota ventas: \"vendí una vacuna a $10.000\" o \"hoy vendí 2 correas y un collar\". Queda igual que si tocaras Registrar venta en la Agenda (si el artículo no estaba en tu lista, lo suma) y la podés deshacer."
+        ] },
     { ver: "2026-12-13g", fecha: "13/12/2026", items: [
             "🏠 Tu IA hace estadías y clases: \"Lara se queda del 20 al 22 a $15.000 la noche, dejó $5.000 de seña\", \"Bartolo vino\", \"cancelá la estadía de Roque\", \"cargale 4 clases a Toby los martes y jueves a las 18\", \"hoy di la clase de Toby, trabajamos junto y quieto\" o \"Ana me pagó las clases\". Te pregunta lo mismo que la app (si ya te pagó, qué hacés con la seña, si la clase se mueve o se quita)."
         ] },
@@ -23029,7 +23032,7 @@ function IaConectar({ ocultar, sesion }) {
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
 // pantalla: "Te deben" = quienTeDebe del encabezado, cobrado = historialCobrado de Stats) y lo sube a la tabla
 // ia_resumen SOLO si el usuario prendió "Tu IA" (y tiene la nube). Pura.
-function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl, ajustes, congeladas, ajPeriodo }) {
+function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl, ajustes, congeladas, ajPeriodo, articulos }) {
     const H = hoy || td();
     const nomCli = {};
     (clients || []).forEach(c => { if (c)
@@ -23079,12 +23082,14 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
         clientes: (clients || []).filter(c => c && !c.archivado).map(c => { const w = normalizarWa(c.phone); return Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 }, (w.ok ? { wa: w.wa } : {})); }),
         mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) },
         perros_cobro: iaCobroPerros(clients, mDogs, H),
-        ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })) };
+        ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })),
+        // 16a: los artículos que vende (activos), para que la IA sepa el precio de una venta.
+        articulos: (articulos || []).map(ensureArticulo).filter(a => a.activo && a.nombre.trim()).slice(0, 100).map(a => ({ nombre: a.nombre.trim(), precio: a.precio })) };
 }
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste", "estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste", "estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases", "venta"];
 const IA_SERV = ["estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases"];
 // Los que mueven plata a ciegas quedan esperando que el paseador toque Aplicar (13/12/2026, Matías: "Aplicar / No para lo grande").
 const IA_CONFIRMA = ["ajuste"];
@@ -23280,7 +23285,7 @@ function iaCxlPaseo(est, p, dog, d) {
     }
     return { est: Object.assign(Object.assign(Object.assign({}, est), { paseos, dogs }), (est.mDogs ? { mDogs: mDogs2 } : {})), texto: "Cancelado el paseo de " + dog.name + " del " + dm + " (" + QUIEN[d.quien] + extra + ")" };
 }
-// aplicarPedidoIA: un pedido sobre los datos. est = {paseos, dogs, clients, waTpl, recordatorios}. Pura.
+// aplicarPedidoIA: un pedido sobre los datos. est = {paseos, dogs, clients, waTpl, recordatorios, ventas, articulos, ...}. Pura.
 // Devuelve {est, ok, texto}: ok=false → est sin tocar y texto = por qué se salteó.
 function aplicarPedidoIA(est, ped, hoy) {
     const H = hoy || td();
@@ -23537,6 +23542,37 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (!hechos.length)
             return no("Paseos del " + iaDm(d.fecha) + ": no había ninguno por confirmar" + (quienes ? " de esos perros" : "") + ".");
         return { est: Object.assign(Object.assign({}, est), { paseos }), ok: true, texto: "Paseos del " + iaDm(d.fecha) + " confirmados: " + [...new Set(hechos)].join(", ") };
+    }
+    // 16a (16/12/2026, Matías: "que puedas cargar las ventas"): venta = Agenda > 🛍️ Venta > Registrar venta (nuevaVenta).
+    // Cada artículo se busca por nombre en sus artículos; si no está, se suma a la lista (como "Artículo nuevo" del
+    // mismo formulario) con el precio de esta venta. Sin precio, va el del artículo. Solo días que ya llegaron.
+    if (tipo === "venta") {
+        const f = iaFecha(d.fecha) ? d.fecha : H;
+        if (f > H)
+            return no("Venta del " + iaDm(f) + ": ese día todavía no llegó.");
+        const crudos = (Array.isArray(d.articulos) ? d.articulos : []).filter(x => x && String(x.nombre || "").trim()).slice(0, 20);
+        if (!crudos.length)
+            return no("Venta: falta qué se vendió.");
+        const arts = (est.articulos || []).map(ensureArticulo);
+        const nuevos = [], renglones = [];
+        for (const x of crudos) {
+            const nombre = String(x.nombre).trim().slice(0, 60);
+            const pr = Number(x.precio);
+            const conPr = x.precio !== undefined && x.precio !== null && x.precio !== "" && !isNaN(pr) && pr >= 0;
+            let a = arts.find(y => y.activo && iaNorm(y.nombre) === iaNorm(nombre)) || arts.find(y => iaNorm(y.nombre) === iaNorm(nombre)) || nuevos.find(y => iaNorm(y.nombre) === iaNorm(nombre));
+            if (!a) {
+                if (!conPr)
+                    return no("Venta: " + nombre + " no está en tus artículos y falta el precio.");
+                a = ensureArticulo({ nombre, precio: Math.round(pr) });
+                nuevos.push(a);
+            }
+            renglones.push({ art: a, cantidad: Math.max(1, Math.floor(Number(x.cantidad) || 1)), precioUnit: conPr ? Math.round(pr) : a.precio });
+        }
+        const v = nuevaVenta(renglones, f, String(d.nota || "").trim().slice(0, 200));
+        if (!v.items.length)
+            return no("Venta: falta qué se vendió.");
+        return { est: Object.assign(Object.assign(Object.assign({}, est), { ventas: [...(est.ventas || []), v] }), (nuevos.length ? { articulos: [...(est.articulos || []), ...nuevos] } : {})), ok: true,
+            texto: "Venta del " + iaDm(f) + ": " + detalleVenta(v) + " por " + $(totalVenta(v)) + (nuevos.length ? " (artículo nuevo en tu lista: " + nuevos.map(y => y.nombre).join(", ") + ")" : "") };
     }
     if (tipo === "recordatorio") {
         const texto = String(d.texto || "").trim();
@@ -25902,7 +25938,7 @@ function App() {
                 if (!ses)
                     return;
                 const d = { paseos: realPs, mDogs, clients, ajustes, congeladas, ajPeriodo, guarderias, adiestramiento, ventas };
-                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl, ajustes, congeladas, ajPeriodo });
+                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl, ajustes, congeladas, ajPeriodo, articulos });
                 if (await iaSubirResumen(fetch, ses, res, APP_VER))
                     iaUlt.current = Date.now();
                 const fm = manualFirma(svc);
@@ -25913,11 +25949,11 @@ function App() {
         }, iaEspera(iaUlt.current, Date.now()));
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc), cfg && cfg.iaSobrante]);
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc), cfg && cfg.iaSobrante, ventas, articulos]);
     // 13a: pedidos de Tu IA. Al abrir (y al volver a la app) trae los pendientes, los aplica en orden y muestra el cartel
     // "Tu IA anotó N cosas" con Deshacer (vuelve todo lo de esa tanda, solo si no cambiaste nada después).
     const iaEstRef = useRef(null);
-    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios, ajustes, ajPeriodo, congeladas, guarderias, adiestramiento, sobrantePref: (cfg && cfg.iaSobrante) || null };
+    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios, ajustes, ajPeriodo, congeladas, guarderias, adiestramiento, ventas, articulos, sobrantePref: (cfg && cfg.iaSobrante) || null };
     const [iaCartel, setIaCartel] = useState(null);
     const [iaPorOk, setIaPorOk] = useState([]);
     // Pasa a la app lo que cambió entre dos estados de Tu IA (aplicar o deshacer).
@@ -25940,6 +25976,10 @@ function App() {
             setGuarderias(b.guarderias);
         if (b.adiestramiento !== a.adiestramiento)
             setAdiestramiento(b.adiestramiento);
+        if (b.ventas !== a.ventas)
+            setVentas(b.ventas);
+        if (b.articulos !== a.articulos)
+            setArticulos(b.articulos);
         if (b.recordatorios !== a.recordatorios)
             setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: b.recordatorios })));
     };
@@ -26037,7 +26077,7 @@ function App() {
         if (!c)
             return;
         const a = iaEstRef.current, d = c.despues;
-        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg", "ajustes", "ajPeriodo", "guarderias", "adiestramiento"].every(k => a[k] === d[k])) {
+        if (!["paseos", "dogs", "waTpl", "recordatorios", "clients", "gg", "ajustes", "ajPeriodo", "guarderias", "adiestramiento", "ventas", "articulos"].every(k => a[k] === d[k])) {
             setIaCartel(Object.assign(Object.assign({}, c), { aviso: "Ya cambiaste otras cosas después: deshacelo a mano desde cada pantalla." }));
             return;
         }
