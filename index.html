@@ -3167,7 +3167,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-16d";
+const APP_VER = "2026-12-16e";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7204,6 +7204,7 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-16e", fecha: "16/12/2026", items: ["🎓 Tu IA ahora llena toda la clase: qué trabajaron, cómo le fue, lo que le contás al cliente, la tarea para casa y tu nota, cada cosa en su lugar."] },
     { ver: "2026-12-16d", fecha: "16/12/2026", items: [
             "📝 Las notas de clase largas quedan enteras (antes se cortaban), también las que anota Tu IA, y se ven con sus renglones."
         ] },
@@ -16779,8 +16780,8 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                             (tiene || rg.nota) && React.createElement("div", { className: "pc-clase-registro", style: { background: C.grn + "14", border: `1px solid ${C.grn}55`, borderRadius: 10, padding: "8px 10px", marginTop: 10, fontSize: 13, color: C.txt, lineHeight: 1.45 } },
                                 rg.temas.length > 0 && React.createElement("div", null, "✅ " + rg.temas.map(temaTxt).map(t => t.charAt(0).toUpperCase() + t.slice(1)).join(" · ")),
                                 cm && React.createElement("div", null, cm[1] + " " + cm[2]),
-                                rg.comoTxt && React.createElement("div", { style: { color: C.mut } }, rg.comoTxt),
-                                rg.tarea && React.createElement("div", null, "🏠 " + rg.tarea),
+                                rg.comoTxt && React.createElement("div", { style: { color: C.mut, whiteSpace: "pre-wrap" } }, rg.comoTxt),
+                                rg.tarea && React.createElement("div", { style: { whiteSpace: "pre-wrap" } }, "🏠 " + rg.tarea),
                                 rg.nota && React.createElement("div", { style: { color: C.mut, fontSize: 12, marginTop: 2, whiteSpace: "pre-wrap" } }, "📝 " + rg.nota + " (solo para vos)")),
                             waOk && tiene && cl && cl.phone && React.createElement("button", { className: "pc-clase-resumen", onClick: () => abrirWa(cl.phone, fillTemplate(tplWa(waTpl, "resumenCla"), { cliente: cl.name, perro: dog.name, resumen: cuerpoClase(rg, { num: r.num, de: r.de, proxima: r.proxima, hora: a.horaDesde }) }), "Resumen de la clase", "🎓"), style: { width: "100%", marginTop: 10, padding: "10px", borderRadius: 12, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle el resumen a " + String(cl.name || "").trim()),
                             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 10, marginTop: 6 } },
@@ -16968,8 +16969,8 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                             const cm = COMO_CLASE.find(x => x[0] === rg.como);
                             return (React.createElement("div", { style: { fontSize: 13, color: C.txt, lineHeight: 1.4 } },
                                 (cm || rg.temas.length > 0) && React.createElement("div", null, (cm ? cm[1] + " " : "") + rg.temas.map(temaTxt).map(t => t.charAt(0).toUpperCase() + t.slice(1)).join(" · ")),
-                                rg.comoTxt && React.createElement("div", { style: { color: C.mut } }, rg.comoTxt),
-                                rg.tarea && React.createElement("div", { style: { color: C.mut } }, "🏠 " + rg.tarea),
+                                rg.comoTxt && React.createElement("div", { style: { color: C.mut, whiteSpace: "pre-wrap" } }, rg.comoTxt),
+                                rg.tarea && React.createElement("div", { style: { color: C.mut, whiteSpace: "pre-wrap" } }, "🏠 " + rg.tarea),
                                 rg.nota && React.createElement("div", { style: { color: C.mut, fontSize: 12, whiteSpace: "pre-wrap" } }, "📝 " + rg.nota)));
                         })()));
                 }),
@@ -17235,7 +17236,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                     React.createElement("label", { style: Object.assign(Object.assign({}, LBL), { marginTop: 14 }) }, "🏠 Para practicar en casa"),
                     React.createElement(TextoAuto, { className: "pc-clase-tarea", value: F.tarea, rows: 2, placeholder: "ej: 5 minutos por día con correa corta, premiando cuando va a tu lado", onChange: e => setF({ tarea: e.target.value }), style: Object.assign(Object.assign({}, INP), { margin: 0, fontSize: 13, resize: "vertical", fontFamily: "inherit" }) }),
                     React.createElement("label", { style: Object.assign(Object.assign({}, LBL), { marginTop: 14 }) }, "📝 Nota (solo para vos, no se manda)"),
-                    React.createElement(TextoAuto, { className: "pc-clase-nota", value: F.nota, rows: 2, placeholder: "ej: se distrae con las motos", onChange: e => setF({ nota: e.target.value }), style: Object.assign(Object.assign({}, INP), { margin: 0, fontSize: 13 }) }),
+                    React.createElement(TextoAuto, { className: "pc-clase-nota", value: F.nota, rows: 2, placeholder: "ej: se distrae con las motos", onChange: e => setF({ nota: e.target.value }), style: Object.assign(Object.assign({}, INP), { margin: 0, fontSize: 13, resize: "vertical", fontFamily: "inherit" }) }),
                     React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 10 } }, "El cliente recibe lo que trabajaron, cómo le fue y la tarea. La nota no."),
                     React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 14 } },
                         React.createElement("button", { onClick: () => setClaseForm(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar"),
@@ -23146,7 +23147,9 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
         perros_cobro: iaCobroPerros(clients, mDogs, H),
         ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })),
         // 16a: los artículos que vende (activos), para que la IA sepa el precio de una venta.
-        articulos: (articulos || []).map(ensureArticulo).filter(a => a.activo && a.nombre.trim()).slice(0, 100).map(a => ({ nombre: a.nombre.trim(), precio: a.precio })) };
+        articulos: (articulos || []).map(ensureArticulo).filter(a => a.activo && a.nombre.trim()).slice(0, 100).map(a => ({ nombre: a.nombre.trim(), precio: a.precio })),
+        // 16e: su lista de "¿Qué trabajaron hoy?", para que la IA marque los temas de una clase.
+        temas_clase: temasClaseCfg(cfg).slice(0, 60) };
 }
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
@@ -23862,13 +23865,26 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (tipo === "clase_dictada") {
             if (f > H)
                 return no("Clase de " + nom + " del " + iaDm(f) + ": todavía no llegó.");
-            if (claseDada(a, f))
+            const ya = claseDada(a, f);
+            // 16e (16/12, Matías: "me gustaría que puedas cargar todos los datos de esta página"): corregir = completar o
+            // cambiar una clase ya dictada (solo lo que viene en el pedido).
+            if (ya && !d.corregir)
                 return no("Clase de " + nom + " del " + iaDm(f) + ": ya estaba marcada como dictada.");
             const reg = claseRegistro(a, f);
-            // 16d (16/12, Matías: "Arreglalo"): la nota de clase se cortaba a 500 caracteres. Ahora hasta 3000, como el conector 13s.
-            const nota = String(d.nota || "").trim().slice(0, 3000);
-            const seg = tocaPreguntarSeg(a, f, false);
-            return { est: cambia(x => setClaseRegistro(x, f, Object.assign(Object.assign({}, reg), { dada: true, nota: nota || reg.nota }))), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + ": dictada" + (nota ? " (" + nota + ")" : "") + (seg ? " · era la última: en la app podés anotar un seguimiento" : "") };
+            // 16d: la nota de clase se cortaba a 500 caracteres. Ahora hasta 3000, como el conector 13s.
+            // 16e: todos los campos de la pantalla de la clase, cada uno en su lugar: temas (de su lista; si no está, queda
+            // solo en esta clase, como uno huérfano), como (clave de COMO_CLASE), comoTxt y tarea (las recibe el cliente) y nota (solo para él).
+            const T3 = x => String(x == null ? "" : x).trim().slice(0, 3000);
+            const nk = x => temaTxt(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+            const lst = temasClaseCfg({ temasClase: est.temasClase });
+            const temas = Array.isArray(d.temas) ? [...new Set(d.temas.map(t => String(t || "").trim()).filter(Boolean).map(t => lst.find(x => nk(x) === nk(t)) || t))] : null;
+            const cm = d.como ? COMO_CLASE.find(x => x[0] === d.como) : null;
+            if (d.como && !cm)
+                return no("Clase de " + nom + ": no entendí cómo le fue (" + d.como + ").");
+            const cambios = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ dada: true }, (temas ? { temas } : {})), (cm ? { como: cm[0] } : {})), (d.comoTxt != null ? { comoTxt: T3(d.comoTxt) } : {})), (d.tarea != null ? { tarea: T3(d.tarea) } : {})), (d.nota != null && T3(d.nota) ? { nota: T3(d.nota) } : {}));
+            const seg = !ya && tocaPreguntarSeg(a, f, false);
+            const que = [temas && temas.length ? "trabajaron " + temas.map(temaTxt).join(", ") : "", cm ? cm[2].toLowerCase() : "", cambios.comoTxt ? "con lo que le contás" : "", cambios.tarea ? "con tarea para casa" : "", cambios.nota ? "con nota" : ""].filter(Boolean);
+            return { est: cambia(x => setClaseRegistro(x, f, Object.assign(Object.assign({}, reg), cambios))), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + ": " + (ya ? "completada" : "dictada") + (que.length ? " (" + que.join(" · ") + ")" : "") + (seg ? " · era la última: en la app podés anotar un seguimiento" : "") };
         }
         if (claseDada(a, f))
             return no("Clase de " + nom + " del " + iaDm(f) + ": ya está dictada; no se cambia.");
@@ -26016,7 +26032,7 @@ function App() {
     // 13a: pedidos de Tu IA. Al abrir (y al volver a la app) trae los pendientes, los aplica en orden y muestra el cartel
     // "Tu IA anotó N cosas" con Deshacer (vuelve todo lo de esa tanda, solo si no cambiaste nada después).
     const iaEstRef = useRef(null);
-    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios, ajustes, ajPeriodo, congeladas, guarderias, adiestramiento, ventas, articulos, sobrantePref: (cfg && cfg.iaSobrante) || null };
+    iaEstRef.current = { paseos, dogs, mDogs, clients, gg, waTpl, recordatorios: cfg && cfg.recordatorios, ajustes, ajPeriodo, congeladas, guarderias, adiestramiento, ventas, articulos, sobrantePref: (cfg && cfg.iaSobrante) || null, temasClase: cfg && cfg.temasClase };
     const [iaCartel, setIaCartel] = useState(null);
     const [iaPorOk, setIaPorOk] = useState([]);
     // Pasa a la app lo que cambió entre dos estados de Tu IA (aplicar o deshacer).
