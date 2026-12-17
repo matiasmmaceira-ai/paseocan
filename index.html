@@ -3225,7 +3225,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-17c";
+const APP_VER = "2026-12-17d";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -3517,9 +3517,11 @@ async function contarApertura(fetchFn, { url, key, inst, ver, uso }) {
 // 25/11/2026 (Matías, reporte: de 15 que llegaron, 1 terminó la bienvenida): en QUÉ pantalla de la bienvenida se van.
 // bv0 tocó "Empezar" · bvSalto "Saltar y configurar después" · bvYaUso "Ya uso PaseoCan" · bv1 pasó el paso 1 (servicios)
 // · bv2 pasó el paso 2 (cómo cobra) y llegó a "¡Listo!". Se anotan en pc_bv al tocar (no viajan en el backup).
+// 17/12/2026 (17d): la bienvenida es portada + cliente. bv0 = tocó "Cargar mi primer cliente"; bvSalto, bv1 y bv2 ya no
+// se mandan (no hay Saltar ni pasos de servicios y qué usa): quedan para leer lo de antes.
 // ej = tocó "Probar con un ejemplo" · ejSale = desde el ejemplo tocó "Empezar con lo mío" (04/12/2026).
 const PASOS_BV = ["bv0", "bvSalto", "bvYaUso", "bv1", "bv2", "ej", "ejSale", "inst"];
-const PASOS_APP = [["bv0", "Tocó Empezar en la bienvenida"], ["bvSalto", "Saltó la bienvenida"], ["bvYaUso", "Entró con su cuenta"], ["bv1", "Pasó el paso 1 (servicios)"], ["bv2", "Pasó el paso 2 (qué usa)"], ["ej", "Tocó Ver cómo funciona (ejemplo)"], ["ejSale", "Desde el ejemplo, empezó con lo suyo"], ["inst", "Instaló la app"], ["bienv", "Terminó la bienvenida"], ["cli1", "Cargó su primer cliente"], ["perro1", "Cargó su primer perro"], ["paseo1", "Completó su primer paseo"], ["cobro1", "Registró su primer cobro"], ["cli5", "Tiene 5 clientes o más"]];
+const PASOS_APP = [["bv0", "Tocó el botón de la portada"], ["bvSalto", "Saltó la bienvenida"], ["bvYaUso", "Entró con su cuenta"], ["bv1", "Pasó el paso 1 (servicios)"], ["bv2", "Pasó el paso 2 (qué usa)"], ["ej", "Tocó Ver cómo funciona (ejemplo)"], ["ejSale", "Desde el ejemplo, empezó con lo suyo"], ["inst", "Instaló la app"], ["bienv", "Terminó la bienvenida"], ["cli1", "Cargó su primer cliente"], ["perro1", "Cargó su primer perro"], ["paseo1", "Completó su primer paseo"], ["cobro1", "Registró su primer cobro"], ["cli5", "Tiene 5 clientes o más"]];
 function pasosAlcanzados({ onboardingDone, clients, dogs, paseos, guarderias, adiestramiento, bv }) {
     const cl = (clients || []).filter(Boolean), ps = (paseos || []).filter(Boolean);
     const cobro = ps.some(p => (Number(p.pa) || 0) > 0) || (guarderias || []).some(e => e && estadiaPagado(e) > 0) || (adiestramiento || []).some(a => a && adiestraPagado(a) > 0);
@@ -7747,11 +7749,18 @@ function pendientesCirculo(avisos, pasos, st, cerrados) {
 // 05/12/2026 (Matías: "esto como está es molesto"): sin "Contanos cómo trabajás" (queda en Configuración),
 // el primer paso abre el paso a paso del primer cliente, estadía y clase van después de cobrar, y el backup
 // (opcional, no cuenta) no aparece con la nube activa.
-function primerosPasos({ svc, cobroInicial, dogs, paseos, guarderias, adiestramiento, ultimoBackup, enNube }) {
+// 17/12/2026: la bienvenida guarda solo el cliente; si hay uno sin perros, el primer paso pide SU perro.
+function clienteSinPerro(clients, dogs) {
+    const con = new Set((dogs || []).filter(Boolean).map(d => d.cid));
+    return (clients || []).find(c => c && !c.archivado && !c.baja && !con.has(c.id)) || null;
+}
+function primerosPasos({ clients, svc, cobroInicial, dogs, paseos, guarderias, adiestramiento, ultimoBackup, enNube }) {
     const sv = svc || {};
     const ps = paseos || [];
     const cob = cobroInicial === "mes" ? "Cobrá el mes en Cobros" : (cobroInicial === "sem_fin" || cobroInicial === "sem_ini") ? "Cobrá la semana en Cobros" : "Cobrá el paseo en Cobros";
-    const out = [{ k: "perro", t: "Cargá tu primer cliente y su perro", d: "En 3 pasos: cliente, perro y con quién sale.", hecho: (dogs || []).length > 0 }];
+    const sinP = !(dogs || []).length ? clienteSinPerro(clients, dogs) : null;
+    const out = [sinP ? { k: "perro", t: "Cargá el perro de " + String(sinP.name || "tu cliente").trim(), d: "Su nombre, qué días sale y cuánto te paga.", hecho: false }
+            : { k: "perro", t: "Cargá tu primer cliente y su perro", d: "En 3 pasos: cliente, perro y con quién sale.", hecho: (dogs || []).length > 0 }];
     out.push({ k: "paseo", t: "Marcá un paseo como hecho", d: "Tocá el recorrido del día y después Completar.", hecho: ps.some(p => paseoHecho(p)) });
     out.push({ k: "cobro", t: "Cobralo", d: cob, hecho: ps.some(p => p && (Number(p.pa) || 0) > 0) });
     if (sv.est)
@@ -21928,9 +21937,10 @@ function armarPrimerCliente(f, { T, gg, nColor }) {
     const falta = primerClienteFalta(f, 3);
     if (falta)
         return { falta };
-    const cid = uid(), did = uid();
+    const cid = f.cid || uid(), did = uid();
     const colors = ["#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#14b8a6"];
-    const client = { id: cid, name: String(f.cli).trim(), phone: guardarWa(f.tel || ""), address: String(f.dir || "").trim(), contacts: [], createdAt: Date.now() };
+    // f.cid (17/12/2026): el cliente ya existe (lo guardó la bienvenida): no se crea otro, client va null.
+    const client = f.cid ? null : { id: cid, name: String(f.cli).trim(), phone: guardarWa(f.tel || ""), address: String(f.dir || "").trim(), contacts: [], createdAt: Date.now() };
     let grupo = null, gid = null;
     if (f.modo === "nuevo") {
         grupo = { id: "gg_" + uid(), name: String(f.gNombre).trim(), startTime: f.gHora || "08:00", origin: "", destination: "", minPorKm: 15 };
@@ -21974,10 +21984,11 @@ function porPaseoTxt(op, monto, nDias) {
         return "Unos " + Math.round(n * 52 / 12) + " paseos por mes: " + $(Math.round(m / (n * 52 / 12))) + " cada uno, más o menos.";
     return n + (n === 1 ? " paseo" : " paseos") + " por semana: " + $(Math.round(m / n)) + " cada uno. Si cancela uno, ya sabés cuánto vale.";
 }
-function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onOtro, rapida, onCompletar }) {
+// 17/12/2026: con `cliente` (uno ya guardado en la bienvenida) no pide los datos del cliente: arranca en su perro.
+function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onOtro, rapida, onCompletar, cliente }) {
     const hab = cobroHabitual(dogs, cfg);
     const hora0 = horaGrupoNuevo(gg, cfg);
-    const [f, setF] = useState(() => ({ cli: "", tel: "", dir: "", perro: "", extra: [], dias: [], op: (hab && hab.op) || "sem_fin", monto: "", modo: (gg || []).length ? null : "nuevo", gNombre: Number(String(hora0).slice(0, 2)) < 12 ? "Grupo de la mañana" : "Grupo de la tarde", gHora: hora0, indHora: "10:00" }));
+    const [f, setF] = useState(() => ({ cli: cliente ? String(cliente.name || "").trim() || "Cliente" : "", cid: cliente ? cliente.id : null, tel: "", dir: "", perro: "", extra: [], dias: [], op: (hab && hab.op) || "sem_fin", monto: "", modo: (gg || []).length ? null : "nuevo", gNombre: Number(String(hora0).slice(0, 2)) < 12 ? "Grupo de la mañana" : "Grupo de la tarde", gHora: hora0, indHora: "10:00" }));
     const [paso, setPaso] = useState(1);
     const [listo, setListo] = useState(null);
     const [aviso, setAviso] = useState("");
@@ -22003,7 +22014,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
             return;
         }
         onGuardar(r);
-        setListo(Object.assign(Object.assign({}, r), { f }));
+        setListo(Object.assign(Object.assign({}, r), { f, cli: r.client || cliente || { name: f.cli } }));
     };
     const Por = ({ children }) => (React.createElement("div", { className: "pc-pc-por", style: { background: C.blu + "14", border: `1px solid ${C.blu}55`, borderRadius: 12, padding: "9px 11px", fontSize: 13, color: "#bfdbfe", lineHeight: 1.45, marginBottom: 12 } }, children));
     const Ay = ({ children }) => (React.createElement("div", { style: { fontSize: 12, color: C.dim, marginTop: 4, lineHeight: 1.4 } }, children));
@@ -22015,7 +22026,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
     const orden = [1, 2, 3, 4, 5, 6, 0];
     const resumen = r => {
         const pl = r.dog.groups[0];
-        return [["👤", r.client.name + (r.client.phone ? " · WhatsApp ✓" : "")], ["🐶", yTxt((r.dogs || [r.dog]).map(d => d.name))], ["📅", (resumenCobro(pl) || "").split(" · ")[0] + (esIndividual(pl) ? " · individual, " + pl.hora : "")], ["💰", (OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).titulo + " " + ((OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).sub || "") + ": " + $(Number(r.f.monto))], ["🧭", r.grupo ? (r.grupo.name + " · " + r.grupo.startTime) : (pl.gid ? ((gg || []).find(g => g.id === pl.gid) || {}).name || "" : esIndividual(pl) ? "Sale solo, sin grupo" : "Sin grupo por ahora")],
+        return [["👤", r.cli.name + (r.cli.phone ? " · WhatsApp ✓" : "")], ["🐶", yTxt((r.dogs || [r.dog]).map(d => d.name))], ["📅", (resumenCobro(pl) || "").split(" · ")[0] + (esIndividual(pl) ? " · individual, " + pl.hora : "")], ["💰", (OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).titulo + " " + ((OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).sub || "") + ": " + $(Number(r.f.monto))], ["🧭", r.grupo ? (r.grupo.name + " · " + r.grupo.startTime) : (pl.gid ? ((gg || []).find(g => g.id === pl.gid) || {}).name || "" : esIndividual(pl) ? "Sale solo, sin grupo" : "Sin grupo por ahora")],
             ...(r.dogs || []).slice(1).filter((d, i) => { const e = (r.f.extra || []).filter(x => String(x.nombre || "").trim())[i]; return e && !e.igual; }).map(d => ["🐶", d.name + ": " + (resumenCobro(d.groups[0]) || "")])];
     };
     return (React.createElement("div", { id: "pc-primer-cliente", "data-guia": "primerCliente", style: { position: "fixed", inset: 0, background: C.bg, zIndex: 300, padding: 20, display: "flex", flexDirection: "column", maxWidth: 480, margin: "0 auto", overflowY: "auto", color: C.txt } }, listo ? (React.createElement("div", { id: "pc-pc-listo", style: { flex: 1, display: "flex", flexDirection: "column" } },
@@ -22038,7 +22049,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
         React.createElement("div", { style: { marginTop: 12 } },
             React.createElement(Por, null,
                 React.createElement("b", { style: { color: "#93c5fd" } }, "Ya tenés: "),
-                "la Agenda de las próximas semanas con " + yTxt((listo.dogs || [listo.dog]).map(d => d.name)) + ", y cuánto te va a deber " + listo.client.name + " cada " + (listo.f.op === "mes" ? "mes." : listo.f.op === "paseo" ? "paseo." : "semana."))),
+                "la Agenda de las próximas semanas con " + yTxt((listo.dogs || [listo.dog]).map(d => d.name)) + ", y cuánto te va a deber " + listo.cli.name + " cada " + (listo.f.op === "mes" ? "mes." : listo.f.op === "paseo" ? "paseo." : "semana."))),
         React.createElement("div", { style: { marginTop: "auto", display: "grid", gap: 8 } },
             React.createElement("button", { id: "pc-pc-agenda", onClick: onVerAgenda, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 16, padding: 14 }) }, "Ver mi Agenda"),
             React.createElement("button", { id: "pc-pc-otro", onClick: onOtro, style: Object.assign(Object.assign({}, BR("secundario", false)), { width: "100%" }) }, rapida ? "＋ Cargar otro" : "＋ Cargar otro cliente")))) : (React.createElement(React.Fragment, null,
@@ -22047,20 +22058,21 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
             React.createElement("div", { style: { fontSize: 11.5, fontWeight: 800, color: C.mut, letterSpacing: "0.06em", flex: 1 } }, "PASO " + paso + " DE 3"),
             React.createElement("button", { id: "pc-pc-cerrar", "data-guia-x": "1", onClick: onCerrar, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, rapida ? "Cancelar" : "Lo hago después")),
         paso === 1 && (React.createElement("div", { id: "pc-pc-paso1" },
-            React.createElement("div", { style: { fontSize: 21, fontWeight: 800, margin: "4px 0 6px" } }, "¿De quién es y cómo se llama?"),
+            React.createElement("div", { style: { fontSize: 21, fontWeight: 800, margin: "4px 0 6px" } }, cliente ? "¿Cómo se llama el perro de " + f.cli + "?" : "¿De quién es y cómo se llama?"),
             React.createElement("div", { id: "pc-pc-rapida-txt", style: { fontSize: 12.5, color: C.mut, marginBottom: 10, lineHeight: 1.4 } }, "⚡ Carga rápida: lo justo para que salga en la Agenda y sepas cuánto cobrar. Lo demás lo completás después en la ficha."),
-            React.createElement(Por, null,
-                React.createElement("b", { style: { color: "#93c5fd" } }, "Por qué: "),
-                "cada perro tiene un dueño. Al dueño le cobrás y le mandás los avisos; en la Agenda ves a cada perro por su nombre."),
-            React.createElement(L, null, "Nombre del cliente"),
-            React.createElement("input", { id: "pc-pc-cli", value: f.cli, onChange: e => set("cli", e.target.value), placeholder: "Ej: Laura", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
-            React.createElement(Ay, null, "Como lo tenés agendado."),
-            React.createElement(L, null, "WhatsApp (opcional)"),
-            React.createElement("input", { id: "pc-pc-tel", type: "tel", inputMode: "tel", value: f.tel, onChange: e => set("tel", e.target.value), placeholder: "11 1234-5678", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
-            React.createElement(Ay, null, "Para mandarle avisos, resúmenes y cobros ya escritos, en un toque."),
-            React.createElement(L, null, "Dirección (opcional)"),
-            React.createElement("input", { id: "pc-pc-dir", value: f.dir, onChange: e => set("dir", e.target.value), placeholder: "Av. Corrientes 1234", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
-            React.createElement(Ay, null, "Para \"Cómo llegar\" y para armar la ruta del grupo."),
+            !cliente && React.createElement(React.Fragment, null,
+                React.createElement(Por, null,
+                    React.createElement("b", { style: { color: "#93c5fd" } }, "Por qué: "),
+                    "cada perro tiene un dueño. Al dueño le cobrás y le mandás los avisos; en la Agenda ves a cada perro por su nombre."),
+                React.createElement(L, null, "Nombre del cliente"),
+                React.createElement("input", { id: "pc-pc-cli", value: f.cli, onChange: e => set("cli", e.target.value), placeholder: "Ej: Laura", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
+                React.createElement(Ay, null, "Como lo tenés agendado."),
+                React.createElement(L, null, "WhatsApp (opcional)"),
+                React.createElement("input", { id: "pc-pc-tel", type: "tel", inputMode: "tel", value: f.tel, onChange: e => set("tel", e.target.value), placeholder: "11 1234-5678", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
+                React.createElement(Ay, null, "Para mandarle avisos, resúmenes y cobros ya escritos, en un toque."),
+                React.createElement(L, null, "Dirección (opcional)"),
+                React.createElement("input", { id: "pc-pc-dir", value: f.dir, onChange: e => set("dir", e.target.value), placeholder: "Av. Corrientes 1234", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
+                React.createElement(Ay, null, "Para \"Cómo llegar\" y para armar la ruta del grupo.")),
             React.createElement(L, null, "Nombre del perro"),
             React.createElement("input", { id: "pc-pc-perro", value: f.perro, onChange: e => set("perro", e.target.value), placeholder: "Ej: Toby", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
             (f.extra || []).map((e, i) => (React.createElement("div", { key: i, style: { display: "flex", gap: 8, alignItems: "center", marginTop: 8 } },
@@ -22539,9 +22551,15 @@ catch (e) {
     }
     catch (e) { }
 })();
-function Onboarding({ onComplete, onSkip, onCreateGroup, onCreateClient, onServicios, onUso, onYaUso, onPaso, onEjemplo, inicio }) {
-    // 11e: cómo sale de la bienvenida (ejemplo / saltar / yauso; al terminar, app) se manda al momento a sesiones.
-    const FIN_BV = { ej: "ejemplo", bvSalto: "saltar", bvYaUso: "yauso" };
+function Onboarding({ onPrimerCliente, onYaUso, onPaso, onEjemplo, inicio }) {
+    // 17/12/2026 (propuesta "primera experiencia", Matías: "Como quieras"): del 14 al 17/12 llegaron 10 nuevos; los 5 que
+    // se fueron en la portada la VIERON (7 a 27 segundos) y ninguno de los 10 cargó un cliente. Antes eran 7 pantallas y
+    // 4 datos obligatorios hasta el primer Guardar (servicios, qué usa, "Ahora tu primer cliente" y el cliente en 3 pasos).
+    // Ahora: portada con UN botón → una pantalla con nombre (obligatorio) y WhatsApp → Guardar, y el cliente queda.
+    // Servicios y "qué usa" arrancan como venían tildados (solo paseos; mensajes y rutas) y se cambian en Configuración.
+    // El perro, los días, el precio y el grupo los pide la tarjeta "Próximo paso" de la Agenda.
+    // 11e: cómo sale de la bienvenida (ejemplo / yauso; al guardar, app) se manda al momento a sesiones.
+    const FIN_BV = { ej: "ejemplo", bvYaUso: "yauso" };
     const paso = k => { try {
         onPaso && onPaso(k);
     }
@@ -22550,64 +22568,33 @@ function Onboarding({ onComplete, onSkip, onCreateGroup, onCreateClient, onServi
             mandarSesion();
     }
     catch (e) { } };
-    const [step, setStep] = useState(0);
-    // inicio "empezar" (04/12/2026): viene de "Empezar con lo mío" del ejemplo → arranca en el paso de servicios.
-    const [svc, setSvc] = useState(() => inicio === "empezar" && onServicios ? { est: false, cla: false, ven: false, rut: false } : null);
+    // inicio "empezar" (04/12/2026): viene de "Empezar con lo mío" del ejemplo → arranca en el cliente.
+    const [step, setStep] = useState(() => inicio === "empezar" ? "cli" : "portada");
+    const [cli, setCli] = useState({ name: "", tel: "" });
+    const nombreOk = !!String(cli.name || "").trim();
     // 11e: en qué pantalla de la bienvenida está (para port_ult) y desde cuándo (port_seg).
-    const pantallaBv = step === 0 && !svc ? "portada" : step === 0 ? "servicios" : step === 1 ? "uso" : step === 3 ? "listo" : "otra";
+    const pantallaBv = step === "cli" ? "cliente" : "portada";
     useEffect(() => { portadaVista(pantallaBv); }, [pantallaBv]);
     useEffect(() => () => { try {
         if (portadaFin("app"))
             mandarSesion();
     }
     catch (e) { } }, []);
-    // Paso 2 (09/12/2026): qué usa de la app. Viene tildado lo que se usa (USO_INICIO); destilda lo que no quiera.
-    const [usoSel, setUsoSel] = useState(() => (Object.assign({}, USO_INICIO)));
-    const Progress = () => (React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 24 } }, [0, 1, 3].map(i => (React.createElement("div", { key: i, style: { flex: 1, height: 4, borderRadius: 2, background: i <= step ? C.grn : C.bdr } })))));
-    // 26/11/2026 (Matías, capturas de los 3 pasos: "fijate manejar el mismo criterio"): los tres pasos con la MISMA
-    // forma: barra, "Paso N de 3", título y una línea que dice qué hacer; opciones con su marca a la derecha (cuadradito
-    // si se tildan varias, circulito si se elige una); y abajo, siempre a la vista, la misma fila: Atrás + el botón verde.
-    const Cabeza = ({ n, titulo, sub }) => (React.createElement(React.Fragment, null,
-        React.createElement(Progress, null),
-        React.createElement("div", { style: { fontSize: 12, color: C.grn, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8 } }, "Paso " + n + " de 3"),
-        React.createElement("div", { style: { fontSize: 22, fontWeight: 800, color: C.txt, marginBottom: 8 } }, titulo),
-        React.createElement("div", { style: { fontSize: 13, color: C.mut, marginBottom: 16, lineHeight: 1.5 } }, sub)));
-    const Opcion = (_b) => {
-        var { on, ic, titulo, desc, radio, fijo, onClick } = _b, rest = __rest(_b, ["on", "ic", "titulo", "desc", "radio", "fijo", "onClick"]);
-        return (React.createElement("div", Object.assign({}, rest, { role: radio ? "radio" : "checkbox", "aria-checked": on, onClick: fijo ? undefined : onClick, style: { display: "flex", alignItems: "center", gap: 12, padding: 14, borderRadius: 14, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn + "14" : C.card, marginBottom: 10, cursor: fijo ? "default" : "pointer", textAlign: "left", color: C.txt } }),
-            ic && React.createElement("span", { "aria-hidden": "true", style: { fontSize: 22, flexShrink: 0 } }, ic),
-            React.createElement("span", { style: { flex: 1, minWidth: 0 } },
-                React.createElement("span", { style: { display: "block", fontSize: 15, fontWeight: 800, color: on && !fijo ? C.grn : C.txt } }, titulo),
-                desc && React.createElement("span", { style: { display: "block", fontSize: 12.5, color: C.mut, marginTop: 3, lineHeight: 1.4 } }, desc)),
-            fijo && React.createElement("span", { style: { fontSize: 12, color: C.grn, fontWeight: 800, flexShrink: 0 } }, fijo),
-            React.createElement("span", { "aria-hidden": "true", className: "pc-onb-marca", style: { flexShrink: 0, width: 24, height: 24, borderRadius: 12, border: `2px solid ${on ? C.grn : C.mut}`, background: on ? C.grn : "transparent", color: C.bg, fontWeight: 900, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center" } }, on ? "✓" : "")));
-    };
-    const Pie = ({ onAtras, id, lbl, onOk, apagado, abajo }) => (React.createElement("div", { className: "pc-onb-pie", style: { position: "sticky", bottom: -20, margin: "16px -20px -20px", padding: "12px 20px 20px", background: C.bg, borderTop: `1px solid ${C.bdr}` } },
-        React.createElement("div", { style: { display: "flex", gap: 8 } },
-            React.createElement("button", { className: "pc-onb-atras", onClick: onAtras, style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Atrás"),
-            React.createElement("button", { id: id, onClick: onOk, style: apagado ? Object.assign(Object.assign({}, BR("secundario", false)), { flex: 2 }) : Object.assign(Object.assign({}, Btn(C.grn, "#0f1a14")), { flex: 2 }) }, lbl)),
-        abajo));
+    const guardar = () => { if (!nombreOk)
+        return; onPrimerCliente && onPrimerCliente({ name: String(cli.name).trim(), tel: String(cli.tel || "").trim() }); };
     return (React.createElement("div", { style: { position: "fixed", inset: 0, background: C.bg, zIndex: 300, padding: 20, display: "flex", flexDirection: "column", maxWidth: 480, margin: "0 auto", overflowY: "auto" } },
-        step === 0 && svc && (React.createElement("div", { id: "pc-onb-servicios", style: { flex: 1, display: "flex", flexDirection: "column" } },
-            React.createElement(Cabeza, { n: 1, titulo: "¿Qué servicios das?", sub: "Los paseos van siempre. Tildá lo demás que hagas (podés tildar varios): la app te muestra solo eso. Lo cambiás cuando quieras en ☰ > Configuración > Servicios." }),
-            React.createElement(Opcion, { on: true, ic: "🐾", titulo: "Paseos", fijo: "Siempre" }),
-            SERVICIOS.map(([k, ic, t, d]) => {
-                const on = !!svc[k];
-                return (React.createElement(Opcion, { key: k, className: "pc-onb-svc", "data-k": k, "data-on": on ? "1" : "0", on: on, ic: ic, titulo: t, desc: d, onClick: () => setSvc(x => (Object.assign(Object.assign({}, x), { [k]: !x[k] }))) }));
-            }),
-            React.createElement("div", { style: { flex: 1 } }),
-            React.createElement(Pie, { onAtras: () => setSvc(null), id: "pc-onb-svc-ok", lbl: "Siguiente", onOk: () => { paso("bv1"); onServicios && onServicios(svc); setStep(1); } }))),
-        step === 0 && !svc && (React.createElement("div", { id: "pc-onb-portada", style: { flex: 1, display: "flex", flexDirection: "column", paddingTop: 6 } },
+        step === "portada" && (React.createElement("div", { id: "pc-onb-portada", style: { flex: 1, display: "flex", flexDirection: "column", paddingTop: 6 } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 15, color: C.mut } },
                 React.createElement("span", { style: { fontSize: 22 } }, "🐕"),
-                "PaseoCan"),
+                React.createElement("span", { style: { flex: 1 } }, "PaseoCan"),
+                onYaUso && React.createElement("button", { id: "pc-onb-yauso", onClick: () => { paso("bvYaUso"); onYaUso(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: "6px 0", fontFamily: "inherit" } }, "☁️ Ya la uso: entrar")),
             React.createElement("div", { style: { fontSize: 27, fontWeight: 800, color: C.txt, lineHeight: 1.15, margin: "14px 0 6px" } },
                 "Tus paseos, tus cobros y tus clientes, ",
                 React.createElement("span", { style: { color: C.grn } }, "en el celular.")),
             React.createElement("div", { style: { fontSize: 14, color: C.dim, marginBottom: 16, lineHeight: 1.4 } }, "Hecha por un paseador, para paseadores."),
             React.createElement("div", { id: "pc-onb-muestra", "aria-hidden": "true", style: { background: C.card, border: `1px solid ${C.bdr}`, borderRadius: 16, padding: 12, boxShadow: "0 10px 24px rgba(0,0,0,.4)", transform: "rotate(-1.2deg)", margin: "0 4px 12px" } },
                 React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 11, color: C.dim, marginBottom: 8 } },
-                    React.createElement("span", null, "📅 Hoy, martes"),
+                    React.createElement("span", { id: "pc-onb-muestra-dia" }, "📅 Hoy, " + DIAS_LARGOS[new Date().getDay()]),
                     React.createElement("span", { style: { background: C.amb + "18", border: `1px solid ${C.amb}66`, color: C.amb, borderRadius: 99, padding: "3px 9px", fontWeight: 800, fontSize: 11.5, whiteSpace: "nowrap" } }, "💰 Te deben $48.000")),
                 React.createElement("div", { style: { background: C.cl, borderRadius: 12, padding: "9px 10px", display: "flex", alignItems: "center", gap: 10 } },
                     React.createElement("span", { style: { color: C.grn, fontWeight: 800, fontSize: 15 } }, "07:00"),
@@ -22622,29 +22609,29 @@ function Onboarding({ onComplete, onSkip, onCreateGroup, onCreateClient, onServi
                     React.createElement("span", { style: { display: "block", fontSize: 14.5, fontWeight: 700, color: C.txt, lineHeight: 1.25 } }, t),
                     React.createElement("span", { style: { display: "block", fontSize: 12, color: C.dim } }, d)))))),
             React.createElement("div", { id: "pc-onb-pie", style: { marginTop: "auto", position: "sticky", bottom: -20, background: C.bg, padding: "10px 0 20px", marginBottom: -20, zIndex: 2, boxShadow: "0 -14px 18px -6px " + C.bg } },
-                React.createElement("button", { id: "pc-onb-empezar", onClick: () => { paso("bv0"); onServicios ? setSvc(x => x || { est: false, cla: false, ven: false, rut: false }) : setStep(1); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 17, padding: "14px 20px" }) }, "Empezar con mis clientes"),
-                onEjemplo && React.createElement("button", { id: "pc-onb-ejemplo", onClick: () => { paso("ej"); onEjemplo(); }, style: { width: "100%", marginTop: 8, padding: "12px 16px", borderRadius: 14, border: `1.5px solid ${C.blu}`, background: C.blu + "14", color: "#93c5fd", fontWeight: 800, fontSize: 15, cursor: "pointer", fontFamily: "inherit" } },
-                    "👀 Ver cómo funciona",
-                    React.createElement("span", { id: "pc-onb-ejemplo-sub", style: { display: "block", fontSize: 12, fontWeight: 600, color: "#bfdbfe", marginTop: 2, lineHeight: 1.3 } }, "Con clientes de ejemplo. Podés tocar todo y después empezás con los tuyos.")),
-                React.createElement("div", { id: "pc-onb-candado", style: { fontSize: 12, color: "#a5f3fc", textAlign: "center", marginTop: 8, lineHeight: 1.35 } }, "🔒 Tus clientes quedan solo en tu celular. La nube es opcional."),
-                React.createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: onYaUso ? "space-between" : "flex-end", alignItems: "center", columnGap: 10, marginTop: 2 } },
-                    onYaUso && React.createElement("button", { id: "pc-onb-yauso", onClick: () => { paso("bvYaUso"); onYaUso(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: "8px 0", fontFamily: "inherit" } }, "☁️ Ya la uso: entrar"),
-                    React.createElement("a", { id: "pc-onb-acerca", href: "https://paseocan.com.ar/acerca", style: { color: C.mut, fontSize: 13, padding: "8px 0", textDecoration: "underline" } }, "¿Qué es PaseoCan?"),
-                    React.createElement("button", { id: "pc-onb-saltar", onClick: () => { paso("bvSalto"); onSkip(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: "8px 0", fontFamily: "inherit" } }, "Saltar"))))),
-        step === 1 && (React.createElement("div", { id: "pc-onb-uso", style: { flex: 1, display: "flex", flexDirection: "column" } },
-            React.createElement(Cabeza, { n: 2, titulo: "¿Qué querés que haga la app?", sub: "Viene tildado lo que más se usa. Destildá lo que no quieras: lo cambiás cuando quieras en ☰ > Configuración > Cuánto de la app usás." }),
-            React.createElement(Opcion, { on: true, ic: "🌱", titulo: "Base", desc: "Tus clientes, la agenda y la plata.", fijo: "Siempre" }),
-            USO_ONB.map(([k, ic, t, d]) => {
-                const on = !!usoSel[k];
-                return (React.createElement(Opcion, { key: k, className: "pc-onb-uso-op", "data-k": k, "data-on": on ? "1" : "0", on: on, ic: ic, titulo: t, desc: d, onClick: () => setUsoSel(x => (Object.assign(Object.assign({}, x), { [k]: !x[k] }))) }));
-            }),
+                React.createElement("button", { id: "pc-onb-empezar", onClick: () => { paso("bv0"); setStep("cli"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 17, padding: "14px 20px" }) }, "Cargar mi primer cliente"),
+                onEjemplo && React.createElement("button", { id: "pc-onb-ejemplo", onClick: () => { paso("ej"); onEjemplo(); }, style: { display: "block", margin: "6px auto 0", background: "transparent", border: "none", color: "#93c5fd", fontSize: 14, fontWeight: 700, cursor: "pointer", padding: "8px 4px", fontFamily: "inherit", textDecoration: "underline" } }, "👀 Ver con clientes de ejemplo"),
+                React.createElement("div", { id: "pc-onb-candado", style: { fontSize: 12, color: "#a5f3fc", textAlign: "center", marginTop: 4, lineHeight: 1.35 } }, "🔒 Tus clientes quedan solo en tu celular. La nube es opcional."),
+                React.createElement("div", { style: { textAlign: "center" } },
+                    React.createElement("a", { id: "pc-onb-acerca", href: "https://paseocan.com.ar/acerca", style: { color: C.mut, fontSize: 12.5, padding: "6px 0", display: "inline-block", textDecoration: "underline" } }, "¿Qué es PaseoCan?"))))),
+        step === "cli" && (React.createElement("div", { id: "pc-onb-cli", style: { flex: 1, display: "flex", flexDirection: "column" } },
+            React.createElement("button", { id: "pc-onb-cli-atras", onClick: () => setStep("portada"), style: { alignSelf: "flex-start", background: "transparent", border: "none", color: C.mut, fontSize: 14, cursor: "pointer", padding: "4px 0", fontFamily: "inherit" } }, "‹ Atrás"),
+            React.createElement("div", { style: { fontSize: 24, fontWeight: 800, color: C.txt, margin: "10px 0 6px" } }, "Tu primer cliente"),
+            React.createElement("div", { style: { fontSize: 14, color: C.mut, marginBottom: 18, lineHeight: 1.45 } }, "Con el nombre alcanza. Su perro, los días y cuánto te paga los sumás después, desde la Agenda."),
+            React.createElement("label", { style: LBL }, "Nombre del cliente"),
+            React.createElement("input", { id: "pc-onb-cli-nombre", value: cli.name, onChange: e => setCli(c => (Object.assign(Object.assign({}, c), { name: e.target.value }))), onKeyDown: e => { if (e.key === "Enter")
+                    guardar(); }, placeholder: "Ej: Laura", autoComplete: "off", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box", fontSize: 16 }) }),
+            React.createElement("div", { style: { marginTop: 14 } },
+                React.createElement("label", { style: LBL },
+                    "WhatsApp",
+                    React.createElement("span", { style: { fontWeight: 400, color: C.mut, textTransform: "none", letterSpacing: 0 } }, " (opcional)")),
+                React.createElement("input", { id: "pc-onb-cli-tel", type: "tel", inputMode: "tel", value: cli.tel, onChange: e => setCli(c => (Object.assign(Object.assign({}, c), { tel: e.target.value }))), onKeyDown: e => { if (e.key === "Enter")
+                        guardar(); }, placeholder: "11 1234-5678", autoComplete: "off", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box", fontSize: 16 }) }),
+                React.createElement("div", { style: { fontSize: 12, color: C.dim, marginTop: 4, lineHeight: 1.4 } }, "Para mandarle avisos y cobros ya escritos, en un toque.")),
             React.createElement("div", { style: { flex: 1 } }),
-            React.createElement(Pie, { onAtras: () => setStep(0), id: "pc-onb-uso-ok", lbl: "Siguiente", onOk: () => { paso("bv2"); onUso && onUso({ wa: !!usoSel.wa, rut: !!usoSel.rut }); setStep(3); } }))),
-        step === 3 && (React.createElement("div", { style: { flex: 1, display: "flex", flexDirection: "column" } },
-            React.createElement(Cabeza, { n: 3, titulo: "¡Listo! Ahora tu primer cliente", sub: "Cargá un cliente con su perro: qué días sale, cuánto te paga y cómo. Es lo único que falta para empezar." }),
-            React.createElement("div", { style: { fontSize: 13, color: "#86efac", lineHeight: 1.5, background: "#0a1a14", border: "1px dashed #22c55e44", borderRadius: 14, padding: 14 } }, "Después, desde la Agenda, lo ubicás en un grupo (con quién y a qué hora sale) cuando quieras."),
-            React.createElement("div", { style: { flex: 1 } }),
-            React.createElement(Pie, { onAtras: () => setStep(1), id: "pc-onb-cliente", lbl: "Cargar primer cliente", onOk: () => { onCreateClient(); onComplete(); }, abajo: React.createElement("button", { id: "pc-onb-despues", onClick: onComplete, style: { display: "block", margin: "8px auto 0", background: "transparent", border: "none", color: C.mut, fontSize: 13, cursor: "pointer", padding: 8, fontFamily: "inherit" } }, "Lo hago después") })))));
+            React.createElement("div", { style: { position: "sticky", bottom: -20, background: C.bg, padding: "12px 0 20px", marginBottom: -20 } },
+                React.createElement("button", { id: "pc-onb-cli-ok", onClick: guardar, disabled: !nombreOk, style: Object.assign(Object.assign({}, (nombreOk ? BR("primario", false) : BR("secundario", false))), { width: "100%", fontSize: 17, padding: "14px 20px" }) }, "Guardar"),
+                React.createElement("div", { style: { fontSize: 12, color: "#a5f3fc", textAlign: "center", marginTop: 8 } }, "🔒 Queda solo en tu celular."))))));
 }
 /* └── FIN: screens/Onboarding.jsx ───────────────────────────────────────── */
 /* ── Tutoriales guiados (crean el dato real mientras explican) ───────────── */
@@ -26733,15 +26720,22 @@ function App() {
     }, [!!(cfg && cfg.contadorOff)]);
     // Primeros pasos: lista, acciones y el "Listo" cuando el paso que te guía se tilda solo.
     const copia = ultimaCopia(ultimoBackup, nube, nubeEsLink);
-    const pasosPP = primerosPasos({ svc, cobroInicial: cfg && cfg.cobroInicial, dogs, paseos, guarderias, adiestramiento, ultimoBackup: copia.fecha, enNube: !!(nubeEsLink && nube && nube.ses) });
+    const pasosPP = primerosPasos({ clients, svc, cobroInicial: cfg && cfg.cobroInicial, dogs, paseos, guarderias, adiestramiento, ultimoBackup: copia.fecha, enNube: !!(nubeEsLink && nube && nube.ses) });
     const guiaHecha = !!(guia && !guia.listo && (pasosPP.find(x => x.k === guia.k) || {}).hecho);
     useEffect(() => { if (guiaHecha)
         setGuia(g => g ? Object.assign(Object.assign({}, g), { listo: listoPaso(g.k, { dogs, paseos }) }) : g); }, [guiaHecha]);
     const accionPP = k => {
         setGuia({ k });
         if (k === "perro") {
-            setTab("clientes");
-            setAddCl(true);
+            const c = clienteSinPerro(clients, dogs);
+            if (c) {
+                setPrimerCliN(n => n + 1);
+                setPrimerCli({ cid: c.id });
+            }
+            else {
+                setTab("clientes");
+                setAddCl(true);
+            }
         }
         else if (k === "est") {
             setTab("agenda");
@@ -26829,11 +26823,15 @@ function App() {
             React.createElement("div", { style: { fontSize: 13, color: C.mut, marginTop: 20, lineHeight: 1.5, maxWidth: 340 } }, "Para no entrar más por acá: abrí la nueva, tocá los 3 puntitos de Chrome, \"Agregar a pantalla de inicio\", y borrá el ícono viejo."),
             React.createElement("button", { id: "pc-mudado-otra-vez", onClick: mudarme, disabled: mudando, style: { marginTop: 26, background: "none", border: "none", color: C.dim, fontSize: 12, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" } }, mudando ? "Pasando tus datos..." : "¿Algo salió mal? Volver a pasar mis datos")));
     if (!onboardingDone)
-        return (React.createElement(Onboarding, { onComplete: () => { setOnboardingDone(true); if (!(dogs || []).length)
-                setPrimeros({ inicio: T, cerrado: false }); if (!(clients || []).length)
-                setCfg(c => (c && (c.uso || c.nivel)) ? c : Object.assign(Object.assign({}, c), { uso: Object.assign({}, USO_INICIO) })); }, onSkip: () => { setOnboardingDone(true); if (!(dogs || []).length)
-                setPrimeros({ inicio: T, cerrado: false }); if (!(clients || []).length)
-                setCfg(c => (c && (c.uso || c.nivel)) ? c : Object.assign(Object.assign({}, c), { uso: Object.assign({}, USO_INICIO) })); }, onServicios: sv => setCfg(c => (Object.assign(Object.assign({}, c), { servicios: sv, avisoServicios: true }))), onUso: u => setCfg(c => (Object.assign(Object.assign({}, c), { uso: { wa: !!(u && u.wa), rut: !!(u && u.rut) } }))), onCreateGroup: ({ name, startTime, tipoCobro }) => { const g = { id: "gg_" + uid(), name, startTime, origin: "", destination: "", minPorKm: 15 }; setGG(gs => [...gs, g]); saveLS("pc_groups", [...gg, g]); }, onCreateClient: () => { setTab("clientes"); setAddCl(true); }, onYaUso: nubeEsLink ? () => { setOnboardingDone(true); setCuentaAbierta(true); } : null, onPaso: marcarBv, onEjemplo: !(clients || []).length && !(dogs || []).length ? entrarEjemplo : null, inicio: onbInicio }));
+        return (React.createElement(Onboarding, { onPrimerCliente: ({ name, tel }) => {
+                const c = { id: uid(), name, phone: guardarWa(tel || ""), address: "", contacts: [], createdAt: Date.now() };
+                setClients(cs => [...cs, c]);
+                setCfg(x => (Object.assign(Object.assign(Object.assign({}, x), { servicios: (x && x.servicios) || { est: false, cla: false, ven: false }, avisoServicios: true }), ((x && (x.uso || x.nivel)) ? {} : { uso: Object.assign({}, USO_INICIO) }))));
+                setTab("agenda");
+                setOnboardingDone(true);
+                if (!(dogs || []).length)
+                    setPrimeros({ inicio: T, cerrado: false });
+            }, onYaUso: nubeEsLink ? () => { setOnboardingDone(true); setCuentaAbierta(true); } : null, onPaso: marcarBv, onEjemplo: !(clients || []).length && !(dogs || []).length ? entrarEjemplo : null, inicio: onbInicio }));
     // Auditoría 09/11 (#3, #7): con Primeros pasos a la vista, el aviso de servicios ("Nuevo:", pensado para
     // usuarios viejos) y el de backup no se muestran: ya son pasos de la lista.
     const ppVisible = mostrarPrimeros(primeros, pasosPP, cfg && cfg.avisosCerrados);
@@ -27632,7 +27630,8 @@ function App() {
                         React.createElement("input", { className: "pc-borrar-txt", value: borrarTxt, onChange: e => setBorrarTxt(e.target.value), placeholder: "Escribí BORRAR para confirmar", autoCapitalize: "characters", style: Object.assign(Object.assign({}, INP), { marginBottom: 8 }) }),
                         React.createElement("button", { className: "pc-borrar-btn", disabled: !puedeBorrarTodo(borrarTxt), onClick: () => { if (!puedeBorrarTodo(borrarTxt))
                                 return; setBorrarTxt(""); setShowBackup(false); doReset(); }, style: { width: "100%", padding: 11, borderRadius: 10, border: "none", background: puedeBorrarTodo(borrarTxt) ? C.red : "#4a1d1d", color: puedeBorrarTodo(borrarTxt) ? "#fff" : "#a87878", fontWeight: 800, fontSize: 14, cursor: puedeBorrarTodo(borrarTxt) ? "pointer" : "not-allowed" } }, "Borrar todo")))),
-                primerCli && (React.createElement(PrimerCliente, { gg: gg, dogs: dogs, cfg: cfg, T: T, key: "pc" + primerCliN, rapida: primerCli === "rapida", onGuardar: r => { const ds0 = r.dogs || [r.dog]; setClients(cs => [...cs, r.client]); if (r.grupo)
+                primerCli && (React.createElement(PrimerCliente, { gg: gg, dogs: dogs, cfg: cfg, T: T, key: "pc" + primerCliN, rapida: primerCli === "rapida", cliente: primerCli && primerCli.cid ? (clients || []).find(c => c && c.id === primerCli.cid) || null : null, onGuardar: r => { const ds0 = r.dogs || [r.dog]; if (r.client)
+                        setClients(cs => [...cs, r.client]); if (r.grupo)
                         setGG(gs => [...gs, r.grupo]); setDogs(ds => [...ds, ...ds0]); setPaseos(ps => [...ps, ...ds0.flatMap(d => makePaseos(d, d.groups[0], []))]); }, onCerrar: () => setPrimerCli(false), onVerAgenda: () => { setPrimerCli(false); setTab("agenda"); }, onCompletar: id => { setPrimerCli(false); setDogEditFoco(id); setTab("clientes"); }, onOtro: () => { setTab("clientes"); setPrimerCliN(n => n + 1); setPrimerCli("rapida"); } })),
                 addCl && !primerCli && (React.createElement(Modal, { guia: "clienteNuevo", onClose: () => setAddCl(false), title: "Nuevo cliente" },
                     React.createElement("div", { style: { display: "grid", gap: 12 } },
