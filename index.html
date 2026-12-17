@@ -1993,6 +1993,12 @@ function planesConDoble(planes, hoy) { for (const pl of (planes || [])) {
 const _normFinCache = new WeakMap();
 // pasadosSinConfirmar (BUG-100 parte B, 21/11/2026): paseos "programado" de días anteriores a hoy, para el aviso
 // de la Agenda. Devuelve los días (más nuevo primero) con sus paseos. Pura.
+// PASEO HECHO PARA CONTAR (17/12/2026, Matías: "Vamos por A"). La misma regla que la plata (normFin, BUG-100): un paseo
+// de un día que ya pasó cuenta como hecho, salvo que lo canceles. Antes la plata lo daba por hecho y Stats, Para mirar,
+// Primeros pasos y el cartel de borrar perro no: al que no confirma (cobra por mes, no le hace falta) Stats le daba
+// 0 paseos y "Para mirar" no se apagaba nunca. Confirmar sigue sirviendo: los km y los tiempos se guardan al completar,
+// y la telemetría cuenta solo lo confirmado (mide si se confirma). Pura.
+function paseoHecho(p, hoy) { return !!p && (p.status === "completado" || (p.status === "programado" && !!p.fecha && p.fecha < (hoy || td()))); }
 function pasadosSinConfirmar(paseos, hoy) {
     const por = {};
     (paseos || []).forEach(p => { if (p && p.status === "programado" && p.fecha < hoy)
@@ -3167,7 +3173,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-16f";
+const APP_VER = "2026-12-17b";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -3295,7 +3301,10 @@ function origenInicial(guardado, search, yaUsaba) { if (guardado)
 function modoApertura(instalada) { return instalada ? "app" : "navegador"; }
 // SESIONES: qué módulos abrió y, si vio la bienvenida, cuánto estuvo y en qué pantalla quedó. Se manda AL SALIR (pasa a
 // segundo plano), porque al abrir no se sabe. Una fila por salida con lo nuevo desde la anterior; máximo 10 por día.
-const MODS_SESION = ["agenda", "clientes", "cobros", "stats", "rutas", "mensajes", "estadias", "clases", "config", "ejemplo"];
+// sc_* (17/12/2026, Matías: "medir el aviso"): el aviso "N paseos sin confirmar" de la Agenda. sc_ve = estaba en la
+// Agenda en esa sesión; sc_abre = lo tocó; sc_dia = fue a "Ver ese día"; sc_todos = "Sí, confirmar" todos. Van en la
+// misma columna mods (sin columnas nuevas): de cada 100 sesiones con sc_ve, cuántas lo abren y cuántas confirman.
+const MODS_SESION = ["agenda", "clientes", "cobros", "stats", "rutas", "mensajes", "estadias", "clases", "config", "ejemplo", "sc_ve", "sc_abre", "sc_dia", "sc_todos"];
 const MOD_ALIAS = { adiestramiento: "clases", estadia: "estadias", wa: "mensajes" };
 const PC_SESION = { mods: new Set(), port: null, tab: "agenda" };
 function marcarMod(k) { const m = MOD_ALIAS[k] || k; if (MODS_SESION.includes(m))
@@ -6769,7 +6778,7 @@ function inicioManada(dog, paseos) {
         return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
     }
     let m = null;
-    (paseos || []).forEach(p => { if (p && p.dogId === dog.id && p.status === "completado" && p.fecha && (!m || p.fecha < m))
+    (paseos || []).forEach(p => { if (p && p.dogId === dog.id && paseoHecho(p) && (!m || p.fecha < m))
         m = p.fecha; });
     return m;
 }
@@ -7204,6 +7213,8 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-17b", fecha: "17/12/2026", items: ["📊 Un paseo de un día que ya pasó cuenta como hecho aunque no lo hayas confirmado (salvo que lo canceles): Stats, Para mirar y los avisos ahora dicen lo mismo que Cobros. Confirmar sigue guardando los km y los tiempos del recorrido."] },
+    { ver: "2026-12-17a", fecha: "17/12/2026", items: ["🤖 Tu IA ahora cambia los datos de tus clientes y perros (nombre, WhatsApp, dirección, contactos, raza, veterinario, notas). Archivar un cliente o que deje el servicio te espera para que toques Aplicar o No, con las mismas preguntas que la app."] },
     { ver: "2026-12-16f", fecha: "16/12/2026", items: ["📋 En la Agenda, el informe de una clase dictada queda plegado: tocá \"Ver el informe\" para verlo entero."] },
     { ver: "2026-12-16e", fecha: "16/12/2026", items: ["🎓 Tu IA ahora llena toda la clase: qué trabajaron, cómo le fue, lo que le contás al cliente, la tarea para casa y tu nota, cada cosa en su lugar."] },
     { ver: "2026-12-16d", fecha: "16/12/2026", items: [
@@ -7595,7 +7606,7 @@ function avisosAgenda({ paseos, clients, mDogs, cfg, adiestramiento, congeladas,
     const sc = pasadosSinConfirmar(paseos, T);
     const n = sc.reduce((s, d) => s + d.paseos.length, 0);
     if (n > 0)
-        out.push({ k: "sinconf", tipo: "sinconf", firma: sc.map(d => d.fecha).sort().pop(), ic: "📋", t: n + (n === 1 ? " paseo sin confirmar" : " paseos sin confirmar") + " de días anteriores", d: "Ya cuentan para cobrar · tocá para confirmarlos o cancelar los que no se hicieron", col: C.amb });
+        out.push({ k: "sinconf", tipo: "sinconf", firma: sc.map(d => d.fecha).sort().pop(), ic: "📋", t: n + (n === 1 ? " paseo sin confirmar" : " paseos sin confirmar") + " de días anteriores", d: "Ya cuentan como hechos · tocá para confirmarlos o cancelar los que no se hicieron", col: C.amb });
     const deben = buildClientFinancials(clients || [], dogsM, paseos || [], wkRange(T), undefined, congeladas).filter(c => (c.totalHistorico || 0) > 0);
     if (deben.length) {
         const tot = deben.reduce((s, c) => s + (c.totalHistorico || 0), 0);
@@ -7681,7 +7692,7 @@ function primerosPasos({ svc, cobroInicial, dogs, paseos, guarderias, adiestrami
     const ps = paseos || [];
     const cob = cobroInicial === "mes" ? "Cobrá el mes en Cobros" : (cobroInicial === "sem_fin" || cobroInicial === "sem_ini") ? "Cobrá la semana en Cobros" : "Cobrá el paseo en Cobros";
     const out = [{ k: "perro", t: "Cargá tu primer cliente y su perro", d: "En 3 pasos: cliente, perro y con quién sale.", hecho: (dogs || []).length > 0 }];
-    out.push({ k: "paseo", t: "Marcá un paseo como hecho", d: "Tocá el recorrido del día y después Completar.", hecho: ps.some(p => p && p.status === "completado") });
+    out.push({ k: "paseo", t: "Marcá un paseo como hecho", d: "Tocá el recorrido del día y después Completar.", hecho: ps.some(p => paseoHecho(p)) });
     out.push({ k: "cobro", t: "Cobralo", d: cob, hecho: ps.some(p => p && (Number(p.pa) || 0) > 0) });
     if (sv.est)
         out.push({ k: "est", t: "Agendá una estadía", d: "Desde la Agenda, el día que entra", hecho: (guarderias || []).length > 0 });
@@ -11834,6 +11845,96 @@ function deshacerBajaPaseos(paseos00, baja) {
     const fk = new Set(fav.map(clave));
     return [...out.filter(p => !p || ya.has(p.id) && fav.some(f => f.id === p.id) || !fk.has(clave(p))), ...fav.filter(f => !out.some(p => p && p.id === f.id))];
 }
+// ── "Deja el servicio" como función pura (17/12/2026, Tu IA para clientes y perros) ─────────────────────────────
+// bajaPreguntas: lo que el cartel de "Deja el servicio" / "Dejó de venir" necesita saber antes de dejar confirmar,
+// con las MISMAS cuentas que el cartel (sin confirmar → psB → plan → de más, a favor, estadías y clases por delante,
+// lo que queda debiendo). b = {cid,dogId,ultimo,elecciones,montos,plata,otros,sinHacer,deuda}. Devuelve también
+// `faltan` (las preguntas sin contestar, en palabras). Pura.
+function bajaPreguntas(est, b, hoy) {
+    const H = hoy || td();
+    const dogs = est.dogs || [], paseos = est.paseos || [], clients = est.clients || [];
+    const md = dogs.map(migDog);
+    const cl = clients.find(c => c && c.id === b.cid);
+    const desc = (cl && cl.descuento) || 0;
+    const sinConf = b.ultimo ? sinConfirmarBaja(paseos, md, b.cid, b.dogId, b.ultimo, H) : [];
+    const shDe = p => (b.sinHacer || {})[p.id];
+    const psB = borrarSinHacer(paseos, sinConf.filter(p => shDe(p) === "no").map(p => p.id)).paseos;
+    const plan = b.ultimo ? bajaPlan(b.cid, md, psB, b.ultimo, b.dogId, desc) : { grupos: [], cancelar: 0 };
+    const elDe = x => (b.elecciones || {})[x.grpId] || "nada";
+    const montoDe = x => ((b.montos || {})[x.grpId]) || "";
+    const faltaMonto = plan.grupos.some(x => elDe(x) === "monto" && !(parseInt(montoDe(x), 10) >= 0));
+    const elNum = x => elDe(x) === "monto" ? precioDeNeto(x, parseInt(montoDe(x), 10) || 0) : elDe(x);
+    const aFav = b.ultimo ? aFavorBaja(b.cid, md, psB, b.ultimo, b.dogId) : { total: 0, ids: [] };
+    const deMas = plan.grupos.filter(x => deMasBaja(x, elNum(x)) > 0).map(x => (Object.assign(Object.assign({}, x), { deMas: deMasBaja(x, elNum(x)) })));
+    const faltaPlata = deMas.some(x => !(b.plata || {})[x.grpId]), faltaFavor = aFav.total > 0 && !(b.plata || {})._aFavor;
+    const otros = b.ultimo ? otrosDeBaja(b.cid, md, est.guarderias || [], est.adiestramiento || [], b.ultimo, b.dogId) : [];
+    const decO = o => (b.otros || {})[o.id] || { accion: "cancelar" };
+    const faltaOtros = otros.some(o => decO(o).accion !== "dejar" && o.deMas > 0 && !decO(o).plata);
+    const okBaja = !!b.ultimo && !faltaMonto && !faltaPlata && !faltaFavor && !faltaOtros;
+    const deudaX = okBaja ? (() => {
+        const r = aplicarBaja(dogs, psB, b.cid, b.ultimo, eleccionesBaja(b.elecciones, b.montos, plan), plan, H, b.plata || {}, b.dogId);
+        const md2 = r.dogs.map(migDog), dq = ps => deudaPerroBaja({ clients, mDogs: md2, paseos: ps, cid: b.cid, dogId: b.dogId, hoy: H, congeladas: est.congeladas });
+        const tot = dq(r.paseos), resto = tot > 0 ? dq(perdonarDeudaBaja(r.paseos, dogs, b.cid, b.dogId, b.ultimo, plan).paseos) : 0;
+        return { tot, perdona: Math.max(0, tot - resto), resto };
+    })() : { tot: 0, perdona: 0, resto: 0 };
+    const faltaDeuda = deudaX.perdona > 0 && !b.deuda, faltaSinConf = sinConf.some(p => !shDe(p));
+    const faltan = [];
+    if (!b.ultimo)
+        faltan.push("el último día");
+    if (faltaMonto)
+        faltan.push("el monto que paga del período");
+    if (faltaPlata)
+        faltan.push("qué hacés con lo que pagó de más del período (" + deMas.map(x => $(x.deMas)).join(", ") + ")");
+    if (faltaFavor)
+        faltan.push("qué hacés con los " + $(aFav.total) + " que pagó por adelantado");
+    if (faltaOtros)
+        faltan.push("qué hacés con lo que pagó de estadías o clases por delante");
+    if (okBaja && faltaDeuda)
+        faltan.push("qué hacés con lo que te debe (" + $(deudaX.perdona) + ")");
+    if (faltaSinConf)
+        faltan.push("si se hicieron los " + sinConf.length + " paseos sin confirmar hasta el último día");
+    return { plan, sinConf, aFav, deMas, otros, deudaX, okBaja, ok: okBaja && !faltaDeuda && !faltaSinConf, faltan };
+}
+// bajaAplicarEn: lo que hace "Confirmar" del cartel (confirmarBaja), sobre {dogs,paseos,clients,guarderias,adiestramiento}.
+// deuda = "cobro"|"pago"|"perdono" (lo que debe). Con dogId la baja queda en el perro y el cliente sigue; sin dogId queda
+// en el cliente (se archiva solo después del último día). Pura.
+function bajaAplicarEn(est, b, deuda, hoy) {
+    const H = hoy || td();
+    const dogs = est.dogs || [], paseos = est.paseos || [], clients = est.clients || [];
+    const cl = clients.find(c => c && c.id === b.cid);
+    const desc = (cl && cl.descuento) || 0;
+    const sh = borrarSinHacer(paseos, Object.keys(b.sinHacer || {}).filter(k => b.sinHacer[k] === "no"));
+    const hz = confirmarHechos(sh.paseos, Object.keys(b.sinHacer || {}).filter(k => b.sinHacer[k] === "si"), H);
+    const paseos0 = hz.paseos;
+    const plan = bajaPlan(b.cid, dogs.map(migDog), paseos0, b.ultimo, b.dogId, desc);
+    const r = aplicarBaja(dogs, paseos0, b.cid, b.ultimo, eleccionesBaja(b.elecciones, b.montos, plan), plan, H, b.plata || {}, b.dogId);
+    if (sh.borrados.length) {
+        r.baja.sinHacer = sh.borrados;
+        r.dogs = cerrarSinHacer(r.dogs, sh.borrados, H);
+    }
+    if (hz.ids.length)
+        r.baja.hechos = hz.ids;
+    const otros = otrosDeBaja(b.cid, dogs.map(migDog), est.guarderias || [], est.adiestramiento || [], b.ultimo, b.dogId);
+    const ro = aplicarOtrosBaja(est.guarderias || [], est.adiestramiento || [], otros, b.otros || {}, H);
+    r.baja.otrosAntes = ro.antes;
+    let ps = r.paseos;
+    if (deuda === "perdono") {
+        const pd = perdonarDeudaBaja(ps, dogs, b.cid, b.dogId, b.ultimo, plan);
+        ps = pd.paseos;
+        r.baja.perdon = pd.cambios;
+    }
+    const out = Object.assign(Object.assign({}, est), { paseos: ps, guarderias: ro.antes.some(x => x.tipo === "est") ? ro.guarderias : est.guarderias, adiestramiento: ro.antes.some(x => x.tipo === "cla") ? ro.adiestramiento : est.adiestramiento });
+    if (b.dogId)
+        return Object.assign(Object.assign({}, out), { dogs: r.dogs.map(d => d && d.id === b.dogId ? Object.assign(Object.assign({}, d), { baja: r.baja }) : d), clients, baja: r.baja });
+    return Object.assign(Object.assign({}, out), { dogs: r.dogs, clients: clients.map(c => c && c.id === b.cid ? Object.assign(Object.assign({}, c), { baja: r.baja }) : c), baja: r.baja });
+}
+// archivarClienteEn: lo que hace "Archivar cliente" (doArchiveCl): marca archivado y borra sus paseos programados de hoy
+// en adelante. Lo hecho, lo cobrado y lo que debe quedan. Pura.
+function archivarClienteEn(est, cid, hoy) {
+    const H = hoy || td();
+    const ids = new Set((est.dogs || []).filter(d => d && d.cid === cid).map(d => d.id));
+    return Object.assign(Object.assign({}, est), { paseos: (est.paseos || []).filter(p => !(p && ids.has(p.dogId) && p.status === "programado" && p.fecha >= H)), clients: (est.clients || []).map(c => c && c.id === cid ? Object.assign(Object.assign({}, c), { archivado: true, archivadoEl: H }) : c) });
+}
 // deshacerBaja: vuelve los grupos como estaban (los paseos los regenera la auto-extensión).
 function deshacerBaja(dogs, baja) {
     const c = {};
@@ -12148,10 +12249,10 @@ function buildStatsViewModel({ clients, mDogs, paseos, selWk, selMo, hoy, congel
     const clStats = clients.map(cl => {
         const cd = mDogs.filter(d => d.cid === cl.id);
         const cp = paseos.filter(p => cd.some(d => d.id === p.dogId));
-        const realizados = cp.filter(p => p.status === "completado").length;
+        const realizados = cp.filter(p => paseoHecho(p, hoy)).length;
         const cobrado = cp.filter(p => p.status === "completado" || ((p.status === "programado" || p.status === "ausente") && (p.pa || 0) > 0) || (cxlCobrable(p) && (p.pa || 0) > 0))
             .reduce((s, p) => s + (p.pa || 0), 0);
-        const ultPaseo = cp.filter(p => p.status === "completado").map(p => p.fecha).sort().slice(-1)[0] || null;
+        const ultPaseo = cp.filter(p => paseoHecho(p, hoy)).map(p => p.fecha).sort().slice(-1)[0] || null;
         const proxPaseo = cp.filter(p => p.status === "programado" && p.fecha >= hoy).map(p => p.fecha).sort()[0] || null;
         const ent = bcfIdx[cl.id];
         const deudaHistorica = ent ? ent.totalHistorico : 0;
@@ -12164,7 +12265,7 @@ function buildStatsViewModel({ clients, mDogs, paseos, selWk, selMo, hoy, congel
     const dogStats = mDogs.map(dog => {
         const dp = paseos.filter(p => p.dogId === dog.id);
         const cl = clients.find(c => c.id === dog.cid);
-        const r = dp.filter(p => p.status === "completado").length;
+        const r = dp.filter(p => paseoHecho(p, hoy)).length;
         // Compensados: cxl del cliente con +Paseo manual en la misma semana
         const compensadosIds = new Set();
         (dog.groups || []).forEach(grp => {
@@ -12193,7 +12294,7 @@ function buildStatsViewModel({ clients, mDogs, paseos, selWk, selMo, hoy, congel
         const cxlCli = dp.filter(p => p.status === "cancelado" && p.cancelBy === "client" && !compensadosIds.has(p.id)).length;
         const cxlRec = cxlRecientesPerro(dp, compensadosIds, hoy);
         const pct = total > 0 ? Math.round((r / total) * 100) : 0;
-        const ult = dp.filter(p => p.status === "completado").map(p => p.fecha).sort().slice(-1)[0] || null;
+        const ult = dp.filter(p => paseoHecho(p, hoy)).map(p => p.fecha).sort().slice(-1)[0] || null;
         const cob = dp.filter(p => p.status === "completado" || ((p.status === "programado" || p.status === "ausente") && (p.pa || 0) > 0) || (cxlCobrable(p) && (p.pa || 0) > 0))
             .reduce((s, p) => s + (p.pa || 0), 0);
         return { dog, cl, grupos: gruposReales(dog).length, r, cxlCli, cxlRec, pct, ult, cob };
@@ -13244,7 +13345,7 @@ function resumenBorrarPerro(paseos, dogId, hoy, guarderias, adiestramiento) {
     (paseos || []).forEach(p => {
         if (!p || p.dogId !== dogId)
             return;
-        if (p.status === "completado")
+        if (paseoHecho(p, hoy))
             hechos++;
         const n = (Number(p.pa) || 0) - (Number(p.descAplicado) || 0);
         if (n > 0)
@@ -14815,14 +14916,18 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
     // o cancelar los que no se hicieron.
     const sinConf = useMemo(() => pasadosSinConfirmar(paseos, T), [paseos, T]);
     const sinConfN = sinConf.reduce((s, d) => s + d.paseos.length, 0);
+    useEffect(() => { if (sinConfN > 0)
+        marcarMod("sc_ve"); }, [sinConfN > 0]);
     // Desde el círculo rojo (App): "ir" a un aviso que se resuelve acá adentro (25/11/2026).
     useEffect(() => {
         if (!pide || !pide.x)
             return;
         const x = pide.x;
         setSel(T);
-        if (x.tipo === "sinconf")
+        if (x.tipo === "sinconf") {
+            marcarMod("sc_abre");
             setSinConfM(true);
+        }
         else if (x.tipo === "tramos") {
             setTramosM(x.gid);
             setTramosV({});
@@ -14837,6 +14942,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
     const [tramosV, setTramosV] = useState({});
     const [sinConfOk, setSinConfOk] = useState(false);
     const confirmarPasados = () => {
+        marcarMod("sc_todos");
         const nCP = paseos.filter(p => p && p.status === "programado" && p.fecha < T).length;
         if (nCP)
             avisarDeshacer("\u2713 " + nCP + (nCP === 1 ? " paseo confirmado como hecho" : " paseos confirmados como hechos"));
@@ -15217,7 +15323,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
         const iCum = base.findIndex(x => x.tipo !== "sinconf" && x.tipo !== "deuda");
         const cumple = avisosCumple({ dogs, paseos, clients, waTpl, dia: sel, T, cfg });
         const todos = [...(avisosApp || []), ...(iCum < 0 ? base.concat(cumple) : base.slice(0, iCum).concat(cumple, base.slice(iCum)))];
-        const irAviso = x => x.tipo === "sinconf" ? () => setSinConfM(true) : x.tipo === "tramos" ? () => { setTramosM(x.gid); setTramosV({}); } : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
+        const irAviso = x => x.tipo === "sinconf" ? () => { marcarMod("sc_abre"); setSinConfM(true); } : x.tipo === "tramos" ? () => { setTramosM(x.gid); setTramosV({}); } : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
             : x.tipo === "misvac" ? () => { } : x.tipo === "sinplan" ? () => onSinPlan && onSinPlan(x.ids) : x.tipo === "rec" ? () => { const r = ((cfg && cfg.recordatorios) || []).find(y => y && y.id === x.recId); if (r && onRecordame)
                 onRecordame(r); } : x.tipo === "seg" ? () => setSegPreg({ id: x.id, modo: "aviso" }) : x.tipo === "au" ? () => onGoFicha && onGoFicha({ id: x.dogId, aus: true }) : x.tipo === "vacuna" ? () => onGoFicha && onGoFicha(x.dogId) : x.go;
         const visibles = todos.filter(x => AVISOS_OFERTA[x.k] || !avisoCerrado(cerrados, x)).map(x => (Object.assign(Object.assign({}, x), { d: x.tipo === "misvac" ? x.d + (x.desde <= sel && sel <= x.hasta ? " · hoy no hay paseos" : "") : x.d, go: irAviso(x), cerrar: AVISOS_OFERTA[x.k] ? x.cerrar : () => sacar(x), enviado: x.tipo === "vacuna" ? () => sacar(x) : null })));
@@ -15440,7 +15546,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                     r.faltan.length > 0 && React.createElement("button", { id: "pc-tramos-ok", disabled: !listos.length, onClick: guardar, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 6, opacity: listos.length ? 1 : .5 }) }, listos.length ? ("Guardar " + listos.length + (listos.length === 1 ? " tiempo" : " tiempos")) : "Escribí al menos un tiempo"))));
         })(),
         sinConfM && React.createElement(Modal, { onClose: () => { setSinConfM(false); setSinConfOk(false); }, title: "📋 Paseos sin confirmar" },
-            React.createElement("div", { id: "pc-sinconf", style: { fontSize: 13, color: C.mut, lineHeight: 1.45, marginBottom: 10 } }, "Son de días que ya pasaron y siguen como \"por hacer\". Para la plata ya cuentan como hechos (Cobros y Stats los cobran). Si alguno no se hizo, entrá a ese día y cancelalo."),
+            React.createElement("div", { id: "pc-sinconf", style: { fontSize: 13, color: C.mut, lineHeight: 1.45, marginBottom: 10 } }, "Son de días que ya pasaron y siguen como \"por hacer\". Ya cuentan como hechos: en Cobros, en Stats y en todo lo demás. Si alguno no se hizo, entrá a ese día y cancelalo."),
             sinConf.slice(0, 14).map(d => {
                 const f = new Date(d.fecha + "T12:00:00");
                 const nombres = d.paseos.map(p => (mDogs.find(x => x.id === p.dogId) || {}).name || "").filter(Boolean);
@@ -15448,7 +15554,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                     React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                         React.createElement("div", { style: { fontSize: 14, fontWeight: 800, color: C.txt } }, ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"][f.getDay()] + " " + f.getDate() + "/" + (f.getMonth() + 1) + " · " + d.paseos.length + (d.paseos.length === 1 ? " paseo" : " paseos")),
                         React.createElement("div", { style: { fontSize: 12, color: C.mut, overflowWrap: "anywhere" } }, nombres.slice(0, 5).join(", ") + (nombres.length > 5 ? " y " + (nombres.length - 5) + " más" : ""))),
-                    React.createElement("button", { className: "pc-sinconf-ir", onClick: () => { setSel(d.fecha); setSinConfM(false); setSinConfOk(false); }, style: Object.assign(Object.assign({}, BR("secundario", false)), { fontSize: 12, padding: "7px 10px", flexShrink: 0 }) }, "Ver ese día"));
+                    React.createElement("button", { className: "pc-sinconf-ir", onClick: () => { marcarMod("sc_dia"); setSel(d.fecha); setSinConfM(false); setSinConfOk(false); }, style: Object.assign(Object.assign({}, BR("secundario", false)), { fontSize: 12, padding: "7px 10px", flexShrink: 0 }) }, "Ver ese día"));
             }),
             sinConf.length > 14 && React.createElement("div", { style: { fontSize: 12, color: C.mut, padding: "6px 0" } }, "y " + (sinConf.length - 14) + " días más"),
             !sinConfOk ? React.createElement("button", { id: "pc-sinconf-todos", onClick: () => setSinConfOk(true), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 12 }) }, "✓ Confirmar los " + sinConfN)
@@ -19004,7 +19110,7 @@ function clienteDesde(perros, paseos) {
         if (!isNaN(t))
             fs.push(ds(t.getFullYear(), t.getMonth(), t.getDate()));
     } });
-    (paseos || []).forEach(p => { if (p && ids.has(p.dogId) && p.status === "completado" && p.fecha)
+    (paseos || []).forEach(p => { if (p && ids.has(p.dogId) && paseoHecho(p))
         fs.push(p.fecha); });
     if (!fs.length)
         return "";
@@ -19121,45 +19227,19 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
         const b = bajaM;
         if (!b || !b.ultimo)
             return;
-        const sh = borrarSinHacer(paseos, Object.keys(b.sinHacer || {}).filter(k => b.sinHacer[k] === "no"));
-        const hz = confirmarHechos(sh.paseos, Object.keys(b.sinHacer || {}).filter(k => b.sinHacer[k] === "si"), td());
-        const paseos0 = hz.paseos;
-        const plan = bajaPlan(b.cid, dogs.map(migDog), paseos0, b.ultimo, b.dogId, descCli(b.cid));
-        const r = aplicarBaja(dogs, paseos0, b.cid, b.ultimo, eleccionesBaja(b.elecciones, b.montos, plan), plan, td(), b.plata || {}, b.dogId);
-        if (sh.borrados.length) {
-            r.baja.sinHacer = sh.borrados;
-            r.dogs = cerrarSinHacer(r.dogs, sh.borrados, td());
-        }
-        if (hz.ids.length)
-            r.baja.hechos = hz.ids;
-        // Estadías y clases que tenía por delante (se cancelan o se dejan, según eligió en el cartel).
-        const otros = otrosDeBaja(b.cid, dogs.map(migDog), guarderias, adiestramiento, b.ultimo, b.dogId);
-        const hoy = td();
-        const ro = aplicarOtrosBaja(guarderias, adiestramiento, otros, b.otros || {}, hoy);
-        r.baja.otrosAntes = ro.antes;
-        if (ro.antes.some(x => x.tipo === "est") && setGuarderias)
-            setGuarderias(gs => aplicarOtrosBaja(gs, [], otros.filter(o => o.tipo === "est"), b.otros || {}, hoy).guarderias);
-        if (ro.antes.some(x => x.tipo === "cla") && setAdiestramiento)
-            setAdiestramiento(as => aplicarOtrosBaja([], as, otros.filter(o => o.tipo === "cla"), b.otros || {}, hoy).adiestramiento);
-        let ps = r.paseos;
-        if (deuda === "perdono") {
-            const pd = perdonarDeudaBaja(ps, dogs, b.cid, b.dogId, b.ultimo, plan);
-            ps = pd.paseos;
-            r.baja.perdon = pd.cambios;
-        }
-        if (b.dogId) {
-            setDogs(r.dogs.map(d => d && d.id === b.dogId ? Object.assign(Object.assign({}, d), { baja: r.baja }) : d));
-            setPaseos(ps);
-            setBajaM(null);
-            if (deuda === "pago" && onGoCobros)
-                onGoCobros(b.cid);
-            return;
-        }
+        // 17/12/2026: la cuenta vive en bajaAplicarEn (la misma que usa Tu IA).
+        const r = bajaAplicarEn({ dogs, paseos, clients, guarderias, adiestramiento }, b, deuda, td());
+        if (r.guarderias !== guarderias && setGuarderias)
+            setGuarderias(r.guarderias);
+        if (r.adiestramiento !== adiestramiento && setAdiestramiento)
+            setAdiestramiento(r.adiestramiento);
         setDogs(r.dogs);
-        setPaseos(ps);
-        setClients(cs => cs.map(c => c.id === b.cid ? Object.assign(Object.assign({}, c), { baja: r.baja }) : c));
-        setEditC(e => e && e.id === b.cid ? Object.assign(Object.assign({}, e), { baja: r.baja }) : e);
+        setPaseos(r.paseos);
         setBajaM(null);
+        if (!b.dogId) {
+            setClients(r.clients);
+            setEditC(e => e && e.id === b.cid ? Object.assign(Object.assign({}, e), { baja: r.baja }) : e);
+        }
         if (deuda === "pago" && onGoCobros)
             onGoCobros(b.cid);
     };
@@ -19344,9 +19424,9 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
     // e historial intactos -> finanzas y stats del pasado no se mueven.
     const doArchiveCl = cid => {
         avisarDeshacer("Cliente " + ((clients.find(c => c.id === cid) || {}).name || "") + " archivado");
-        const ids = dogs.filter(d => d.cid === cid).map(d => d.id);
-        setPaseos(ps => ps.filter(p => !(ids.includes(p.dogId) && p.status === "programado" && p.fecha >= td())));
-        setClients(cs => cs.map(c => c.id === cid ? Object.assign(Object.assign({}, c), { archivado: true, archivadoEl: td() }) : c));
+        const r = archivarClienteEn({ dogs, paseos, clients }, cid, td()); // 17/12/2026: la misma que usa Tu IA
+        setPaseos(r.paseos);
+        setClients(r.clients);
         setSel(null);
     };
     const doReactivarCl = cid => { setClients(cs => cs.map(c => c.id === cid ? reactivarCliente(c) : c)); setReactCl(null); };
@@ -20488,16 +20568,18 @@ function promediosPlata(hist) {
 // metricasPaseosPorMes: paseos hechos, mis cancelaciones y lo cobrado NETO (pa menos
 // los descuentos de cancelaciones, cobradoNetoDePaseo) por mes del paseo. Antes
 // Negocio y Tendencias tenían cada una su copia y sumaban el pa BRUTO (BUG-046).
-function metricasPaseosPorMes(paseos, mDogs) {
+function metricasPaseosPorMes(paseos, mDogs, hoy) {
     const m = {};
+    const H = hoy || td();
     (paseos || []).forEach(p => {
         if (!p || !p.fecha)
             return;
         const ym = p.fecha.slice(0, 7);
         if (!m[ym])
             m[ym] = { cobrado: 0, completados: 0, cxlMias: 0, clientes: new Set() };
-        if (p.status === "completado") {
-            m[ym].cobrado += cobradoNetoDePaseo(p, mDogs, paseos);
+        if (paseoHecho(p, H)) {
+            if (p.status === "completado")
+                m[ym].cobrado += cobradoNetoDePaseo(p, mDogs, paseos);
             m[ym].completados++;
             const dog = (mDogs || []).find(x => x.id === p.dogId);
             if (dog)
@@ -20535,7 +20617,7 @@ function cxlRecientesPerro(dp, comp, hoy) {
         return p.status !== "programado" || p.fecha < hoy;
     }).length;
     const ult = cxl.length ? cxl[cxl.length - 1] : null;
-    const despues = ult ? (dp || []).filter(p => p && p.status === "completado" && p.fecha > ult.fecha && p.fecha <= hoy).length : 0;
+    const despues = ult ? (dp || []).filter(p => p && paseoHecho(p, hoy) && p.fecha > ult.fecha && p.fecha <= hoy).length : 0;
     const sinCobrar = cxl.filter(p => !cxlCobrable(p)).reduce((s, p) => s + (Number(p.price) || 0), 0);
     return { n: cxl.length, prog, fechas: cxl.map(p => p.fecha), sinCobrar, despues, firma: ult ? String(ult.id) : "" };
 }
@@ -20813,9 +20895,10 @@ function StatPaseoPanel({ cob, rest, realizados, cxlCli, cxlYo, cxlExt = 0, titu
 // diaMasCargado (28/10/2026): por día de la semana, en el mes `ym`, el PROMEDIO de un día
 // trabajado: perros paseados (1 decimal) y horas fuera (jornada casa a casa; si ese día salieron
 // dos grupos, se suman). `dias` = cuántos de ese día hubo con paseos hechos.
-function diaMasCargado(paseos, ym) {
+function diaMasCargado(paseos, ym, hoy) {
     const r = [0, 0, 0, 0, 0, 0, 0].map(() => ({ n: 0, fechas: new Set(), mins: {}, vistos: {} }));
-    (paseos || []).filter(p => p && p.fecha && p.fecha.startsWith(ym) && p.status === "completado").forEach(p => {
+    const H = hoy || td();
+    (paseos || []).filter(p => p && p.fecha && p.fecha.startsWith(ym) && paseoHecho(p, H)).forEach(p => {
         const x = r[new Date(p.fecha + "T12:00:00").getDay()];
         x.n++;
         x.fechas.add(p.fecha);
@@ -20928,7 +21011,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
     const histVisible = hist.filter(h => h.ym <= selMo).slice(-6);
     return (React.createElement("div", null,
         React.createElement("div", { style: { fontWeight: 800, fontSize: 18, color: C.txt, marginBottom: 10 } }, "Stats"),
-        !(paseos || []).some(p => p && p.status === "completado") && !(guarderias || []).some(e => e && e.estado === "realizada") && !(adiestramiento || []).some(a => a && Object.values(a.clases || {}).some(c => c && c.dada)) && !(ventas || []).length &&
+        !(paseos || []).some(p => paseoHecho(p, T)) && !(guarderias || []).some(e => e && e.estado === "realizada") && !(adiestramiento || []).some(a => a && Object.values(a.clases || {}).some(c => c && c.dada)) && !(ventas || []).length &&
             React.createElement("div", { id: "pc-stats-vacio" },
                 React.createElement(EmptyTip, { titulo: "Acá vas a ver cómo te va", mensaje: "Cuánto cobraste, cuánto te deben y cuánto perdiste por cancelaciones, mes a mes. Se llena solo a medida que marcás tus paseos como hechos." })),
         React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(" + SECS.length + ",minmax(0,1fr))", gap: 6, marginBottom: 12 } }, SECS.map(([v, l]) => (React.createElement("button", { key: v, className: "pc-st-sec", onClick: () => onSec(v), style: { padding: "9px 2px", borderRadius: 10, border: "none", cursor: "pointer", background: secV === v ? C.grn : C.cl, color: secV === v ? "#0f1a14" : C.mut, fontSize: 13, fontWeight: 700, minWidth: 0 } }, l)))),
@@ -20959,7 +21042,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                 resTab === "est" && React.createElement(StatEstadiaPanel, { est: buildEstadiaStats(guarderias, wr.from, wr.to), senas: senasRecibidas(guarderias, wr.from, wr.to), senasDet: senasRecibidasDetalle(guarderias, wr.from, wr.to), mDogs: mDogs }),
                 resTab === "pas" && (React.createElement("div", null,
                     (() => {
-                        const realizados = wp.filter(p => p.status === "completado").length;
+                        const realizados = wp.filter(p => paseoHecho(p, T)).length;
                         const pfSem = rsSem.pf;
                         const diasSem = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
                         const hoy = new Date().getDay();
@@ -20967,12 +21050,12 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                             React.createElement(StatPaseoPanel, { titulo: "semana", cob: pfSem.cajaAtribuida, rest: pfSem.pendienteCaja, realizados: realizados, cxlCli: pfSem.cxlCliente, cxlYo: pfSem.cxlYo, cxlExt: cxlNoPaseo(pfSem) }),
                             React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 12, justifyContent: "center" } }, [0, 1, 2, 3, 4, 5, 6].map((d, i) => {
                                 const psDay = wp.filter(p => new Date(p.fecha + "T12:00:00").getDay() === d);
-                                const done = psDay.some(p => p.status === "completado");
+                                const done = psDay.some(p => paseoHecho(p, T));
                                 const cxl = psDay.every(p => p.status === "cancelado") && psDay.length > 0;
                                 const isHoy = d === hoy && isCurW;
                                 const hasPaseos = psDay.length > 0;
                                 return (React.createElement("div", { key: d, style: { textAlign: "center", opacity: hasPaseos ? 1 : 0.3 } },
-                                    React.createElement("div", { style: { width: 34, height: 34, borderRadius: "50%", background: done ? C.grn : cxl ? C.red : isHoy ? C.grn + "44" : C.cl, border: `2px solid ${done ? C.grn : cxl ? C.red : isHoy ? C.grn : C.bdr}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: done ? "#0f1a14" : C.txt, marginBottom: 3 } }, done ? "v" : cxl ? "x" : psDay.filter(p => p.status === "completado").length || psDay.length || ""),
+                                    React.createElement("div", { style: { width: 34, height: 34, borderRadius: "50%", background: done ? C.grn : cxl ? C.red : isHoy ? C.grn + "44" : C.cl, border: `2px solid ${done ? C.grn : cxl ? C.red : isHoy ? C.grn : C.bdr}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: done ? "#0f1a14" : C.txt, marginBottom: 3 } }, done ? "v" : cxl ? "x" : psDay.filter(p => paseoHecho(p, T)).length || psDay.length || ""),
                                     React.createElement("div", { style: { fontSize: 12, color: isHoy ? C.grn : C.mut, fontWeight: isHoy ? 700 : 400 } }, diasSem[i])));
                             }))));
                     })(),
@@ -20998,7 +21081,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                                 return s + ((p.status === "cancelado" && grp && !cobraPorPaseo(grp) && (p.desc || 0) > 0) ? (p.desc || 0) : 0);
                             }, 0);
                             const cob = Math.max(cobBruto - descDog, 0);
-                            const r = dp.filter(p => p.status === "completado").length;
+                            const r = dp.filter(p => paseoHecho(p, T)).length;
                             const cl = clients.find(x => x.id === dog.cid);
                             return (React.createElement("div", { key: dog.id },
                                 React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, paddingBottom: 10, marginBottom: 10, borderBottom: `1px solid ${C.bdr}` } },
@@ -21037,14 +21120,14 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                     React.createElement(TemasTrabajados, { series: adiestramiento, from: moFrom, to: moTo }))); })(),
                 resTab === "est" && (() => { const [my, mm] = selMo.split("-"); const moFrom = selMo + "-01"; const moTo = selMo + "-" + (new Date(parseInt(my), parseInt(mm), 0).getDate()); return React.createElement(StatEstadiaPanel, { est: buildEstadiaStats(guarderias, moFrom, moTo), senas: senasRecibidas(guarderias, moFrom, moTo), senasDet: senasRecibidasDetalle(guarderias, moFrom, moTo), mDogs: mDogs }); })(),
                 resTab === "pas" && (React.createElement("div", null,
-                    React.createElement(StatPaseoPanel, { titulo: MONTHS[parseInt(selMo.split("-")[1]) - 1].toLowerCase(), cob: rsMes.pf.cajaAtribuida, rest: rsMes.pf.pendienteCaja, realizados: mp.filter(p => p.status === "completado").length, cxlCli: rsMes.pf.cxlCliente, cxlYo: rsMes.pf.cxlYo, cxlExt: cxlNoPaseo(rsMes.pf) }),
+                    React.createElement(StatPaseoPanel, { titulo: MONTHS[parseInt(selMo.split("-")[1]) - 1].toLowerCase(), cob: rsMes.pf.cajaAtribuida, rest: rsMes.pf.pendienteCaja, realizados: mp.filter(p => paseoHecho(p, T)).length, cxlCli: rsMes.pf.cxlCliente, cxlYo: rsMes.pf.cxlYo, cxlExt: cxlNoPaseo(rsMes.pf) }),
                     React.createElement("div", { id: "pc-semana-a-semana", style: CARD },
                         React.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.txt, marginBottom: 10 } }, "Semana a semana"),
                         semsDelMes.map(w2 => {
                             // NETO de descuentos (fuente unica cobradoNetoPeriodo): la semana
                             // muestra el neto (74k), no el bruto (89k) — bug 05/08.
                             const ing = cobradoNetoPeriodo(paseos, mDogs, w2.from, w2.to, null, ajPeriodo);
-                            const r = paseos.filter(p => p.fecha >= w2.from && p.fecha <= w2.to && p.status === "completado").length;
+                            const r = paseos.filter(p => p.fecha >= w2.from && p.fecha <= w2.to && paseoHecho(p, T)).length;
                             const isCurr = w2.from === wkRange(T).from, isFut = w2.from > wkRange(T).from;
                             return (React.createElement("div", { key: w2.from, onClick: () => { onWk(w2.from); onSec("resumen"); setResPer("sem"); setDesdeMes(selMo); setResTab("pas"); setTimeout(() => { try {
                                     const el = document.getElementById("pc-desglose-semana");
@@ -21084,7 +21167,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                     if (isTs(cs.cl.id))
                         antCands.push(Number(cs.cl.id));
                     let pMin = Infinity;
-                    (paseos || []).forEach(p => { if (p.status === "completado" && dogIds.has(p.dogId)) {
+                    (paseos || []).forEach(p => { if (paseoHecho(p, T) && dogIds.has(p.dogId)) {
                         const t = Date.parse(p.fecha);
                         if (Number.isFinite(t) && t < pMin)
                             pMin = t;
@@ -21165,7 +21248,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                     antMs = Number(ds.dog.createdAt);
                 else {
                     let pMin = Infinity;
-                    paseos.forEach(p => { if (p.dogId === ds.dog.id && p.status === "completado") {
+                    paseos.forEach(p => { if (p.dogId === ds.dog.id && paseoHecho(p, T)) {
                         const t = Date.parse(p.fecha);
                         if (Number.isFinite(t) && t < pMin)
                             pMin = t;
@@ -21211,7 +21294,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
         })(),
         secV === "plata" && (() => {
             // metricasPaseosPorMes: NETO de descuentos (antes sumaba el pa bruto: BUG-046).
-            const metricasMes = metricasPaseosPorMes(paseos, mDogs);
+            const metricasMes = metricasPaseosPorMes(paseos, mDogs, T);
             const clientesPorMes = {};
             Object.keys(metricasMes).forEach(ym => { clientesPorMes[ym] = metricasMes[ym].clientes; });
             const pp = promediosPlata(hist);
@@ -21387,7 +21470,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
         secV === "plata" && (() => {
             // Tendencias (debajo de los promedios, misma solapa de servicio). La plata de
             // cada mes sale de historialCobrado (igual que el Resumen); las cantidades, de acá.
-            const metricasMes = metricasPaseosPorMes(paseos, mDogs);
+            const metricasMes = metricasPaseosPorMes(paseos, mDogs, T);
             const Tym = T.slice(0, 7);
             // Ultimos 6 meses incluyendo el actual
             const ultimos6 = [];
@@ -21413,7 +21496,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
             // 28/10/2026 (Matías: "¿no sería mejor poner promedio?"): antes el número era el TOTAL del
             // mes y el tiempo un promedio por salida de grupo. Un mes con 4 viernes y 2 lunes hacía ver
             // al viernes como el más cargado sin serlo. Ahora todo es promedio por día trabajado.
-            const porDia = diaMasCargado(paseos, Tym);
+            const porDia = diaMasCargado(paseos, Tym, T);
             const maxPaseosDia = Math.max(0.1, ...porDia.map(d => d.perrosProm));
             const topDia = porDia.reduce((b, d, ix) => d.perrosProm > (porDia[b] ? porDia[b].perrosProm : 0) ? ix : b, -1);
             const lblMes = ym => { const [, m] = ym.split("-"); return MONTHS[Number(m) - 1].slice(0, 3); };
@@ -23153,7 +23236,15 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
     return { v: 1, generado: ahoraIso || new Date().toISOString(), hoy: H,
         te_deben: { total: Math.round(((q && q.totalPeriodo) || 0) + ((q && q.totalAntes) || 0)), clientes: filas },
         agenda_7_dias: dias, cobrado_por_mes: (hist || []).slice(-6).map(m => ({ mes: m.ym, total: Math.round(m.total || 0), paseos: Math.round(m.pas || 0), estadias: Math.round(m.est || 0), clases: Math.round(m.adi || 0), ventas: Math.round(m.ven || 0), en_curso: !!m.enCurso })),
-        clientes: (clients || []).filter(c => c && !c.archivado).map(c => { const w = normalizarWa(c.phone); return Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 }, (w.ok ? { wa: w.wa } : {})); }),
+        clientes: (clients || []).filter(c => c && !c.archivado).map(c => {
+            const w = normalizarWa(c.phone);
+            const dir = String((syncClientAddr(c) || {}).address || "").trim();
+            const cts = (c.contacts || []).filter(x => x && String(x.name || "").trim());
+            // 17/12/2026: dirección y otros contactos (para editar_cliente) y si ya tiene cargado que deja el servicio.
+            return Object.assign(Object.assign(Object.assign(Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 }, (w.ok ? { wa: w.wa } : {})), (dir ? { direccion: dir } : {})), (cts.length ? { contactos: cts.map(x => x.name.trim()) } : {})), (c.baja ? { deja_el_servicio: c.baja.ultimo } : {}));
+        }),
+        // 17/12/2026: los datos de cada perro (para editar_perro). Notas cortadas a 300 letras.
+        perros_datos: (mDogs || []).filter(d => d && !d.baja && nomCli[d.cid] !== undefined && !((clients || []).find(c => c && c.id === d.cid) || {}).archivado).map(d => (Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid] }, (d.breed ? { raza: d.breed } : {})), (d.fechaNacimiento ? { nacimiento: d.fechaNacimiento } : {})), (d.vet ? { veterinario: d.vet } : {})), (d.emg ? { emergencia: d.emg } : {})), (String(d.notes || "").trim() ? { notas: String(d.notes).trim().slice(0, 300) } : {})))),
         mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) },
         perros_cobro: iaCobroPerros(clients, mDogs, H),
         ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => ({ id: g.id, nombre: g.name, hora: g.startTime || "" })),
@@ -23165,10 +23256,10 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
 // ── Pedidos de Tu IA (13a, 11/12/2026, Matías: "vamos por todo"; aplicar solos con Deshacer) ─────────────────────
 // La IA no toca los datos: deja pedidos en la tabla ia_pedidos y la app los aplica al abrir, en orden, con la
 // fecha que tenían (el conector ya resolvió "hoy"/"mañana" a una fecha). Lo que ya no aplica se saltea con el motivo.
-const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste", "estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases", "venta"];
+const IA_TIPOS = ["confirmar_paseos", "ausencia", "recordatorio", "editar_mensaje", "crear_mensaje", "crear_cliente", "agregar_perro", "primer_periodo", "cobro", "cancelar", "reactivar", "mover", "paseo_extra", "cancelar_varios", "cerrar_dia", "descuento_cliente", "precio", "ajuste", "estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases", "venta", "editar_cliente", "editar_perro", "archivar", "deja_servicio"];
 const IA_SERV = ["estadia", "estadia_vino", "estadia_cancelar", "cobro_estadia", "clases", "clase_dictada", "clase_cambiar", "cobro_clases"];
 // Los que mueven plata a ciegas quedan esperando que el paseador toque Aplicar (13/12/2026, Matías: "Aplicar / No para lo grande").
-const IA_CONFIRMA = ["ajuste"];
+const IA_CONFIRMA = ["ajuste", "archivar", "deja_servicio"];
 const iaNorm = x => String(x == null ? "" : x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 const iaFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
 // Día (Argentina) en que la IA anotó el pedido: el primer período se calcula desde lo acordado, aunque la app se abra después.
@@ -23914,6 +24005,219 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (nf !== f && adiestraFechas(a).includes(nf))
             return no("Clase de " + nom + ": ya tiene clase el " + iaDm(nf) + ".");
         return { est: cambia(x => moverClase(x, f, nf, hh ? { desde: hh, hasta: sumarHora(hh, 60) } : null)), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + " pasa al " + iaDm(nf) + (hh ? " a las " + hh : "") };
+    }
+    // ── 17/12/2026: Tu IA para clientes y perros (Matías: "editar datos, archivar, Deja el servicio con Aplicar / No") ──
+    // Cada uno hace lo mismo que su botón: Editar cliente > Guardar, Editar perro > Guardar (guardarPerroEn), Archivar
+    // cliente (archivarClienteEn) y el cartel de "Deja el servicio" / "Dejó de venir" (bajaPreguntas + bajaAplicarEn). Los
+    // datos se cambian solos (con Deshacer); archivar y dejar el servicio esperan Aplicar / No (IA_CONFIRMA).
+    const iaCli = (nom, pre) => {
+        const cq = iaNorm(nom);
+        const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === cq);
+        if (!cs.length)
+            return { err: no(pre + (nom || "?") + ": no encontré ese cliente.") };
+        if (cs.length > 1)
+            return { err: no(pre + nom + ": hay más de un cliente con ese nombre.") };
+        return { cl: cs[0] };
+    };
+    if (tipo === "editar_cliente") {
+        const x = iaCli(d.cliente, "Datos de ");
+        if (x.err)
+            return x.err;
+        const cl = x.cl;
+        let c = Object.assign({}, cl);
+        const hecho = [];
+        if (d.nombre != null) {
+            const n = String(d.nombre).trim().slice(0, 80);
+            if (!n)
+                return no("Datos de " + cl.name + ": el nombre no puede quedar vacío.");
+            if (n !== cl.name) {
+                if ((est.clients || []).some(y => y && y.id !== cl.id && !y.archivado && iaNorm(y.name) === iaNorm(n)))
+                    return no("Datos de " + cl.name + ": ya tenés otro cliente que se llama " + n + ".");
+                c.name = n;
+                hecho.push("nombre " + cl.name + " → " + n);
+            }
+        }
+        if (d.whatsapp != null) {
+            const w = normalizarWa(d.whatsapp);
+            if (!w.ok)
+                return no("Datos de " + cl.name + ": el WhatsApp " + d.whatsapp + " no parece un número válido.");
+            if (w.wa !== guardarWa(cl.phone)) {
+                c.phone = w.wa;
+                hecho.push("WhatsApp");
+            }
+        }
+        if (d.direccion != null) {
+            const v = String(d.direccion).trim().slice(0, 200);
+            if (!v)
+                return no("Datos de " + cl.name + ": la dirección no puede quedar vacía.");
+            const as = Array.isArray(c.addresses) && c.addresses.length ? c.addresses : null;
+            const mid = as ? clientMainAddrId(c) : null;
+            const ya = as ? ((as.find(a => a && a.id === mid) || {}).texto || "") : (c.address || "");
+            if (v !== ya) {
+                c = as ? Object.assign(Object.assign({}, c), { addresses: as.map(a => a && a.id === mid ? Object.assign(Object.assign({}, a), { texto: v }) : a) }) : Object.assign(Object.assign({}, c), { address: v });
+                hecho.push("dirección");
+            }
+        }
+        if (d.contacto_nuevo && typeof d.contacto_nuevo === "object") {
+            const cn = String(d.contacto_nuevo.nombre || "").trim().slice(0, 60), w = normalizarWa(d.contacto_nuevo.whatsapp);
+            if (!cn)
+                return no("Datos de " + cl.name + ": al contacto nuevo le falta el nombre.");
+            if (d.contacto_nuevo.whatsapp != null && String(d.contacto_nuevo.whatsapp).trim() && !w.ok)
+                return no("Datos de " + cl.name + ": el WhatsApp de " + cn + " no parece un número válido.");
+            if ((c.contacts || []).some(y => y && iaNorm(y.name) === iaNorm(cn)))
+                return no("Datos de " + cl.name + ": ya tiene un contacto que se llama " + cn + ".");
+            c.contacts = [...(c.contacts || []), { id: uid(), name: cn, phone: w.ok ? w.wa : "" }];
+            hecho.push("contacto nuevo " + cn);
+        }
+        if (d.contacto_quitar != null) {
+            const m = (c.contacts || []).filter(y => y && iaNorm(y.name) === iaNorm(d.contacto_quitar));
+            if (m.length !== 1)
+                return no("Datos de " + cl.name + ": " + (m.length ? "hay más de un contacto llamado " : "no tiene un contacto llamado ") + d.contacto_quitar + ".");
+            c.contacts = (c.contacts || []).filter(y => y !== m[0]);
+            hecho.push("saqué el contacto " + m[0].name);
+        }
+        if (!hecho.length)
+            return no("Datos de " + cl.name + ": no había nada para cambiar (ya estaba así).");
+        const g = syncClientAddr(Object.assign(Object.assign({}, c), { phone: guardarWa(c.phone), contacts: (c.contacts || []).map(ct => ct && ct.phone ? Object.assign(Object.assign({}, ct), { phone: guardarWa(ct.phone) }) : ct) }));
+        return { est: Object.assign(Object.assign({}, est), { clients: (est.clients || []).map(y => y && y.id === cl.id ? g : y) }), ok: true, texto: "Datos de " + cl.name + ": " + hecho.join(", ") };
+    }
+    if (tipo === "editar_perro") {
+        const r = iaPerros(mDogs, est.clients, [d.perro], d.cliente);
+        if (r.dobles.length)
+            return no("Datos de " + d.perro + ": hay más de un perro con ese nombre; decime de qué cliente.");
+        if (!r.perros.length)
+            return no("Datos de " + (d.perro || "?") + ": no encontré ese perro.");
+        const dog = r.perros[0];
+        const prev = (est.dogs || []).find(y => y && y.id === dog.id);
+        if (!prev)
+            return no("Datos de " + dog.name + ": no encontré el perro guardado.");
+        const u = Object.assign({}, prev);
+        const hecho = [];
+        const T3 = v => String(v == null ? "" : v).trim().slice(0, 3000);
+        if (d.nombre != null) {
+            const n = String(d.nombre).trim().slice(0, 60);
+            if (!n)
+                return no("Datos de " + dog.name + ": el nombre no puede quedar vacío.");
+            if (n !== prev.name) {
+                if (mDogs.some(y => y && y.id !== dog.id && y.cid === dog.cid && !y.baja && iaNorm(y.name) === iaNorm(n)))
+                    return no("Datos de " + dog.name + ": ese cliente ya tiene otro perro que se llama " + n + ".");
+                u.name = n;
+                hecho.push("nombre " + prev.name + " → " + n);
+            }
+        }
+        if (d.nacimiento != null) {
+            if (!iaFecha(d.nacimiento) || d.nacimiento > H)
+                return no("Datos de " + dog.name + ": la fecha de nacimiento tiene que ser una fecha que ya pasó.");
+            if (d.nacimiento !== prev.fechaNacimiento) {
+                u.fechaNacimiento = d.nacimiento;
+                hecho.push("nacimiento " + iaDm(d.nacimiento) + "/" + d.nacimiento.slice(0, 4));
+            }
+        }
+        [["raza", "breed", "raza"], ["veterinario", "vet", "veterinario"], ["emergencia", "emg", "contacto de emergencia"], ["notas", "notes", "notas"]].forEach(([k, f, l]) => { if (d[k] == null)
+            return; const v = k === "notas" ? T3(d[k]) : String(d[k]).trim().slice(0, 200); if (v !== String(prev[f] || "")) {
+            u[f] = v;
+            hecho.push(l);
+        } });
+        if (d.agregar_nota != null) {
+            const v = T3(d.agregar_nota);
+            if (v) {
+                u.notes = (String(u.notes || "").trim() ? String(u.notes).trim() + "\n" : "") + v;
+                u.notes = u.notes.slice(0, 3000);
+                hecho.push("nota agregada");
+            }
+        }
+        if (!hecho.length)
+            return no("Datos de " + dog.name + ": no había nada para cambiar (ya estaba así).");
+        const o = guardarPerroEn({ dogs: est.dogs, paseos: est.paseos, clients: est.clients }, u, null, null, H);
+        return { est: Object.assign(Object.assign(Object.assign({}, est), { dogs: o.dogs, paseos: o.paseos }), (est.mDogs ? { mDogs: o.dogs.map(migDog) } : {})), ok: true, texto: "Datos de " + dog.name + ": " + hecho.join(", ") };
+    }
+    if (tipo === "archivar") {
+        const x = iaCli(d.cliente, "Archivar a ");
+        if (x.err)
+            return x.err;
+        const cl = x.cl;
+        const ids = new Set((est.dogs || []).filter(y => y && y.cid === cl.id).map(y => y.id));
+        const n = (est.paseos || []).filter(p => p && ids.has(p.dogId) && p.status === "programado" && p.fecha >= H).length;
+        const av = avisoArchivar(cl.id, est.dogs || [], est.guarderias || [], est.adiestramiento || [], H);
+        return { est: archivarClienteEn(est, cl.id, H), ok: true, texto: "Archivar a " + cl.name + ": " + (n ? "se borran " + n + (n === 1 ? " paseo agendado" : " paseos agendados") + "; " : "") + "lo hecho, lo cobrado y lo que debe quedan. Se puede reactivar desde Archivados." + (av ? " " + av : "") };
+    }
+    if (tipo === "deja_servicio") {
+        const x = iaCli(d.cliente, "Deja el servicio: ");
+        if (x.err)
+            return x.err;
+        const cl = x.cl;
+        if (cl.baja)
+            return no(cl.name + ": ya tiene cargado que deja el servicio (último día " + iaDm(cl.baja.ultimo) + ").");
+        let dogId;
+        if (d.perro) {
+            const r = iaPerros(mDogs, est.clients, [d.perro], cl.name);
+            if (r.dobles.length || !r.perros.length)
+                return no("Deja de venir " + d.perro + ": " + (r.dobles.length ? "hay más de un perro con ese nombre." : "no encontré ese perro de " + cl.name + "."));
+            dogId = r.perros[0].id;
+            if (!mDogs.some(y => y.cid === cl.id && y.id !== dogId && !y.baja))
+                dogId = undefined;
+        } // el único perro activo: deja el cliente (como el botón)
+        if (!iaFecha(d.ultimo_dia))
+            return no((dogId ? d.perro + " deja de venir" : cl.name + " deja el servicio") + ": falta el último día que pasea.");
+        const quien = dogId ? ((mDogs.find(y => y.id === dogId) || {}).name + " deja de venir") : (cl.name + " deja el servicio");
+        // proporcional = el "Sugerido (proporcional)" del cartel: Otro monto con lo que paga por los días que paseó.
+        const EL = { no_se_cobra: "nada", entero: "entero" };
+        const PL = { devuelvo: "devuelvo", me_quedo: "quedo" };
+        const b = { cid: cl.id, dogId, ultimo: d.ultimo_dia, elecciones: {}, montos: {}, plata: {}, otros: {}, sinHacer: {} };
+        const p0 = bajaPreguntas(est, b, H);
+        (p0.sinConf || []).forEach(p => { if (d.sin_confirmar === "se_hicieron")
+            b.sinHacer[p.id] = "si";
+        else if (d.sin_confirmar === "no_se_hicieron")
+            b.sinHacer[p.id] = "no"; });
+        const p1 = bajaPreguntas(est, b, H);
+        const fPer = [];
+        p1.plan.grupos.forEach(g => {
+            const v = d.cobro_periodo;
+            const per = g.men ? "el mes" : "la semana del " + iaDm(g.ini);
+            if (EL[v])
+                b.elecciones[g.grpId] = EL[v];
+            else if (v === "proporcional") {
+                b.elecciones[g.grpId] = "monto";
+                b.montos[g.grpId] = String(netoBaja(g, g.prop));
+            }
+            else if (v !== undefined && v !== null && v !== "" && !isNaN(Number(v)) && Number(v) >= 0) {
+                b.elecciones[g.grpId] = "monto";
+                b.montos[g.grpId] = String(Math.round(Number(v)));
+            }
+            else
+                fPer.push("cómo le cobrás " + per + (p1.plan.grupos.length > 1 ? " de " + g.perro : "") + " (entero " + $(netoBaja(g, g.entero)) + ", proporcional " + $(netoBaja(g, g.prop)) + " por " + g.dias + " de " + g.diasTot + " días, no se cobra u otro monto)");
+        });
+        if (PL[d.si_pago_de_mas])
+            p1.plan.grupos.forEach(g => { b.plata[g.grpId] = PL[d.si_pago_de_mas]; });
+        if (PL[d.a_favor])
+            b.plata._aFavor = PL[d.a_favor];
+        (p1.otros || []).forEach(o => { const acc = d.otros === "dejar" ? "dejar" : "cancelar"; b.otros[o.id] = Object.assign({ accion: acc }, (PL[d.otros_plata] ? { plata: PL[d.otros_plata] } : {})); });
+        const DE = { se_la_cobro: "cobro", ya_pago: "pago", no_se_la_cobro: "perdono" };
+        if (DE[d.deuda])
+            b.deuda = DE[d.deuda];
+        const pq = bajaPreguntas(est, b, H);
+        if (p1.otros.length && !["cancelar", "dejar"].includes(d.otros))
+            pq.faltan.push("qué hacés con " + p1.otros.map(o => o.tipo === "est" ? "la estadía de " + o.perro + " del " + iaDm(o.desde) : "las " + o.fechas.length + " clases de " + o.perro + " que quedan").join(" y ") + " (cancelar o dejar" + (p1.otros.some(o => o.deMas > 0) ? "; si se cancelan, qué hacés con lo que ya pagó: devolverlo o quedártelo" : "") + ")");
+        const sinOtros = p1.otros.length && !["cancelar", "dejar"].includes(d.otros);
+        const faltan = [...fPer, ...pq.faltan.filter(t => !(fPer.length && /monto que paga|lo que te debe/.test(t)) && !(sinOtros && /estadías o clases por delante/.test(t)))];
+        if (faltan.length)
+            return no(quien + ": falta decir " + faltan.join("; ") + ".");
+        const r = bajaAplicarEn(est, b, b.deuda, H);
+        const partes = ["último día " + iaDm(b.ultimo)];
+        if (pq.plan.cancelar > 0)
+            partes.push("se borran " + pq.plan.cancelar + (pq.plan.cancelar === 1 ? " paseo agendado después" : " paseos agendados después"));
+        pq.plan.grupos.forEach(g => { const el = b.elecciones[g.grpId]; partes.push((g.men ? "el mes" : "la semana del " + iaDm(g.ini)) + (pq.plan.grupos.length > 1 ? " de " + g.perro : "") + ": " + (el === "nada" ? "no se cobra" : el === "entero" ? "entero " + $(netoBaja(g, g.entero)) : d.cobro_periodo === "proporcional" ? "proporcional " + $(Number(b.montos[g.grpId]) || 0) : "cobra " + $(Number(b.montos[g.grpId]) || 0))); });
+        pq.deMas.forEach(g => partes.push($(g.deMas) + " pagados de más: " + (b.plata[g.grpId] === "devuelvo" ? "se los devolviste" : "te los quedás")));
+        if (pq.aFav.total > 0)
+            partes.push($(pq.aFav.total) + " adelantados: " + (b.plata._aFavor === "devuelvo" ? "se los devolviste" : "te los quedás"));
+        (pq.otros || []).forEach(o => partes.push((o.tipo === "est" ? "estadía del " + iaDm(o.desde) : "clases que quedan de " + o.perro) + ": " + (b.otros[o.id].accion === "dejar" ? "quedan" : "se cancelan")));
+        if (pq.sinConf.length)
+            partes.push(pq.sinConf.length + " sin confirmar: " + (d.sin_confirmar === "se_hicieron" ? "se hicieron" : "se borran"));
+        if (pq.deudaX.tot > 0.5)
+            partes.push(b.deuda === "perdono" && pq.deudaX.perdona > 0.5 ? "no le cobrás " + $(pq.deudaX.perdona) + (pq.deudaX.resto > 0.5 ? " (sigue debiendo " + $(pq.deudaX.resto) + " del período)" : "") : "te sigue debiendo " + $(pq.deudaX.tot) + (b.deuda === "pago" ? " (anotá el pago en Cobros)" : ""));
+        if (!dogId)
+            partes.push("el día siguiente se archiva solo");
+        return { est: r, ok: true, texto: quien + ": " + partes.join("; ") };
     }
     if (tipo === "descuento_cliente") {
         const cq = iaNorm(d.cliente);
@@ -26705,7 +27009,7 @@ function App() {
                 })(),
                 !iaCartel && iaPorOk.length > 0 && React.createElement("div", { id: "pc-ia-espera", role: "dialog", style: { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: enPC ? 20 : "calc(72px + env(safe-area-inset-bottom,0px))", width: "calc(100% - 20px)", maxWidth: 460, background: "#1f2937", border: "1px solid " + C.amb + "88", borderRadius: 12, padding: "12px 14px", boxShadow: "0 6px 20px rgba(0,0,0,.5)", zIndex: 1490 } },
                     React.createElement("div", { style: { fontWeight: 800, fontSize: 14.5, color: C.txt, marginBottom: 4 } }, "🤖 Tu IA quiere hacer esto. ¿Lo aplico?"),
-                    React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginBottom: 6 } }, "Mueve plata: por eso espera tu OK."),
+                    React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginBottom: 6 } }, "Mueve plata o borra paseos: por eso espera tu OK."),
                     React.createElement("div", { style: { maxHeight: 240, overflowY: "auto" } }, iaPorOk.map(x => React.createElement("div", { key: x.ped.id, className: "pc-ia-esp-item", style: { padding: "6px 0", borderTop: "1px solid #374151" } },
                         React.createElement("div", { style: { fontSize: 13, lineHeight: 1.4, color: x.ok ? C.txt : C.amb } }, x.ok ? x.texto : ("No se puede: " + x.texto)),
                         React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6, justifyContent: "flex-end" } }, x.ok ? React.createElement(React.Fragment, null,
