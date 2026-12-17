@@ -3167,7 +3167,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-16e";
+const APP_VER = "2026-12-16f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -6576,9 +6576,9 @@ function setParte(partes, fecha, dogId, cambio) {
 }
 // AVISO A TODO UN GRUPO (28/10/2026): mismo texto para cada cliente del paseo, con su nombre y el
 // de sus perros. WhatsApp no deja mandar a varios a la vez: se abre uno por uno y se tilda.
-// cuandoAviso: cómo nombrar el día del aviso ("hoy", "mañana", "el lunes 9/11"). Pura.
 // Para "Confirmar visita": "de hoy", "de mañana" o "del jueves 18/12".
 function cuandoVisita(fecha, hoy) { const c = cuandoAviso(fecha, hoy); return c.startsWith("el ") ? "del " + c.slice(3) : "de " + c; }
+// cuandoAviso: cómo nombrar el día del aviso ("hoy", "mañana", "el lunes 9/11"). Pura.
 function cuandoAviso(fecha, hoy) {
     if (!fecha || fecha === hoy)
         return "hoy";
@@ -7204,6 +7204,7 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-16f", fecha: "16/12/2026", items: ["📋 En la Agenda, el informe de una clase dictada queda plegado: tocá \"Ver el informe\" para verlo entero."] },
     { ver: "2026-12-16e", fecha: "16/12/2026", items: ["🎓 Tu IA ahora llena toda la clase: qué trabajaron, cómo le fue, lo que le contás al cliente, la tarea para casa y tu nota, cada cosa en su lugar."] },
     { ver: "2026-12-16d", fecha: "16/12/2026", items: [
             "📝 Las notas de clase largas quedan enteras (antes se cortaban), también las que anota Tu IA, y se ven con sus renglones."
@@ -10380,9 +10381,10 @@ function mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg,
             const prox = fs.find(f => f >= T && !claseDada(a, f));
             if (prox) {
                 const h = horaClaseEn(a, prox).desde || "";
-                add("clases", "cvis:" + a.id, "✅", "Confirmar visita", d.name + " · " + cuandoAviso(prox, T) + (h ? " " + h : ""), fill("confVis", { perro: d.name, cuando: cuandoVisita(prox, T), hora: h || "__:__" }));
+                const vv = { perro: d.name, cuando: cuandoVisita(prox, T) };
+                add("clases", "cvis:" + a.id, "✅", "Confirmar visita", d.name + " · " + cuandoAviso(prox, T) + (h ? " " + h : ""), fill("confVis", Object.assign(Object.assign({}, vv), { hora: h || "__:__" })));
                 if (out.length && out[out.length - 1].id === "cvis:" + a.id)
-                    out[out.length - 1].horaVis = { valor: h, tpl: tplWa(waTpl, "confVis"), vars: Object.assign({ saludo: sal, cliente: c.name }, { perro: d.name, cuando: cuandoVisita(prox, T) }) };
+                    out[out.length - 1].horaVis = { valor: h, tpl: tplWa(waTpl, "confVis"), vars: Object.assign({ saludo: sal, cliente: c.name }, vv) };
             }
         }
         if (!dadas.length) {
@@ -10817,12 +10819,12 @@ function PreviaWa({ msg, phone, onClose, onAbrirAcuerdos, onPideExtra, onAcuerdo
     const pg = msg.pago || null;
     const [pgSel, setPgSel] = useState("vencido");
     const elegirPago = id => { setPgSel(id); setTxt(paraDest(armarMsg(pg.tpl, recordatorioPagoVars(Object.assign(Object.assign({}, pg.vars), { que: id }))))); };
-    // Aviso de aumento: precio nuevo y fecha arriba; al cambiarlos se rearma el texto.
     // Confirmar visita (16/12/2026): reloj para elegir la hora; al cambiarla se rearma el texto.
     const hv = msg.horaVis;
     const [hvVal, setHvVal] = useState(hv ? (hv.valor || "") : "");
     const reHora = v => { setHvVal(v); if (hv)
         setTxt(paraDest(armarMsg(hv.tpl, Object.assign(Object.assign({}, hv.vars), { hora: v || "__:__" })))); };
+    // Aviso de aumento: precio nuevo y fecha arriba; al cambiarlos se rearma el texto.
     const au = msg.aum;
     const [auMs, setAuMs] = useState(() => { const o = {}; if (au)
         au.perros.forEach(p => { o[p.id] = String(p.monto || ""); }); return o; });
@@ -15014,6 +15016,8 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
     const [claseDel, setClaseDel] = useState(null);
     // Agenda nueva: menú ⋯ de una clase y el modal de cobro (mismas tarjetas que Cobros).
     const [claseMenu, setClaseMenu] = useState(null);
+    // 16f (16/12/2026, Matías: "¿podemos hacerlo de desplegable el informe?"): el informe de la clase dictada arranca plegado.
+    const [regAbierto, setRegAbierto] = useState({});
     const [confVisita, setConfVisita] = useState(null); // {aId, fecha, hora}: "Confirmar visita" con la hora para elegir
     // Formulario de la clase (28/10/2026): qué trabajaron, cómo le fue, tarea y nota privada.
     const [claseForm, setClaseForm] = useState(null);
@@ -16780,9 +16784,16 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                             (tiene || rg.nota) && React.createElement("div", { className: "pc-clase-registro", style: { background: C.grn + "14", border: `1px solid ${C.grn}55`, borderRadius: 10, padding: "8px 10px", marginTop: 10, fontSize: 13, color: C.txt, lineHeight: 1.45 } },
                                 rg.temas.length > 0 && React.createElement("div", null, "✅ " + rg.temas.map(temaTxt).map(t => t.charAt(0).toUpperCase() + t.slice(1)).join(" · ")),
                                 cm && React.createElement("div", null, cm[1] + " " + cm[2]),
-                                rg.comoTxt && React.createElement("div", { style: { color: C.mut, whiteSpace: "pre-wrap" } }, rg.comoTxt),
-                                rg.tarea && React.createElement("div", { style: { whiteSpace: "pre-wrap" } }, "🏠 " + rg.tarea),
-                                rg.nota && React.createElement("div", { style: { color: C.mut, fontSize: 12, marginTop: 2, whiteSpace: "pre-wrap" } }, "📝 " + rg.nota + " (solo para vos)")),
+                                (() => {
+                                    const kR = a.id + "|" + sel;
+                                    const hayMas = !!(rg.comoTxt || rg.tarea || rg.nota);
+                                    const ab = !!regAbierto[kR];
+                                    return (React.createElement(React.Fragment, null,
+                                        hayMas && ab && rg.comoTxt && React.createElement("div", { style: { color: C.mut, whiteSpace: "pre-wrap" } }, rg.comoTxt),
+                                        hayMas && ab && rg.tarea && React.createElement("div", { style: { whiteSpace: "pre-wrap" } }, "🏠 " + rg.tarea),
+                                        hayMas && ab && rg.nota && React.createElement("div", { style: { color: C.mut, fontSize: 12, marginTop: 2, whiteSpace: "pre-wrap" } }, "📝 " + rg.nota + " (solo para vos)"),
+                                        hayMas && React.createElement("button", { className: "pc-clase-reg-ver", "aria-expanded": ab, onClick: () => setRegAbierto(o => (Object.assign(Object.assign({}, o), { [kR]: !ab }))), style: { background: "transparent", border: "none", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: "6px 0 0" } }, ab ? "Ocultar ▴" : "Ver el informe ▾")));
+                                })()),
                             waOk && tiene && cl && cl.phone && React.createElement("button", { className: "pc-clase-resumen", onClick: () => abrirWa(cl.phone, fillTemplate(tplWa(waTpl, "resumenCla"), { cliente: cl.name, perro: dog.name, resumen: cuerpoClase(rg, { num: r.num, de: r.de, proxima: r.proxima, hora: a.horaDesde }) }), "Resumen de la clase", "🎓"), style: { width: "100%", marginTop: 10, padding: "10px", borderRadius: 12, border: `1.5px solid ${C.grn}`, background: "transparent", color: C.grn, fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle el resumen a " + String(cl.name || "").trim()),
                             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 10, marginTop: 6 } },
                                 React.createElement("button", { className: "pc-clase-cambiar", onClick: () => abrirClaseForm(a, sel), style: { background: "transparent", border: "none", color: C.blu, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: "6px 0" } }, tiene ? "✏️ Cambiar" : "✏️ Completar la clase"),
@@ -28122,4 +28133,3 @@ else
   </script>
 </body>
 </html>
-<!-- PaseoCan 2026-12-16e -->
