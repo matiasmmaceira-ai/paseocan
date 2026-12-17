@@ -1653,6 +1653,58 @@ function quitarDeGrupo(groups, grpId, paseos, dogId, hoy) {
     const hasta = g.hasta && g.hasta < ult ? g.hasta : ult;
     return gs.map(x => x === g ? Object.assign(Object.assign({}, g), { schedule: [], hasta, dejo: true }) : x);
 }
+// 17/12/2026 (BUG-128, Matías: "¿puede volver a pasar?"): ningún camino puede dejar paseos con historia apuntando a un
+// plan que ya no está (a Fidel una X vieja de Editar perro le borró el abono y 34 paseos dejaron de contar dos meses).
+// conservarPlanes compara los perros de antes y de ahora: si a un perro que sigue le falta un plan que tenía y ese plan
+// tiene historia (paseos hechos, cancelados, de días pasados o con plata), lo devuelve CERRADO, igual que quitarDeGrupo
+// (uno ya cerrado vuelve tal cual). Sin historia se deja ir (un plan recién agregado). Mismo array si no devuelve nada.
+function conservarPlanes(prev, dogs, paseos, hoy) {
+    if (!Array.isArray(prev) || !Array.isArray(dogs) || prev === dogs)
+        return dogs;
+    const H = hoy || td();
+    const pm = new Map();
+    prev.forEach(d => { if (d && d.id != null)
+        pm.set(d.id, d); });
+    let cambio = false;
+    const out = dogs.map(d => {
+        const a = d && pm.get(d.id);
+        if (!a || a === d || a.groups === d.groups)
+            return d;
+        const ids = new Set((d.groups || []).map(g => g && g.id));
+        const falta = (a.groups || []).filter(g => g && g.id && !ids.has(g.id) && historiaEnGrupo(paseos, d.id, g, H).length > 0);
+        if (!falta.length)
+            return d;
+        cambio = true;
+        const vuelven = falta.map(g => (Object.assign(Object.assign({}, ((g.hasta && g.hasta < H) ? g : quitarDeGrupo([g], g.id, paseos, d.id, H)[0])), { rescatado: H })));
+        return Object.assign(Object.assign({}, d), { groups: [...vuelven, ...(d.groups || [])] });
+    });
+    return cambio ? out : dogs;
+}
+// Paseos con historia de un perro que existe pero cuyo plan (dgid) no está en sus planes: no los ve nadie (Cobros, Stats,
+// encabezado). Se avisa en la Agenda. [{dogId,name,n,plata}]
+function paseosSinPlan(dogs, paseos, hoy) {
+    const H = hoy || td();
+    const por = new Map();
+    (dogs || []).forEach(d => { if (d && d.id != null)
+        por.set(d.id, d); });
+    const out = new Map();
+    (paseos || []).forEach(p => {
+        if (!p || !p.dgid)
+            return;
+        const d = por.get(p.dogId);
+        if (!d)
+            return;
+        if ((d.groups || []).some(g => g && isPaseoDeGrupo(p, g)))
+            return;
+        if (!(p.fecha < H || p.status !== "programado" || (Number(p.pa) || 0) > 0))
+            return;
+        const o = out.get(d.id) || { dogId: d.id, name: d.name, n: 0, plata: 0 };
+        o.n++;
+        o.plata += Number(p.pa) || 0;
+        out.set(d.id, o);
+    });
+    return [...out.values()];
+}
 // Paseos que sobran al guardar un perro: programados SIN plata de un grupo suyo cerrado, después de su último día.
 function sobraDespuesDeCerrar(p, dog) {
     if (!p || !dog || p.dogId !== dog.id || p.status !== "programado" || (Number(p.pa) || 0) > 0)
@@ -3173,7 +3225,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-17b";
+const APP_VER = "2026-12-17c";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7213,6 +7265,7 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-17c", fecha: "17/12/2026", items: ["🛡️ Un plan con paseos hechos o cobrados ya no se puede perder: si algo lo saca, la app lo devuelve cerrado. Y si aparecen paseos sin plan (por ejemplo, al importar un backup viejo), la Agenda te avisa."] },
     { ver: "2026-12-17b", fecha: "17/12/2026", items: ["📊 Un paseo de un día que ya pasó cuenta como hecho aunque no lo hayas confirmado (salvo que lo canceles): Stats, Para mirar y los avisos ahora dicen lo mismo que Cobros. Confirmar sigue guardando los km y los tiempos del recorrido."] },
     { ver: "2026-12-17a", fecha: "17/12/2026", items: ["🤖 Tu IA ahora cambia los datos de tus clientes y perros (nombre, WhatsApp, dirección, contactos, raza, veterinario, notas). Archivar un cliente o que deje el servicio te espera para que toques Aplicar o No, con las mismas preguntas que la app."] },
     { ver: "2026-12-16f", fecha: "16/12/2026", items: ["📋 En la Agenda, el informe de una clase dictada queda plegado: tocá \"Ver el informe\" para verlo entero."] },
@@ -7640,6 +7693,13 @@ function avisosAgenda({ paseos, clients, mDogs, cfg, adiestramiento, congeladas,
         });
     if (routes && gg)
         avisosTramos({ routes, gg, mDogs: dogsM, paseos, edgeMemory, lugares: cfgLugares(cfg), clients, cfg, T }).forEach(x => out.push(x));
+    const huer = paseosSinPlan(dogsM, paseos, T);
+    if (huer.length) {
+        const n = huer.reduce((s, x) => s + x.n, 0);
+        const quien = huer.map(x => x.name || "un perro");
+        out.push({ k: "sinplanp", tipo: "huerf", firma: huer.map(x => x.dogId + ":" + x.n).sort().join(","), ic: "⚠️", t: n + (n === 1 ? " paseo" : " paseos") + " de " + listaY(quien) + " sin plan", d: "No cuentan en Cobros ni Stats · tocá para avisarle a Matías", col: C.red,
+            ayuda: "PaseoCan dice que hay paseos sin plan: " + huer.map(x => (x.name || "un perro") + " (" + x.n + ")").join(", ") + "." });
+    }
     if (guarderias) {
         const sp = perrosSinNada({ clients, dogs: dogsM, paseos, guarderias, adiestramiento });
         if (sp.length) {
@@ -15324,7 +15384,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
         const cumple = avisosCumple({ dogs, paseos, clients, waTpl, dia: sel, T, cfg });
         const todos = [...(avisosApp || []), ...(iCum < 0 ? base.concat(cumple) : base.slice(0, iCum).concat(cumple, base.slice(iCum)))];
         const irAviso = x => x.tipo === "sinconf" ? () => { marcarMod("sc_abre"); setSinConfM(true); } : x.tipo === "tramos" ? () => { setTramosM(x.gid); setTramosV({}); } : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
-            : x.tipo === "misvac" ? () => { } : x.tipo === "sinplan" ? () => onSinPlan && onSinPlan(x.ids) : x.tipo === "rec" ? () => { const r = ((cfg && cfg.recordatorios) || []).find(y => y && y.id === x.recId); if (r && onRecordame)
+            : x.tipo === "misvac" ? () => { } : x.tipo === "huerf" ? () => window.open(waLink(AYUDA_WA, AYUDA_MSG + x.ayuda), "_blank", "noopener,noreferrer") : x.tipo === "sinplan" ? () => onSinPlan && onSinPlan(x.ids) : x.tipo === "rec" ? () => { const r = ((cfg && cfg.recordatorios) || []).find(y => y && y.id === x.recId); if (r && onRecordame)
                 onRecordame(r); } : x.tipo === "seg" ? () => setSegPreg({ id: x.id, modo: "aviso" }) : x.tipo === "au" ? () => onGoFicha && onGoFicha({ id: x.dogId, aus: true }) : x.tipo === "vacuna" ? () => onGoFicha && onGoFicha(x.dogId) : x.go;
         const visibles = todos.filter(x => AVISOS_OFERTA[x.k] || !avisoCerrado(cerrados, x)).map(x => (Object.assign(Object.assign({}, x), { d: x.tipo === "misvac" ? x.d + (x.desde <= sel && sel <= x.hasta ? " · hoy no hay paseos" : "") : x.d, go: irAviso(x), cerrar: AVISOS_OFERTA[x.k] ? x.cerrar : () => sacar(x), enviado: x.tipo === "vacuna" ? () => sacar(x) : null })));
         const vacVis = visibles.filter(x => x.tipo === "vacuna");
@@ -25406,6 +25466,11 @@ function App() {
     // Nombre del grupo en cada perro = el del grupo global (al abrir, al renombrar, al importar).
     useEffect(() => { const v = nombresDeGrupo(dogs, gg); if (v !== dogs)
         setDogs(v); }, [dogs, gg]);
+    // BUG-128 (17/12/2026): si algún camino (un botón, Tu IA, la nube, un backup) deja a un perro sin un plan que tiene
+    // historia, se devuelve cerrado (conservarPlanes). paseos es el estado ya guardado junto con estos perros.
+    const dogsAntes = useRef(dogs);
+    useEffect(() => { const prev = dogsAntes.current; const v = conservarPlanes(prev, dogs, paseos, td()); dogsAntes.current = v; if (v !== dogs)
+        setDogs(v); }, [dogs]);
     // Deja el servicio (04/11/2026): pasado el último día, el cliente se archiva solo (como "Archivar
     // cliente": conserva el historial). Los paseos de después ya se borraron al confirmar la baja.
     useEffect(() => {
