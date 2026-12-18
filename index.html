@@ -3225,7 +3225,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-17d";
+const APP_VER = "2026-12-17e";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -3520,8 +3520,8 @@ async function contarApertura(fetchFn, { url, key, inst, ver, uso }) {
 // 17/12/2026 (17d): la bienvenida es portada + cliente. bv0 = tocó "Cargar mi primer cliente"; bvSalto, bv1 y bv2 ya no
 // se mandan (no hay Saltar ni pasos de servicios y qué usa): quedan para leer lo de antes.
 // ej = tocó "Probar con un ejemplo" · ejSale = desde el ejemplo tocó "Empezar con lo mío" (04/12/2026).
-const PASOS_BV = ["bv0", "bvSalto", "bvYaUso", "bv1", "bv2", "ej", "ejSale", "inst"];
-const PASOS_APP = [["bv0", "Tocó el botón de la portada"], ["bvSalto", "Saltó la bienvenida"], ["bvYaUso", "Entró con su cuenta"], ["bv1", "Pasó el paso 1 (servicios)"], ["bv2", "Pasó el paso 2 (qué usa)"], ["ej", "Tocó Ver cómo funciona (ejemplo)"], ["ejSale", "Desde el ejemplo, empezó con lo suyo"], ["inst", "Instaló la app"], ["bienv", "Terminó la bienvenida"], ["cli1", "Cargó su primer cliente"], ["perro1", "Cargó su primer perro"], ["paseo1", "Completó su primer paseo"], ["cobro1", "Registró su primer cobro"], ["cli5", "Tiene 5 clientes o más"]];
+const PASOS_BV = ["bv0", "bvSalto", "bvYaUso", "bv1", "bv2", "ej", "ejSale", "inst", "svVe", "svToca", "svTarde", "svNo"];
+const PASOS_APP = [["bv0", "Tocó el botón de la portada"], ["bvSalto", "Saltó la bienvenida"], ["bvYaUso", "Entró con su cuenta"], ["bv1", "Pasó el paso 1 (servicios)"], ["bv2", "Pasó el paso 2 (qué usa)"], ["ej", "Tocó Ver cómo funciona (ejemplo)"], ["ejSale", "Desde el ejemplo, empezó con lo suyo"], ["inst", "Instaló la app"], ["svVe", "Vio la tarjeta de servicios"], ["svToca", "Tocó la tarjeta de servicios"], ["svTarde", "Servicios: Más tarde"], ["svNo", "Servicios: la sacó (✕)"], ["bienv", "Terminó la bienvenida"], ["cli1", "Cargó su primer cliente"], ["perro1", "Cargó su primer perro"], ["paseo1", "Completó su primer paseo"], ["cobro1", "Registró su primer cobro"], ["cli5", "Tiene 5 clientes o más"]];
 function pasosAlcanzados({ onboardingDone, clients, dogs, paseos, guarderias, adiestramiento, bv }) {
     const cl = (clients || []).filter(Boolean), ps = (paseos || []).filter(Boolean);
     const cobro = ps.some(p => (Number(p.pa) || 0) > 0) || (guarderias || []).some(e => e && estadiaPagado(e) > 0) || (adiestramiento || []).some(a => a && adiestraPagado(a) > 0);
@@ -7242,7 +7242,14 @@ function conteosTelemetria({ clients, dogs, paseos, guarderias, adiestramiento, 
         clientesSinPaseo: ids.filter(id => !pasea.has(id) && (est.has(id) || cla.has(id))).length,
     };
 }
-function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, espacio, instalar }) {
+// 17/12/2026 (17e, Matías: "OK, sumale lo de Más tarde"): a los que entran por la bienvenida nueva (no eligen servicios
+// al empezar) se les ofrece, recién después de su primer perro, prender estadías/clases/ventas o apagar mensajes y rutas.
+// cfg.svcOferta: {pend} al guardar el primer cliente → "Más tarde" una vez: vuelve a los 3 días → otra vez, ✕ o tocarla: {nunca}.
+// No suma al círculo rojo (AVISOS_OFERTA). Medición en pasos: svVe (la vio), svToca, svTarde, svNo (✕).
+const SVC_OFERTA_DIAS = 3;
+function svcOfertaVisible(st, nPerros, T) { return !!st && !!st.pend && !st.nunca && (Number(nPerros) || 0) > 0 && (!st.hasta || T >= st.hasta); }
+function svcOfertaMasTarde(st, T) { return (st && Number(st.veces) >= 1) ? { nunca: true } : { pend: true, veces: 1, hasta: addDays(T, SVC_OFERTA_DIAS) }; }
+function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube, nubeCf, espacio, instalar }) {
     const out = [];
     if (instalar)
         out.push({ k: "inst", ic: "📲", t: "Tené PaseoCan en tu pantalla", d: "Instalala como app y la abrís de un toque, sin buscar el link · tocá para instalar", tono: "grn" });
@@ -7258,6 +7265,8 @@ function avisosDeLaApp({ servicios, backup, shareMsg, primeros, nube, nubeCf, es
     }
     if (servicios)
         out.push({ k: "svc", ic: "🧩", t: "Nuevo: elegí qué servicios ves", d: "Escondé lo que no hacés, no se borra nada · tocá para elegir", tono: "grn" });
+    if (svcOferta)
+        out.push({ k: "svcof", ic: "🧩", t: "¿Hacés estadías, clases o vendés cosas?", d: "Prendelas acá. También podés apagar los mensajes armados o las rutas si no los usás.", tono: "grn", tarde: true });
     if (backup && !nube)
         out.push({ k: "bk", ic: "💾", t: backup.dias == null ? "Todavía no hiciste backup" : ("Hace " + backup.dias + " días sin backup"),
             d: shareMsg ? (shareMsg.err ? "No se pudo compartir · tocá para descargar el archivo" : shareMsg.txt) : "Tocá para guardar una copia", tono: "amb", descargar: !!(shareMsg && shareMsg.err) });
@@ -7469,7 +7478,7 @@ function novedadesPendientes(visto, tieneDatos, lista) {
 // (se ve el de la nube si se puede usar; si no, el de backup) con UN SOLO "más tarde" (cfg.avisoNube): 15, 30 y 60
 // días, después no vuelve. Antes: la ✕ de la nube hacía aparecer al toque el de backup, y la ✕ del backup se
 // perdía si mientras lo tapaba el de la nube se sacaba otro aviso (cerrarAviso limpia lo que no está a la vista).
-const AVISOS_OFERTA = { nube: 1, svc: 1, nubecf: 1, bk: 1, inst: 1 };
+const AVISOS_OFERTA = { nube: 1, svc: 1, nubecf: 1, bk: 1, inst: 1, svcof: 1 };
 function avisoCerrado(cerrados, x) { if (!(x && cerrados && Object.prototype.hasOwnProperty.call(cerrados, x.k)))
     return false; const v = cerrados[x.k], f = String(x.firma); return v === f || v === "B:" + f; }
 // Borrado (25/11/2026, Matías: "poder eliminar definitivamente"): tampoco cuenta en el círculo. Se guarda en el
@@ -15539,7 +15548,9 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                                 x.d && React.createElement("div", { style: { fontSize: 12, color: x.col } }, x.d),
                                 x.tipo === "rec" && React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6 } },
                                     React.createElement("button", { className: "pc-rec-hecho", onClick: e => { e.stopPropagation(); setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: recHecho(c && c.recordatorios, x.recId, T) }))); }, style: { background: C.grn, color: "#0f1a14", border: "none", borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "✓ Hecho"),
-                                    React.createElement("button", { className: "pc-rec-manana", onClick: e => { e.stopPropagation(); setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: recManana(c && c.recordatorios, x.recId, T) }))); }, style: { background: "transparent", color: C.txt, border: `1px solid ${C.bdr}`, borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "Mañana"))),
+                                    React.createElement("button", { className: "pc-rec-manana", onClick: e => { e.stopPropagation(); setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: recManana(c && c.recordatorios, x.recId, T) }))); }, style: { background: "transparent", color: C.txt, border: `1px solid ${C.bdr}`, borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "Mañana")),
+                                x.masTarde && React.createElement("div", { style: { marginTop: 6 } },
+                                    React.createElement("button", { className: "pc-aviso-tarde", onClick: e => { e.stopPropagation(); x.masTarde(); }, style: { background: "transparent", color: C.txt, border: `1px solid ${C.bdr}`, borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "Más tarde"))),
                             x.wa && React.createElement(WaBtn, { tit: "Aviso de vacuna", href: x.wa, size: 30, onEnv: x.enviado }),
                             x.cerrar && React.createElement("button", { className: "pc-aviso-cerrar", "aria-label": AVISOS_OFERTA[x.k] ? "No me interesa" : "Sacar de la Agenda", onClick: e => { e.stopPropagation(); x.cerrar(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 16, padding: "2px 6px", cursor: "pointer", flexShrink: 0 } }, "✕"))) }, false, x.go, null)),
                     masVac > 0 && React.createElement("button", { onClick: () => setVerVacTodos(v => !v), style: { background: "transparent", border: "none", color: C.mut, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "4px 0", textDecoration: "underline" } }, verVacTodos ? "Ver menos" : ("y " + masVac + " vacunas más")))))));
@@ -26666,6 +26677,10 @@ function App() {
     };
     // En el ejemplo (04/12/2026) los primeros pasos no cuentan lo inventado: solo la bienvenida y "probó el ejemplo".
     const enDemo = !!(cfg && cfg.demo);
+    // 17e: la tarjeta de servicios (antes de cualquier return: el efecto es un hook).
+    const svcOfVis = !enDemo && !!onboardingDone && svcOfertaVisible(cfg && cfg.svcOferta, (dogs || []).length, T);
+    useEffect(() => { if (svcOfVis)
+        marcarBv("svVe"); }, [svcOfVis]);
     const pasosHechos = pasosAlcanzados(enDemo ? { onboardingDone: false, clients: [], dogs: [], paseos: [], guarderias: [], adiestramiento: [], bv: bvPasos } : { onboardingDone, clients, dogs, paseos, guarderias, adiestramiento, bv: bvPasos }).join(",");
     const pasosEnviando = useRef(false);
     useEffect(() => {
@@ -26826,7 +26841,7 @@ function App() {
         return (React.createElement(Onboarding, { onPrimerCliente: ({ name, tel }) => {
                 const c = { id: uid(), name, phone: guardarWa(tel || ""), address: "", contacts: [], createdAt: Date.now() };
                 setClients(cs => [...cs, c]);
-                setCfg(x => (Object.assign(Object.assign(Object.assign({}, x), { servicios: (x && x.servicios) || { est: false, cla: false, ven: false }, avisoServicios: true }), ((x && (x.uso || x.nivel)) ? {} : { uso: Object.assign({}, USO_INICIO) }))));
+                setCfg(x => (Object.assign(Object.assign(Object.assign({}, x), { servicios: (x && x.servicios) || { est: false, cla: false, ven: false }, avisoServicios: true, svcOferta: (x && x.svcOferta) || { pend: true } }), ((x && (x.uso || x.nivel)) ? {} : { uso: Object.assign({}, USO_INICIO) }))));
                 setTab("agenda");
                 setOnboardingDone(true);
                 if (!(dogs || []).length)
@@ -26836,11 +26851,11 @@ function App() {
     // usuarios viejos) y el de backup no se muestran: ya son pasos de la lista.
     const ppVisible = mostrarPrimeros(primeros, pasosPP, cfg && cfg.avisosCerrados);
     const avisoBk = avisoBackup(copia.fecha, backupPospuesto, T, (clients || []).length > 0 || (paseos || []).length > 0);
-    const avisosApp = avisosDeLaApp({ servicios: !!(cfg && !cfg.servicios && !cfg.avisoServicios) && !primeros, backup: (!enDemo && avisoBk.mostrar && !ppVisible && guardarAvisoVisible(cfg, T)) ? avisoBk : null, shareMsg, primeros: null,
+    const avisosApp = avisosDeLaApp({ servicios: !!(cfg && !cfg.servicios && !cfg.avisoServicios) && !primeros, svcOferta: svcOfVis, backup: (!enDemo && avisoBk.mostrar && !ppVisible && guardarAvisoVisible(cfg, T)) ? avisoBk : null, shareMsg, primeros: null,
         nube: enDemo || !nubeEsLink || (nube && nube.ses) ? null : ((dogs || []).length > 0 ? (nubeAvisoVisible(cfg && cfg.avisoNube, T) ? nubeAvisoTexto((clients || []).filter(c => !c.archivado).length, (paseos || []).filter(x => x && x.status === "completado").length) : null) : (!(clients || []).length && !(cfg && cfg.avisoNubeEntrar) ? nubeEntrarTexto() : null)), nubeCf: nubeEstado === "conflicto" && !!(nube && nube.ses), espacio: avisoEspacio(espacioUsado, LIMITE_ESPACIO, cfg && cfg.avisoEspacio, T),
-        instalar: instalarAvisoVisible({ puede: puedeInstalar, instalada: appInstalada(), enDemo, perros: (dogs || []).length, st: cfg && cfg.avisoInstalar, T }) }).map(a => (Object.assign(Object.assign({}, a), { firma: a.firma || (a.k === "bk" ? "bk:" + (copia.fecha || "") : a.k), col: a.tono === "grn" ? C.grn : C.amb, go: a.k === "inst" ? instalarApp : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCuentaAbierta(true) : a.k === "nube" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))); setCuentaAbierta(true); } : a.k === "svc" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))); setShowCfg(true); setCfgSecc("servicios"); } : (a.descargar ? () => { doExport(); setShareMsg(null); } : compartirBackup), 
+        instalar: instalarAvisoVisible({ puede: puedeInstalar, instalada: appInstalada(), enDemo, perros: (dogs || []).length, st: cfg && cfg.avisoInstalar, T }) }).map(a => (Object.assign(Object.assign({}, a), { firma: a.firma || (a.k === "bk" ? "bk:" + (copia.fecha || "") : a.k), col: a.tono === "grn" ? C.grn : C.amb, go: a.k === "inst" ? instalarApp : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCuentaAbierta(true) : a.k === "nube" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))); setCuentaAbierta(true); } : a.k === "svc" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))); setShowCfg(true); setCfgSecc("servicios"); } : a.k === "svcof" ? () => { marcarBv("svToca"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); setShowCfg(true); setCfgSecc("servicios"); } : (a.descargar ? () => { doExport(); setShareMsg(null); } : compartirBackup), 
         // ✕ propia solo de las sugerencias (AVISOS_OFERTA, "no me interesa"); las demás se sacan al círculo (25/11/2026).
-        cerrar: a.k === "inst" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoInstalar: nubeAvisoMasTarde(c && c.avisoInstalar, T) }))) : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNubeEntrar: true }))) : (a.k === "nube" || a.k === "bk") ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))) : a.k === "svc" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))) : null })));
+        cerrar: a.k === "inst" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoInstalar: nubeAvisoMasTarde(c && c.avisoInstalar, T) }))) : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNubeEntrar: true }))) : (a.k === "nube" || a.k === "bk") ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))) : a.k === "svc" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))) : a.k === "svcof" ? () => { marcarBv("svNo"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); } : null, masTarde: a.k === "svcof" ? () => { marcarBv("svTarde"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: svcOfertaMasTarde(c && c.svcOferta, T) }))); } : null })));
     const cerradosAv = (cfg && cfg.avisosCerrados) || {};
     const pendVig = pendientesCirculo([...avisosApp, ...avisosBase, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })], pasosPP, primeros);
     const pendTodos = pendVig.filter(x => !avisoBorrado(cerradosAv, x));
