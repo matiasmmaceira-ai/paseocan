@@ -42,7 +42,10 @@ function esPagina(req) {
 
 async function paginaRedPrimero(req) {
   const cache = await caches.open(CACHE);
-  const red = fetch(req).then((r) => {
+  // 18/12/2026: la página se pide SIN la copia del navegador (GitHub la deja 10 minutos): "no-cache" pregunta al
+  // servidor si cambió (si no cambió, la respuesta es cortita). Antes, al abrir, podía salir la versión anterior.
+  const pedir = req.mode === "navigate" ? new Request(req.url, { cache: "no-cache", credentials: "same-origin" }) : req;
+  const red = fetch(pedir).then((r) => {
     if (r && r.ok) cache.put(PAGINA, r.clone()).catch(() => {});
     return r;
   });
