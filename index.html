@@ -3225,7 +3225,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-18b";
+const APP_VER = "2026-12-18c";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -4366,6 +4366,53 @@ function syncDejarLocales(datos, local) {
     else
         cfg[k] = local.cfg[k]; });
     return Object.assign(Object.assign({}, datos), { cfg });
+}
+// ── COPIAS POR DÍA (18/12/2026, propuesta 4 de Duet; Matías: "Dale"). La nube guarda sola una copia por día (los
+// últimos 14): cada vez que la copia de ahora cambia o se borra, la base guarda la versión anterior en
+// respaldos_dias (trigger respaldo_del_dia). La app solo las LEE: lista (sin los datos, con cuántos clientes, perros
+// y paseos tenía) y trae una para volver a ella. Volver = lo mismo que importar un backup: la sincronización de
+// siempre la sube como lo nuevo, y lo de antes queda como la copia de hoy.
+async function nubeCopias(fetchFn, ses) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/respaldos_dias?select=dia,actualizado,n_cli,n_perros,n_paseos&user_id=eq." + encodeURIComponent(ses.uid) + "&order=dia.desc", { method: "GET", headers: nubeHeaders(ses.access) });
+        if (!r || !r.ok)
+            return { ok: false, status: r && r.status };
+        const j = await nubeJson(r);
+        return { ok: true, lista: Array.isArray(j) ? j : [] };
+    }
+    catch (e) {
+        return { ok: false, status: 0 };
+    }
+}
+async function nubeCopiaDatos(fetchFn, ses, dia) {
+    try {
+        const r = await fetchFn(SUPA_URL + "/rest/v1/respaldos_dias?select=datos,actualizado&user_id=eq." + encodeURIComponent(ses.uid) + "&dia=eq." + encodeURIComponent(dia), { method: "GET", headers: nubeHeaders(ses.access) });
+        if (!r || !r.ok)
+            return { ok: false, status: r && r.status };
+        const j = await nubeJson(r);
+        return { ok: true, fila: Array.isArray(j) && j.length ? j[0] : null };
+    }
+    catch (e) {
+        return { ok: false, status: 0 };
+    }
+}
+// textoCopia: "Hoy, antes del último guardado" / "Ayer" / "mié 16/12", la hora y qué tenía.
+function textoCopia(c, hoy) {
+    if (!c || !c.dia)
+        return null;
+    const DS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+    const d = new Date(c.dia + "T12:00:00");
+    const dm = c.dia.slice(8, 10) + "/" + c.dia.slice(5, 7);
+    const dia = c.dia === hoy ? "Hoy, antes del último guardado" : c.dia === addDays(hoy, -1) ? "Ayer (" + dm + ")" : DS[d.getDay()] + " " + dm;
+    let hora = "";
+    const t = Date.parse(c.actualizado || "");
+    if (!isNaN(t)) {
+        const x = new Date(t);
+        hora = String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
+    }
+    const pl = (n, u, us) => n == null ? null : (n + " " + (n === 1 ? u : us));
+    const tiene = [pl(c.n_cli, "cliente", "clientes"), pl(c.n_perros, "perro", "perros"), pl(c.n_paseos, "paseo", "paseos")].filter(Boolean).join(" · ");
+    return { dia, hora, tiene };
 }
 function nubeDatosDeFila(fila) {
     const d = (fila && fila.datos) || {};
@@ -7396,6 +7443,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-18c", fecha: "18/12/2026", items: ["📅 Si usás la nube, ahora guarda sola cómo estaban tus datos cada día (los últimos 14). En ☰ > Configuración > Respaldo en la nube > Copias de días anteriores podés volver a uno si algo se borró o se mezcló mal."] },
     { ver: "2026-12-18a", fecha: "18/12/2026", items: ["⚙️ En la Agenda, arriba de Cargar, \"Elegir qué ves\" te lleva a prender o esconder estadías, clases y ventas. Y si tenés algo prendido que hace un mes no usás, la Agenda te ofrece esconderlo (no se borra nada)."] },
     { ver: "2026-12-17c", fecha: "17/12/2026", items: ["🛡️ Un plan con paseos hechos o cobrados ya no se puede perder: si algo lo saca, la app lo devuelve cerrado. Y si aparecen paseos sin plan (por ejemplo, al importar un backup viejo), la Agenda te avisa."] },
     { ver: "2026-12-17b", fecha: "17/12/2026", items: ["📊 Un paseo de un día que ya pasó cuenta como hecho aunque no lo hayas confirmado (salvo que lo canceles): Stats, Para mirar y los avisos ahora dicen lo mismo que Cobros. Confirmar sigue guardando los km y los tiempos del recorrido."] },
@@ -26611,6 +26659,40 @@ function App() {
         setNubeEstado("ok");
     };
     const nubeUsarCelular = () => { setNubeElegir(null); nubeElegirRef.current = null; syncPreguntar.current = false; subirTodo(); };
+    // 18/12/2026: copias de días anteriores (ver nubeCopias).
+    const [copias, setCopias] = useState(null);
+    const [copiaConf, setCopiaConf] = useState(null);
+    const abrirCopias = async () => {
+        setCopias({ cargando: true });
+        const ses = await sesionViva();
+        if (!ses) {
+            setCopias({ error: "Entrá de nuevo a tu cuenta para ver las copias." });
+            return;
+        }
+        const r = await nubeCopias(nubeFetch, ses);
+        setCopias(r.ok ? { lista: r.lista } : { error: "No se pudieron traer las copias. Probá con señal." });
+    };
+    const usarCopia = async (c) => {
+        setCopiaConf(null);
+        setCopias(x => (Object.assign(Object.assign({}, (x || {})), { trayendo: c.dia })));
+        const ses = await sesionViva();
+        const r = ses ? await nubeCopiaDatos(nubeFetch, ses, c.dia) : { ok: false };
+        let d = null;
+        if (r.ok && r.fila) {
+            try {
+                d = migrateBackup(nubeDatosDeFila(r.fila).datos);
+            }
+            catch (e) {
+                d = null;
+            }
+        }
+        if (!d) {
+            setCopias(x => (Object.assign(Object.assign({}, (x || {})), { trayendo: null, error: "No se pudo traer esa copia. Probá de nuevo con señal." })));
+            return;
+        }
+        aplicarBackup(d);
+        setCopias({ listo: c });
+    };
     const nubeVerConflicto = async () => { const ses = await sesionViva(); if (!ses)
         return; const r = await nubeLeer(nubeFetch, ses, false); if (r.ok && r.fila)
         setNubeElegir({ tipo: "elegir", fila: r.fila }); };
@@ -27310,6 +27392,7 @@ function App() {
                 React.createElement("span", { style: { color: C.mut } }, a),
                 React.createElement("span", { style: { fontWeight: 700, textAlign: "right", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" } }, b)))),
             React.createElement("div", { style: { fontSize: 12, color: C.mut, margin: "6px 0 8px", lineHeight: 1.45 } }, "Se guarda solo unos segundos después de cada cambio y se junta con tus otros aparatos (celu y compu, con el mismo mail)."),
+            React.createElement("button", { id: "pc-nube-copias", onClick: abrirCopias, style: Object.assign(Object.assign({}, BR("secundario", false)), { width: "100%", marginBottom: 8 }) }, "📅 Copias de días anteriores"),
             React.createElement("button", { id: "pc-nube-guardar", onClick: () => { if (nubeEstado === "conflicto")
                     nubeVerConflicto();
                 else
@@ -27804,6 +27887,29 @@ function App() {
                                             delete x.iaSobrante; return x; }), style: SEG((cfg.iaSobrante || "") === k) }, l))))))),
                         React.createElement("button", { id: "pc-cfg-listo", onClick: () => { setShowCfg(false); setCfgOtro(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14 }) }, "Listo")));
                 })())),
+                copias && React.createElement(Modal, { onClose: () => { setCopias(null); setCopiaConf(null); }, title: "📅 Copias de días anteriores" },
+                    React.createElement("div", { id: "pc-copias" }, copias.listo ? (React.createElement("div", { id: "pc-copias-listo" },
+                        React.createElement("div", { style: { fontSize: 14, color: C.txt, lineHeight: 1.5 } }, "✓ Listo: volviste a la copia de " + textoCopia(copias.listo, td()).dia.toLowerCase() + ". Lo que tenías antes quedó como copia de hoy, por si querés volver."),
+                        React.createElement("button", { onClick: () => setCopias(null), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 12 }) }, "Entendido"))) : (React.createElement(React.Fragment, null,
+                        React.createElement("div", { style: { fontSize: 12.5, color: C.mut, lineHeight: 1.5, marginBottom: 8 } }, "La nube guarda sola cómo estaban tus datos cada día (los últimos 14). Si algo se borró o se mezcló mal, podés volver a uno."),
+                        copias.cargando && React.createElement("div", { style: { fontSize: 13, color: C.mut } }, "Buscando…"),
+                        copias.error && React.createElement("div", { id: "pc-copias-error", style: { fontSize: 13, color: C.amb, fontWeight: 700, marginBottom: 8 } }, copias.error),
+                        copias.lista && !copias.lista.length && React.createElement("div", { id: "pc-copias-vacia", style: { fontSize: 13, color: C.mut, lineHeight: 1.5 } }, "Todavía no hay copias: la primera se guarda la próxima vez que cambien tus datos."),
+                        (copias.lista || []).map(c => {
+                            const x = textoCopia(c, td());
+                            const conf = copiaConf === c.dia;
+                            return (React.createElement("div", { key: c.dia, className: "pc-copia", "data-dia": c.dia, style: { borderTop: `1px solid ${C.bdr}`, padding: "9px 0" } },
+                                React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
+                                    React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+                                        React.createElement("div", { style: { fontSize: 14, fontWeight: 800, color: C.txt } }, x.dia + (x.hora ? " · " + x.hora : "")),
+                                        x.tiene && React.createElement("div", { style: { fontSize: 12, color: C.mut } }, x.tiene)),
+                                    !conf && React.createElement("button", { className: "pc-copia-usar", disabled: !!copias.trayendo, onClick: () => setCopiaConf(c.dia), style: Object.assign(Object.assign({}, BR("secundario", false)), { padding: "6px 10px", fontSize: 12.5, flexShrink: 0 }) }, copias.trayendo === c.dia ? "Trayendo…" : "Volver a esta")),
+                                conf && React.createElement("div", { className: "pc-copia-conf", style: { marginTop: 8, background: C.amb + "14", border: `1px solid ${C.amb}55`, borderRadius: 10, padding: 10 } },
+                                    React.createElement("div", { style: { fontSize: 13, color: C.txt, lineHeight: 1.45 } }, "Tus datos (acá y en la nube) pasan a ser los de " + x.dia.toLowerCase() + ". Lo de ahora queda como copia de hoy, por si te arrepentís."),
+                                    React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 8 } },
+                                        React.createElement("button", { className: "pc-copia-ok", onClick: () => usarCopia(c), style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 1 }) }, "Sí, volver"),
+                                        React.createElement("button", { onClick: () => setCopiaConf(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar")))));
+                        }))))),
                 nubeElegir && (() => {
                     const nf = nubeElegir.fila || {};
                     const rn = resumenRespaldo(nf.datos, Date.parse(nf.actualizado || "")), rc = resumenRespaldo({ clients, paseos: realPs }, null);
