@@ -3225,7 +3225,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-18c";
+const APP_VER = "2026-12-18e";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7974,9 +7974,13 @@ function proximoPaso(pasos, cerrados) {
 }
 // "Paso N de M": solo los que cuentan (el backup es opcional).
 function cuentaPasos(pasos) { const c = (pasos || []).filter(x => x && !x.opcional); return { hechos: c.filter(x => x.hecho).length, total: c.length }; }
-const BOTON_PP = { perro: "Empezar", precio: "Cargar el precio", grupo: "Armar el grupo", paseo: "Ir a la Agenda", cobro: "Ir a Cobros", est: "Agendar estadía", cla: "Agendar clase", bk: "Guardar backup" };
+const BOTON_PP = { perro: "Empezar", precio: "Cargar el precio", grupo: "Armar el grupo", paseo: "Ver los paseos de hoy", cobro: "Ir a Cobros", est: "Agendar estadía", cla: "Agendar clase", bk: "Guardar backup" };
 // guiaPaso: el renglón de ayuda arriba de la pantalla a la que te lleva cada paso.
-function guiaPaso(k) {
+// g.enAsistente: el paso abre el paso a paso a pantalla completa, que ya dice "Paso N de 3"; el renglón sobraba
+// y contaba otros 3 pasos (revisión 18/12, BUG-132).
+function guiaPaso(k, g) {
+    if (g && g.enAsistente)
+        return "";
     return ({ perro: "Son 3 pasos: el cliente, su perro y con quién sale. Al final queda en tu Agenda.",
         est: "Completá la estadía: perro, días y precio.", cla: "Completá la clase: perro, día y hora.",
         paseo: "Tocá el recorrido del día y marcá el paseo como hecho. Si hoy no paseás, cambiá de día con las flechas.",
@@ -13189,6 +13193,8 @@ const INIT_GG = [];
 // El primer cliente real lo carga el asistente de inicio. Solo afecta a instalaciones nuevas (y a Borrar todo).
 const INIT_CL = [];
 const INIT_DOGS = [];
+// Portada (18/12/2026): para qué sirve, en tres renglones. [ícono, título, línea chica, color del fondo del ícono]
+const PORTADA_SIRVE = [["📅", "Quién sale hoy", "La agenda se arma sola", "#22c55e"], ["💲", "Quién te debe", "Por semana, mes o paseo", "#f59e0b"], ["💬", "Avisos por WhatsApp", "El mensaje sale armado", "#25D366"]];
 const C = { bg: "#0f1a14", card: "#1a2820", cl: "#223328", bdr: "#2d4a36", grn: "#22c55e", gdk: "#16a34a", amb: "#f59e0b", red: "#ef4444", blu: "#3b82f6", txt: "#f0fdf4", mut: "#86efac", dim: "#7f9c88", wa: "#25D366" };
 // HistorialPrecios: muestra los tramos de precio de un grupo fijo (aumentos).
 // Solo se muestra si hay más de un tramo (es decir, si hubo al menos un cambio).
@@ -13956,14 +13962,21 @@ function cobroHabitual(dogs, cfg) {
     return { op, billingType: g.billingType, billingTiming: g.billingTiming, inicio: true };
 }
 // "Lun, Mié y Vie · $27.000 por semana · te paga al final de la semana". null si faltan días o precio.
+// Los días fijos de un plan en texto ("Lunes y Viernes"); "" si no tiene. Va aparte del precio:
+// sin precio cargado los días igual existen (BUG-131: "¡Listo!" mostraba el renglón 📅 vacío).
+function diasDePlanTxt(grp) {
+    if (!grp)
+        return "";
+    const dias = (ensureGrupo(grp).schedule || []).map(Number).slice().sort((a, b) => a - b).map(d => DAYS[d]).filter(Boolean);
+    return !dias.length ? "" : dias.length === 1 ? dias[0] : (dias.slice(0, -1).join(", ") + " y " + dias[dias.length - 1]);
+}
 function resumenCobro(grp) {
     if (!grp)
         return null;
     const g = ensureGrupo(grp);
-    const dias = (g.schedule || []).map(Number).slice().sort((a, b) => a - b).map(d => DAYS[d]);
-    if (!dias.length || grpSinPrecio(g))
+    const ds = diasDePlanTxt(g);
+    if (!ds || grpSinPrecio(g))
         return null;
-    const ds = dias.length === 1 ? dias[0] : (dias.slice(0, -1).join(", ") + " y " + dias[dias.length - 1]);
     const op = opcionCobro(g);
     if (op === "paseo")
         return ds + " · " + $(g.unitPrice || 0) + " por paseo";
@@ -15079,7 +15092,7 @@ function navActual({ tab, sec, showWaTpl, showCfg, sub, forms }) {
         return x.cid ? { tab, cid: x.cid } : { tab };
     return { tab: "agenda" };
 }
-function Agenda({ onElegirServicios, onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, onSugCompletar, abrirForm, onAbrirFormUsado, onPantalla, onAtajo, onCapturarAtajo, abrirAtajos, onAbrirAtajosUsado, svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes, setPartes, paseos, setPaseos, dogs, setDogs, clients, gg, setGG, setCfg, onAdd, onAddEstadia, onEditSerie, onGoCobros, mDogs, routes, setRoutes, edgeMemory, setEdgeMemory, globalRoute, waTpl, guarderias, setGuarderias, onGoFicha, cfg, onEstadiaConfirm, adiestramiento, setAdiestramiento, onAddClase, onEditClase, onRutaInforme, congeladas, ventas, setVentas, articulos, setArticulos, enPC }) {
+function Agenda({ sinPlanEnPasos, onElegirServicios, onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, onSugCompletar, abrirForm, onAbrirFormUsado, onPantalla, onAtajo, onCapturarAtajo, abrirAtajos, onAbrirAtajosUsado, svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes, setPartes, paseos, setPaseos, dogs, setDogs, clients, gg, setGG, setCfg, onAdd, onAddEstadia, onEditSerie, onGoCobros, mDogs, routes, setRoutes, edgeMemory, setEdgeMemory, globalRoute, waTpl, guarderias, setGuarderias, onGoFicha, cfg, onEstadiaConfirm, adiestramiento, setAdiestramiento, onAddClase, onEditClase, onRutaInforme, congeladas, ventas, setVentas, articulos, setArticulos, enPC }) {
     const waOk = svcVe(svc, "wa"); // Nivel Base: sin mensajes armados (02/12/2026)
     // Minutos por km del paseador: UN solo dato, de la config. Ver BUG-016.
     const velMin = (cfg && cfg.minPorKm) || 15;
@@ -15616,7 +15629,7 @@ function Agenda({ onElegirServicios, onSinPlan, sinPlanIds, onAddCliente, onReco
                     React.createElement("div", { id: "pc-ag-dia-tit", style: { fontSize: 15, fontWeight: 800, color: C.txt, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, (((typeof window !== "undefined" && window.innerWidth) || 360) / normScale(cfg && cfg.textScale) < 230 ? DAYS : DLARGO)[selD.getDay()] + " " + selD.getDate() + " " + MONTHS[selD.getMonth()].slice(0, 3).toLowerCase() + (calExp ? " ▴" : " ▾")),
                     sel === T ? React.createElement("div", { style: { fontSize: 12, color: C.grn, fontWeight: 700 } }, "hoy") : React.createElement("div", { id: "pc-ag-volver-hoy", role: "button", onClick: e => { e.stopPropagation(); setSel(T); setCalExp(false); }, style: { display: "inline-block", marginTop: 4, padding: "4px 12px", borderRadius: 20, background: C.grn + "22", border: `1px solid ${C.grn}`, fontSize: 12.5, fontWeight: 800, color: C.grn } }, "↩ Volver a hoy")),
                 React.createElement("button", { "aria-label": "Día siguiente", onClick: () => irDia(1), style: Object.assign(Object.assign({}, BR("secundario", false)), { padding: "7px 12px", fontSize: 18, lineHeight: 1, flexShrink: 0 }) }, "›")),
-            !calExp && (React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 4, marginBottom: 12 } }, semana.map(fecha => {
+            !calExp && (React.createElement("div", { id: "pc-ag-semana", style: { display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 4, marginBottom: 12 } }, semana.map(fecha => {
                 const iS = fecha === sel, iT = fecha === T;
                 const d = new Date(fecha + "T12:00:00");
                 return (React.createElement("div", { key: fecha, className: "pc-ag-dia", onClick: () => setSel(fecha), style: { borderRadius: 10, padding: "5px 0 4px", textAlign: "center", cursor: "pointer", background: iS ? C.grn : C.cl, border: iT && !iS ? `1.5px solid ${C.grn}` : "1.5px solid transparent" } },
@@ -15695,7 +15708,7 @@ function Agenda({ onElegirServicios, onSinPlan, sinPlanIds, onAddCliente, onReco
                         return React.createElement("div", { id: "pc-ag-vacia", "data-k": "sincli", style: { fontSize: 13, color: C.mut, padding: "6px 0", lineHeight: 1.45 } },
                             "Todavía no cargaste clientes. Empezá por uno con su perro: qué días sale y cuánto te paga. Ahí la Agenda se arma sola.",
                             React.createElement("div", null, boton("pc-ag-vacia-ir", "+ Cargar cliente", onAddCliente)));
-                    if (!hayAlgo && sp && onSinPlan)
+                    if (!hayAlgo && sp && onSinPlan && !sinPlanEnPasos)
                         return React.createElement("div", { id: "pc-ag-vacia", "data-k": "sinplan", style: { fontSize: 13, color: C.mut, padding: "6px 0", lineHeight: 1.45 } },
                             (sp === 1 ? "Tu perro todavía no tiene" : "Tus perros todavía no tienen") + " días de paseo: por eso la Agenda está vacía. Cargá qué días sale cada uno y acá aparecen.",
                             React.createElement("div", null, boton("pc-ag-vacia-ir", "🐾 Cargar días de paseo", () => onSinPlan(sinPlanIds))));
@@ -22406,12 +22419,12 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
         React.createElement("span", { style: { display: "block", fontWeight: 800, fontSize: 14 } }, t),
         sub && React.createElement("span", { style: { display: "block", fontSize: 12, color: C.mut, marginTop: 1 } }, sub)));
     const L = ({ children }) => (React.createElement("label", { style: Object.assign(Object.assign({}, LBL), { marginTop: 12 }) }, children));
-    const DL = ["D", "L", "M", "M", "J", "V", "S"];
+    const DL = ["D", "L", "M", "X", "J", "V", "S"];
     const orden = [1, 2, 3, 4, 5, 6, 0];
     const resumen = r => {
         const pl = r.dog.groups[0];
-        return [["👤", r.cli.name + (r.cli.phone ? " · WhatsApp ✓" : "")], ["🐶", yTxt((r.dogs || [r.dog]).map(d => d.name))], ["📅", (resumenCobro(pl) || "").split(" · ")[0] + (esIndividual(pl) ? " · individual, " + pl.hora : "")], ["💰", !(Number(r.f.monto) > 0) ? "Precio: lo cargás después (te lo pregunto en la Agenda)" : (OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).titulo + " " + ((OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).sub || "") + ": " + $(Number(r.f.monto))], ["🧭", r.grupo ? (r.grupo.name + " · " + r.grupo.startTime) : (pl.gid ? ((gg || []).find(g => g.id === pl.gid) || {}).name || "" : esIndividual(pl) ? "Sale solo, sin grupo" : "Sin grupo por ahora")],
-            ...(r.dogs || []).slice(1).filter((d, i) => { const e = (r.f.extra || []).filter(x => String(x.nombre || "").trim())[i]; return e && !e.igual; }).map(d => ["🐶", d.name + ": " + (resumenCobro(d.groups[0]) || "")])];
+        return [["👤", r.cli.name + (r.cli.phone ? " · WhatsApp ✓" : "")], ["🐶", yTxt((r.dogs || [r.dog]).map(d => d.name))], ["📅", (diasDePlanTxt(pl) || "Sin días fijos") + (esIndividual(pl) ? " · individual, " + pl.hora : "")], ["💰", !(Number(r.f.monto) > 0) ? "Precio: lo cargás después (te lo pregunto en la Agenda)" : (OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).titulo + " " + ((OPCIONES_COBRO.find(o => o.id === r.f.op) || {}).sub || "") + ": " + $(Number(r.f.monto))], ["🧭", r.grupo ? (r.grupo.name + " · " + r.grupo.startTime) : (pl.gid ? ((gg || []).find(g => g.id === pl.gid) || {}).name || "" : esIndividual(pl) ? "Sale solo, sin grupo" : "Sin grupo por ahora")],
+            ...(r.dogs || []).slice(1).filter((d, i) => { const e = (r.f.extra || []).filter(x => String(x.nombre || "").trim())[i]; return e && !e.igual; }).map(d => ["🐶", d.name + ": " + (resumenCobro(d.groups[0]) || diasDePlanTxt(d.groups[0]) || "sin días fijos")])];
     };
     return (React.createElement("div", { id: "pc-primer-cliente", "data-guia": "primerCliente", style: { position: "fixed", inset: 0, background: C.bg, zIndex: 300, padding: 20, display: "flex", flexDirection: "column", maxWidth: 480, margin: "0 auto", overflowY: "auto", color: C.txt } }, listo ? (React.createElement("div", { id: "pc-pc-listo", style: { flex: 1, display: "flex", flexDirection: "column" } },
         React.createElement("div", { style: { fontSize: 24, fontWeight: 800, margin: "8px 0 12px" } }, "¡Listo! 🎉"),
@@ -22461,7 +22474,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
             React.createElement("input", { id: "pc-pc-perro", value: f.perro, onChange: e => set("perro", e.target.value), placeholder: "Ej: Toby", style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
             gradual && React.createElement(React.Fragment, null,
                 React.createElement(L, null, "Días fijos"),
-                React.createElement("div", { style: { display: "flex", gap: 4 } }, orden.map(d => { const on = f.dias.includes(d); return React.createElement("button", { key: d, className: "pc-pc-dia", "data-d": d, onClick: () => set("dias", on ? f.dias.filter(x => x !== d) : [...f.dias, d]), style: { flex: 1, padding: "10px 0", borderRadius: 9, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn + "22" : "transparent", color: on ? C.grn : C.mut, fontWeight: 800, fontSize: 14, cursor: "pointer", fontFamily: "inherit" } }, DL[d]); })),
+                React.createElement("div", { style: { display: "flex", gap: 4 } }, orden.map(d => { const on = f.dias.includes(d); return React.createElement("button", { key: d, className: "pc-pc-dia", "data-d": d, onClick: () => set("dias", on ? f.dias.filter(x => x !== d) : [...f.dias, d]), style: { flex: 1, padding: "10px 0", borderRadius: 9, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn : "transparent", color: on ? "#052e16" : C.mut, fontWeight: 800, fontSize: 14, cursor: "pointer", fontFamily: "inherit" } }, DL[d]); })),
                 React.createElement(Ay, null, "Si un día no sale (lluvia, feriado), lo cancelás ese día; los días fijos no cambian.")),
             !gradual && (f.extra || []).map((e, i) => (React.createElement("div", { key: i, style: { display: "flex", gap: 8, alignItems: "center", marginTop: 8 } },
                 React.createElement("input", { className: "pc-pc-perro-extra", value: e.nombre, onChange: ev => setEx(i, "nombre", ev.target.value), placeholder: "Otro perro de " + (f.cli.trim() || "este cliente"), style: Object.assign(Object.assign({}, INP), { flex: 1, minWidth: 0 }) }),
@@ -22476,7 +22489,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
                 gradual ? "la app calcula sola cuánto te deben y te avisa cuándo cobrar." : "la Agenda se arma sola todas las semanas y la app calcula sola cuánto te deben."),
             !gradual && React.createElement(React.Fragment, null,
                 React.createElement(L, null, "Días fijos"),
-                React.createElement("div", { style: { display: "flex", gap: 4 } }, orden.map(d => { const on = f.dias.includes(d); return React.createElement("button", { key: d, className: "pc-pc-dia", "data-d": d, onClick: () => set("dias", on ? f.dias.filter(x => x !== d) : [...f.dias, d]), style: { flex: 1, padding: "10px 0", borderRadius: 9, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn + "22" : "transparent", color: on ? C.grn : C.mut, fontWeight: 800, fontSize: 14, cursor: "pointer", fontFamily: "inherit" } }, DL[d]); })),
+                React.createElement("div", { style: { display: "flex", gap: 4 } }, orden.map(d => { const on = f.dias.includes(d); return React.createElement("button", { key: d, className: "pc-pc-dia", "data-d": d, onClick: () => set("dias", on ? f.dias.filter(x => x !== d) : [...f.dias, d]), style: { flex: 1, padding: "10px 0", borderRadius: 9, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn : "transparent", color: on ? "#052e16" : C.mut, fontWeight: 800, fontSize: 14, cursor: "pointer", fontFamily: "inherit" } }, DL[d]); })),
                 React.createElement(Ay, null, "Si un día no sale (lluvia, feriado), lo cancelás ese día; los días fijos no cambian.")),
             React.createElement(L, null, "¿Cómo te paga?"),
             OPCIONES_COBRO.map(o => React.createElement(Op, { key: o.id, k: o.id, on: f.op === o.id, t: o.titulo + ", " + o.sub, onClick: () => set("op", o.id) })),
@@ -22484,13 +22497,14 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
             React.createElement(L, null, f.op === "paseo" ? "Precio de cada paseo" : f.op === "mes" ? "Monto por mes" : "Monto por semana"),
             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
                 React.createElement("span", { style: { fontSize: 17, fontWeight: 800 } }, "$"),
-                React.createElement("input", { id: "pc-pc-monto", type: "text", inputMode: "numeric", value: f.monto, onChange: e => set("monto", e.target.value.replace(/[^0-9]/g, "")), placeholder: f.op === "paseo" ? "7000" : f.op === "mes" ? "120000" : "35000", style: Object.assign(Object.assign({}, INP), { flex: 1, minWidth: 0, fontSize: 16, fontWeight: 800 }) })),
+                React.createElement("input", { id: "pc-pc-monto", type: "text", inputMode: "numeric", value: f.monto, onChange: e => set("monto", e.target.value.replace(/[^0-9]/g, "")), placeholder: f.op === "paseo" ? "Ej: 7000" : f.op === "mes" ? "Ej: 120000" : "Ej: 35000", style: Object.assign(Object.assign({}, INP), { flex: 1, minWidth: 0, fontSize: 16, fontWeight: 800 }) })),
             porPaseoTxt(f.op, f.monto, f.dias.length) && React.createElement(Ay, null, porPaseoTxt(f.op, f.monto, f.dias.length)),
             (() => {
                 const sch = [...(f.dias || [])].map(Number).sort((x, y) => x - y);
                 const m = Math.round(Number(String(f.monto).replace(/[^0-9]/g, "")) || 0);
                 const pl = Object.assign(Object.assign({}, aplicarOpcionCobro({ id: "tmp", schedule: sch, unitPrice: 0, fixedAmount: 0, prices: [] }, f.op || "sem_fin")), { fixedAmount: m, primer: f.primer });
-                return React.createElement(PrimerPeriodoElegir, { plan: pl, inicio: T, onChange: pr => set("primer", pr) });
+                // Revisión 18/12: la primera semana se elige recién con el monto puesto (antes salía todo en $0).
+                return m > 0 ? React.createElement(PrimerPeriodoElegir, { plan: pl, inicio: T, onChange: pr => set("primer", pr) }) : null;
             })(),
             (f.extra || []).map((e, i) => !String(e.nombre || "").trim() ? null : (React.createElement("div", { key: i, className: "pc-pc-extra", "data-i": i, style: { marginTop: 14, padding: "10px 12px", borderRadius: 12, border: `1px solid ${C.bdr}`, background: C.cl } },
                 React.createElement("div", { style: { fontWeight: 800, fontSize: 15 } }, "🐶 " + e.nombre.trim()),
@@ -22498,7 +22512,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
                     React.createElement("input", { type: "checkbox", className: "pc-pc-igual", checked: !!e.igual, onChange: ev => setEx(i, "igual", ev.target.checked) }),
                     "Mismos días y precio que " + (f.perro.trim() || "el primero")),
                 !e.igual && React.createElement("div", null,
-                    React.createElement("div", { style: { display: "flex", gap: 4, marginTop: 8 } }, orden.map(d => { const on = (e.dias || []).includes(d); return React.createElement("button", { key: d, className: "pc-pc-dia-ex", "data-d": d, onClick: () => setEx(i, "dias", on ? e.dias.filter(x => x !== d) : [...(e.dias || []), d]), style: { flex: 1, padding: "8px 0", borderRadius: 9, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn + "22" : "transparent", color: on ? C.grn : C.mut, fontWeight: 800, fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, DL[d]); })),
+                    React.createElement("div", { style: { display: "flex", gap: 4, marginTop: 8 } }, orden.map(d => { const on = (e.dias || []).includes(d); return React.createElement("button", { key: d, className: "pc-pc-dia-ex", "data-d": d, onClick: () => setEx(i, "dias", on ? e.dias.filter(x => x !== d) : [...(e.dias || []), d]), style: { flex: 1, padding: "8px 0", borderRadius: 9, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn : "transparent", color: on ? "#052e16" : C.mut, fontWeight: 800, fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, DL[d]); })),
                     React.createElement("select", { className: "pc-pc-op-ex", value: e.op || f.op, onChange: ev => setEx(i, "op", ev.target.value), style: Object.assign(Object.assign({}, INP), { width: "100%", marginTop: 8 }) }, OPCIONES_COBRO.map(o => React.createElement("option", { key: o.id, value: o.id }, o.titulo + ", " + o.sub))),
                     React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, marginTop: 8 } },
                         React.createElement("span", { style: { fontSize: 16, fontWeight: 800 } }, "$"),
@@ -22535,7 +22549,7 @@ function PrimerCliente({ gg, dogs, cfg, T, onGuardar, onCerrar, onVerAgenda, onO
 // sel (selector) y/o txt (texto del botón); nunca el de la barra de abajo.
 const GUIAS = {
     agenda: { ic: "📅", tit: "Agenda", que: "Tu día. Qué perros sacás, en qué grupo y a qué hora. Se arma sola con los días fijos de cada perro.", items: [
-            [{ sel: "#pc-ag-fecha" }, "Los días de arriba (‹ ›)", "mirás cualquier día. El puntito avisa que ese día hay paseos."],
+            [{ sel: "#pc-ag-semana" }, "Los días de arriba (‹ ›)", "mirás cualquier día. El puntito avisa que ese día hay paseos."],
             [{ sel: ".pc-ag-item" }, "Tocá un grupo", "ves la ruta, y al volver marcás los paseos."],
             [{ sel: '.pc-ag-cargar[data-k="paseo"]' }, "Cargar paseo", "un perro con días fijos (sale siempre los mismos días) o un paseo de una vez."],
             [{ sel: "#pc-ag-grupos" }, "Grupos", "creás o cambiás tus grupos y su hora de salida."],
@@ -22775,7 +22789,7 @@ function GuiaComoEmpiezo({ k, onClose }) {
             const alto = (hoja ? hoja.getBoundingClientRect().top : window.innerHeight * 0.5) - 14;
             setMarcas(g.items.map((it, i) => { const e = guiaBuscar(it[0]); if (!e)
                 return null; const r = e.getBoundingClientRect(); if (r.top < 0 || r.top > alto)
-                return null; return { n: i + 1, top: Math.max(2, r.top - 9), left: Math.min(window.innerWidth - 26, r.right - 14) }; }).filter(Boolean));
+                return null; return { n: i + 1, top: Math.max(2, r.top + 3), left: Math.max(2, Math.min(window.innerWidth - 26, r.right - 26)) }; }).filter(Boolean));
         };
         medir();
         const t = setTimeout(medir, 120);
@@ -22979,10 +22993,15 @@ function Onboarding({ onPrimerCliente, onYaUso, onPaso, onEjemplo, inicio }) {
                 React.createElement("span", { style: { fontSize: 22 } }, "🐕"),
                 React.createElement("span", { style: { flex: 1 } }, "PaseoCan"),
                 onYaUso && React.createElement("button", { id: "pc-onb-yauso", onClick: () => { paso("bvYaUso"); onYaUso(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: "6px 0", fontFamily: "inherit" } }, "☁️ Ya la uso: entrar")),
-            React.createElement("div", { style: { fontSize: 27, fontWeight: 800, color: C.txt, lineHeight: 1.15, margin: "auto 0 6px", paddingTop: 14 } },
+            React.createElement("div", { style: { fontSize: 27, fontWeight: 800, color: C.txt, lineHeight: 1.15, margin: "18px 0 6px" } },
                 "Tus paseos, tus cobros y tus clientes, ",
                 React.createElement("span", { style: { color: C.grn } }, "en el celular.")),
-            React.createElement("div", { style: { fontSize: 14, color: C.dim, marginBottom: 16, lineHeight: 1.4 } }, "Hecha por un paseador, para paseadores."),
+            React.createElement("div", { style: { fontSize: 14, color: C.dim, marginBottom: 4, lineHeight: 1.4 } }, "Hecha por un paseador, para paseadores."),
+            React.createElement("div", { id: "pc-onb-sirve", style: { display: "flex", flexDirection: "column", gap: 10, margin: "18px 0 6px" } }, PORTADA_SIRVE.map(([ic, t, d, col]) => (React.createElement("div", { key: t, className: "pc-onb-sirve-item", style: { display: "flex", alignItems: "center", gap: 12, background: C.card, border: `1px solid ${C.bdr}`, borderRadius: 14, padding: "11px 14px" } },
+                React.createElement("span", { style: { width: 38, height: 38, borderRadius: 11, background: col + "22", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 } }, ic),
+                React.createElement("span", { style: { minWidth: 0 } },
+                    React.createElement("span", { style: { display: "block", fontSize: 16, fontWeight: 700, color: C.txt } }, t),
+                    React.createElement("span", { style: { display: "block", fontSize: 12.5, color: C.dim, marginTop: 1 } }, d)))))),
             React.createElement("div", { id: "pc-onb-pie", style: { padding: "8px 0 20px", marginBottom: "auto" } },
                 React.createElement("button", { id: "pc-onb-empezar", onClick: () => { paso("bv0"); setStep("cli"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 17, padding: "14px 20px" }) }, "Cargar mi primer cliente"),
                 onEjemplo && React.createElement("button", { id: "pc-onb-ejemplo", onClick: () => { paso("ej"); onEjemplo(); }, style: { display: "block", margin: "6px auto 0", background: "transparent", border: "none", color: "#93c5fd", fontSize: 14, fontWeight: 700, cursor: "pointer", padding: "8px 4px", fontFamily: "inherit", textDecoration: "underline" } }, "👀 Ver con clientes de ejemplo"),
@@ -27179,6 +27198,7 @@ function App() {
         if (k === "perro") {
             const pe = perroPendiente(clients, dogs);
             if (pe) {
+                setGuia({ k, enAsistente: true });
                 setPrimerCliN(n => n + 1);
                 setPrimerCli({ cid: pe.cliente.id, dogId: pe.dog ? pe.dog.id : null });
             }
@@ -27208,8 +27228,15 @@ function App() {
             setTab("agenda");
             openAddClase(T);
         }
-        else if (k === "paseo")
+        else if (k === "paseo") {
             setTab("agenda");
+            setTimeout(() => { try {
+                const el = document.getElementById("pc-ag-hoy");
+                if (el)
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+            catch (e) { } }, 80);
+        }
         else if (k === "cobro") {
             setTab("cobros");
             setClienteFoco(null);
@@ -27314,14 +27341,20 @@ function App() {
         cerrar: a.k === "inst" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoInstalar: nubeAvisoMasTarde(c && c.avisoInstalar, T) }))) : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNubeEntrar: true }))) : (a.k === "nube" || a.k === "bk") ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))) : a.k === "svc" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))) : a.k === "svcof" ? () => { marcarBv("svNo"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); } : a.k === "sinuso" ? () => { if (!a.listo)
             marcarBv("suNo"); setCfg(c => (Object.assign(Object.assign({}, c), { sinUso: a.listo ? sinUsoVisto(c && c.sinUso, a.sk) : sinUsoNunca(c && c.sinUso, a.sk, T) }))); } : null, masTarde: a.k === "svcof" ? () => { marcarBv("svTarde"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: svcOfertaMasTarde(c && c.svcOferta, T) }))); } : (a.k === "sinuso" && !a.listo) ? () => { marcarBv("suTarde"); setCfg(c => (Object.assign(Object.assign({}, c), { sinUso: sinUsoMasTarde(c && c.sinUso, a.sk, T) }))); } : null, esconder: (a.k === "sinuso" && a.esconder) ? () => { marcarBv("suEsc"); setCfg(c => sinUsoEsconder(c, a.sk, T)); } : null })));
     const cerradosAv = (cfg && cfg.avisosCerrados) || {};
-    const pendVig = pendientesCirculo([...avisosApp, ...avisosBase, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })], pasosPP, primeros);
+    // Revisión 18/12 (BUG-132): con la tarjeta de primeros pasos a la vista, cada cosa se pide en UN lugar.
+    // Si el próximo paso es "¿Qué días sale…?", no se repite en "Para tener en cuenta" ni en Hoy; y los pasos
+    // (que ya están en la tarjeta) no suman al círculo rojo de la cuenta.
+    const proxPP = ppVisible ? proximoPaso(pasosPP, cerradosAv) : null;
+    const ppPideDias = !!(proxPP && proxPP.k === "perro");
+    const avisosBaseVis = ppPideDias ? (avisosBase || []).filter(x => x && x.k !== "sinplan") : avisosBase;
+    const pendVig = pendientesCirculo([...avisosApp, ...avisosBaseVis, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })], pasosPP, ppVisible ? null : primeros);
     const pendTodos = pendVig.filter(x => !avisoBorrado(cerradosAv, x));
     const sugCands = sugerenciasCandidatas({ clients, dogs, cfg, waTpl, uso: { wa: svc.wa !== false, rut: svc.rut !== false }, nubeOk: nubeEsLink, nubeActiva: !!(nube && nube.ses) });
     const sugGlobo = sugerenciasEnGlobo(sugCands, cfg && cfg.sugerencias, T);
     const nPend = pendTodos.length + sugGlobo.length;
     // Sugerencias (02/12/2026): la del día, solo si no hay avisos que se vean ni primeros pasos (la Agenda guarda el estado
     // nuevo); las que ya salieron y siguen faltando están en el globo (sugGlobo, arriba).
-    const hayAvisosVis = [...avisosApp, ...avisosBase, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })].some(x => x && (AVISOS_OFERTA[x.k] || !avisoCerrado(cerradosAv, x)));
+    const hayAvisosVis = [...avisosApp, ...avisosBaseVis, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })].some(x => x && (AVISOS_OFERTA[x.k] || !avisoCerrado(cerradosAv, x)));
     const sugPick = (hayAvisosVis || ppVisible) ? null : sugerenciaDelDia(sugCands, cfg && cfg.sugerencias, T);
     const sugCompletar = o => {
         if (!o)
@@ -27429,7 +27462,7 @@ function App() {
                     React.createElement("button", { id: "pc-demo-salir", onClick: () => setDemoSalir(true), style: { background: "#0f1a14", color: C.amb, border: "none", borderRadius: 9, padding: "7px 10px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" } }, "Empezar con lo mío")),
                 enDemo && !guiaCE && guiaAqui && (guiaAqui.pos ?
                     React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, "aria-label": "Cómo se usa", title: "Cómo se usa", onClick: () => abrirGuia(guiaAqui.k), style: { position: "fixed", top: guiaAqui.pos.top, left: guiaAqui.pos.left, zIndex: 420, width: 32, height: 32, borderRadius: "50%", background: "#fefce8", color: "#1c1917", border: "1px solid #ca8a04", fontWeight: 900, fontSize: 15, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 2px 10px rgba(0,0,0,.45)", padding: 0, lineHeight: 1 } }, "❓")
-                    : React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, onClick: () => abrirGuia(guiaAqui.k), style: { position: "fixed", left: 10, bottom: 74, zIndex: 250, background: "#fefce8", color: "#1c1917", border: "1px solid #ca8a04", borderRadius: 20, padding: "7px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 14px rgba(0,0,0,.45)" } }, "❓ Cómo empiezo")),
+                    : React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, onClick: () => abrirGuia(guiaAqui.k), "aria-label": "Cómo se usa esta pantalla", title: "Cómo se usa esta pantalla", style: { position: "fixed", left: 10, bottom: 74, zIndex: 250, width: 40, height: 40, background: "#fefce8", color: "#1c1917", border: "1px solid #ca8a04", borderRadius: "50%", padding: 0, fontWeight: 900, fontSize: 18, lineHeight: 1, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 14px rgba(0,0,0,.45)" } }, "❓")),
                 enDemo && guiaCE && React.createElement(GuiaComoEmpiezo, { k: guiaCE, onClose: () => setGuiaCE(null) }),
                 demoSalir && React.createElement(Confirm, { title: "¿Empezar con tus clientes?", sub: "Se borra todo el ejemplo y arrancás de cero con la bienvenida (2 minutos). Lo que tocaste en el ejemplo no se guarda.", okLabel: "Sí, empezar con lo mío", cancelLabel: "Seguir mirando", onOk: salirEjemplo, onCancel: () => setDemoSalir(false) }),
                 demoWa && React.createElement(Modal, { onClose: () => setDemoWa(null), title: "💬 Así sale el mensaje" },
@@ -27604,9 +27637,9 @@ function App() {
                         React.createElement("div", { style: { display: "flex", gap: 8 } },
                             React.createElement("button", { onClick: () => setDanadosVistos(true), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1, fontSize: 13, padding: "9px" }) }, "Entendido"),
                             React.createElement("button", { onClick: () => window.open(waLink(AYUDA_WA, AYUDA_MSG + "PaseoCan dice que hay datos dañados en: " + salud.danados.join(", ")), "_blank", "noopener,noreferrer"), style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2, fontSize: 13, padding: "9px" }) }, "Avisar a Matías")))),
-                    guia && (guia.listo || guiaPaso(guia.k)) && (React.createElement("div", { id: "pc-guia", "data-k": guia.k, "data-listo": guia.listo ? "1" : "0", style: { display: "flex", alignItems: "flex-start", gap: 8, background: (guia.listo ? C.grn : C.blu) + "18", border: `1px solid ${(guia.listo ? C.grn : C.blu)}66`, borderRadius: 12, padding: "9px 10px", marginBottom: 12 } },
+                    guia && (guia.listo || guiaPaso(guia.k, guia)) && (React.createElement("div", { id: "pc-guia", "data-k": guia.k, "data-listo": guia.listo ? "1" : "0", style: { display: "flex", alignItems: "flex-start", gap: 8, background: (guia.listo ? C.grn : C.blu) + "18", border: `1px solid ${(guia.listo ? C.grn : C.blu)}66`, borderRadius: 12, padding: "9px 10px", marginBottom: 12 } },
                         React.createElement("span", { style: { fontSize: 16, flexShrink: 0 } }, guia.listo ? "✅" : "👉"),
-                        React.createElement("div", { style: { flex: 1, minWidth: 0, fontSize: 13, color: C.txt, lineHeight: 1.45 } }, guia.listo || guiaPaso(guia.k)),
+                        React.createElement("div", { style: { flex: 1, minWidth: 0, fontSize: 13, color: C.txt, lineHeight: 1.45 } }, guia.listo || guiaPaso(guia.k, guia)),
                         React.createElement("button", { id: "pc-guia-cerrar", "aria-label": "Cerrar", onClick: () => setGuia(null), style: { background: "none", border: "none", color: C.mut, fontSize: 15, cursor: "pointer", padding: "0 2px", flexShrink: 0 } }, "✕"))),
                     tab === "agenda" && diaPaseadorHoy(T, cfg) && (React.createElement("div", { id: "pc-dia-paseador", style: { background: C.card, border: `1.5px solid ${C.grn}88`, borderRadius: 14, padding: "12px 12px 12px 14px", marginBottom: 14, display: "flex", alignItems: "flex-start", gap: 10 } },
                         React.createElement("div", { style: { fontSize: 26, lineHeight: 1 } }, "🐾"),
@@ -27632,7 +27665,7 @@ function App() {
                         const cu = cuentaPasos(pasosPP);
                         const prox = proximoPaso(pasosPP, cerradosAv);
                         const abierta = ppAbierta || !!(primeros && primeros.verTodo);
-                        const tit = !prox ? "🎉 ¡TODO LISTO!" : prox.opcional ? "🐾 OPCIONAL" : ("🐾 PRÓXIMO PASO · " + Math.min(cu.hechos + 1, cu.total) + " DE " + cu.total);
+                        const tit = !prox ? "🎉 ¡TODO LISTO!" : prox.opcional ? "🐾 OPCIONAL" : "🐾 PRÓXIMO PASO";
                         const listaVer = pasosPP.filter(x => x.hecho || !pasoSacado(cerradosAv, x));
                         const fila = x => (React.createElement("div", { key: x.k, className: "pc-primeros-paso", "data-k": x.k, "data-hecho": x.hecho ? "1" : "0", onClick: x.hecho ? undefined : () => accionPP(x.k), style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", borderTop: `1px solid ${C.bdr}`, cursor: x.hecho ? "default" : "pointer" } },
                             React.createElement("span", { style: { width: 20, height: 20, borderRadius: "50%", border: `1.5px solid ${x.hecho || (prox && prox.k === x.k) ? C.grn : C.dim}`, background: x.hecho ? C.grn : "transparent", boxShadow: (prox && prox.k === x.k) ? `0 0 0 3px ${C.grn}33` : "none", color: C.bg, fontWeight: 900, fontSize: 12, lineHeight: "17px", textAlign: "center", flexShrink: 0 } }, x.hecho ? "✓" : ""),
@@ -27679,11 +27712,12 @@ function App() {
                         else if (((cfg && cfg.recordatorios) || []).length)
                             setRecLista(true);
                         else
-                            setRecForm({}); }, sugerencia: sugPick, onSugCompletar: sugCompletar, onAtajo: irAtajo, onCapturarAtajo: i => { setCapturaAtajo(i); }, abrirForm: agendaForm, onAbrirFormUsado: () => setAgendaForm(null), onPantalla: x => avisaPantalla("agenda", x), abrirAtajos: abrirAtajos, onAbrirAtajosUsado: () => setAbrirAtajos(false), svc: svc, avisosApp: avisosApp, avisosBase: avisosBase, pendientes: pendVig, pide: pideAgenda, setWaTpl: setWaTpl, partes: partes, setPartes: setPartes, ventas: ventas, setVentas: setVentas, articulos: articulos, setArticulos: setArticulos, waTpl: waTpl, cfg: cfg, setCfg: setCfg, paseos: realPs, setPaseos: setPaseos, dogs: dogs, setDogs: setDogs, clients: clients, gg: gg, setGG: setGG, mDogs: mDogs, routes: routes, setRoutes: setRoutes, edgeMemory: edgeMemory, setEdgeMemory: setEdgeMemory, globalRoute: globalRoute, guarderias: guarderias, setGuarderias: setGuarderias, onGoFicha: dogId => { setDogEditFoco(dogId); setTab("clientes"); }, onAdd: f => { setNWalk(w => (Object.assign(Object.assign({}, w), { fecha: f, que: null }))); setAddWalk(f); }, onAddEstadia: f => { setNGuard(g => (Object.assign(Object.assign({}, g), { fecha: f, desde: f, hasta: f, pago: undefined, sena: "" }))); setAddGuard(f); }, onEditSerie: openEditSerie, onGoCobros: () => setTab("cobros"), onEstadiaConfirm: () => notifyUse("estadias"), adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, onAddClase: openAddClase, onEditClase: openEditClase, onRutaInforme: () => notifyUse("rutas"), congeladas: congeladas, enPC: enPC }),
+                            setRecForm({}); }, sugerencia: sugPick, onSugCompletar: sugCompletar, onAtajo: irAtajo, onCapturarAtajo: i => { setCapturaAtajo(i); }, abrirForm: agendaForm, onAbrirFormUsado: () => setAgendaForm(null), onPantalla: x => avisaPantalla("agenda", x), abrirAtajos: abrirAtajos, onAbrirAtajosUsado: () => setAbrirAtajos(false), svc: svc, avisosApp: avisosApp, avisosBase: avisosBaseVis, sinPlanEnPasos: ppPideDias, pendientes: pendVig, pide: pideAgenda, setWaTpl: setWaTpl, partes: partes, setPartes: setPartes, ventas: ventas, setVentas: setVentas, articulos: articulos, setArticulos: setArticulos, waTpl: waTpl, cfg: cfg, setCfg: setCfg, paseos: realPs, setPaseos: setPaseos, dogs: dogs, setDogs: setDogs, clients: clients, gg: gg, setGG: setGG, mDogs: mDogs, routes: routes, setRoutes: setRoutes, edgeMemory: edgeMemory, setEdgeMemory: setEdgeMemory, globalRoute: globalRoute, guarderias: guarderias, setGuarderias: setGuarderias, onGoFicha: dogId => { setDogEditFoco(dogId); setTab("clientes"); }, onAdd: f => { setNWalk(w => (Object.assign(Object.assign({}, w), { fecha: f, que: null }))); setAddWalk(f); }, onAddEstadia: f => { setNGuard(g => (Object.assign(Object.assign({}, g), { fecha: f, desde: f, hasta: f, pago: undefined, sena: "" }))); setAddGuard(f); }, onEditSerie: openEditSerie, onGoCobros: () => setTab("cobros"), onEstadiaConfirm: () => notifyUse("estadias"), adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, onAddClase: openAddClase, onEditClase: openEditClase, onRutaInforme: () => notifyUse("rutas"), congeladas: congeladas, enPC: enPC }),
                     tab === "clientes" && React.createElement(Clientes, { cfg: cfg, setCfg: setCfg, partes: partes, setPartes: setPartes, setWaTpl: setWaTpl, svc: svc, onAbrirAcuerdos: () => { setCfgSecc("acuerdos"); setShowCfg(true); }, waTpl: waTpl, dogs: dogs, setDogs: setDogs, clients: clients, setClients: setClients, paseos: realPs, setPaseos: setPaseos, gg: gg, setGG: g => { const v = typeof g === "function" ? g(gg) : g; setGG(v); saveLS("pc_groups", v); }, mDogs: mDogs, routes: routes, edgeMemory: edgeMemory, guarderias: guarderias, setGuarderias: setGuarderias, adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, congeladas: congeladas, onEditSerie: openEditSerie, onEditClase: openEditClase, onEditEstadia: openEditEstadia, onAddEstadia: openAddEstadiaPerro, onAddClase: openAddClasePerro, onAdd: () => setAddCl(true), onGoCobros: id => { setClienteFoco(id); setTab("cobros"); }, clienteInicial: nuevoClienteId, onClienteInicialUsado: () => setNuevoClienteId(null), dogEditInicial: dogEditFoco, onDogEditConsumed: () => setDogEditFoco(null), enPC: enPC, modoInicial: cliModoFoco, onModoInicialUsado: () => setCliModoFoco(null), fichaInicial: cliFichaFoco, onFichaInicialUsado: () => setCliFichaFoco(null), perroNuevoDe: cliPerroFoco, onPerroNuevoUsado: () => setCliPerroFoco(null), onPantalla: x => avisaPantalla("clientes", x), clienteEditar: cliEditFoco, onClienteEditarUsado: () => setCliEditFoco(null), ajustes: ajustes, ajPeriodo: ajPeriodo, onRecordame: o => setRecForm(o || {}), datosRes: datosResumen(datosQueFaltan({ clients, dogs, waTpl, est: svc.est !== false, sinPlan: sinPlanIds })), onCompletarDatos: () => setCompDatos(true) }),
                     tab === "cobros" && React.createElement(Cobros, { onPantalla: x => avisaPantalla("cobros", x), cobrarFoco: cobrarFoco, onCobrarFocoUsado: () => setCobrarFoco(null), svc: svc, ventas: ventas, paseos: realPs, setPaseos: setPaseos, clients: clients, mDogs: mDogs, guarderias: guarderias, setGuarderias: setGuarderias, adiestramiento: adiestramiento, setAdiestramiento: setAdiestramiento, clienteFoco: clienteFoco, onUse: () => notifyUse("cobros"), onVolverClientes: clienteFoco ? () => { setClienteFoco(null); setTab("clientes"); } : null, ajustes: ajustes, setAjustes: setAjustes, congeladas: congeladas, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, enPC: enPC }),
                     tab === "stats" && React.createElement(Stats, { svc: svc, cfg: cfg, setCfg: setCfg, onGoFicha: dogId => { setDogEditFoco(dogId); setTab("clientes"); }, waTpl: waTpl, ventas: ventas, setVentas: setVentas, velMin: (cfg && cfg.minPorKm) || 15, paseos: realPs, clients: clients, mDogs: mDogs, routes: routes, gg: gg, guarderias: guarderias, adiestramiento: adiestramiento, edgeMemory: edgeMemory, selWk: selWk, onWk: setSelWk, selMo: selMo, onMo: setSelMo, sec: sec, onSec: setSec, ajustes: ajustes, congeladas: congeladas, ajPeriodo: ajPeriodo, lugares: cfgLugares(cfg), enPC: enPC }),
-                    capturaAtajo !== null && React.createElement("div", { id: "pc-captura-espacio", style: { height: 150 } })),
+                    capturaAtajo !== null && React.createElement("div", { id: "pc-captura-espacio", style: { height: 150 } }),
+                    enDemo && React.createElement("div", { id: "pc-demo-espacio", style: { height: 56 } })),
                 showTutos && (() => {
                     const pr = progresoTutos(tutosVistos, svc);
                     const abrir = k => {
