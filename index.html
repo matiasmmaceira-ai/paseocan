@@ -3225,7 +3225,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-17f";
+const APP_VER = "2026-12-18a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7260,7 +7260,107 @@ function conteosTelemetria({ clients, dogs, paseos, guarderias, adiestramiento, 
 const SVC_OFERTA_DIAS = 3;
 function svcOfertaVisible(st, nPerros, T) { return !!st && !!st.pend && !st.nunca && (Number(nPerros) || 0) > 0 && (!st.hasta || T >= st.hasta); }
 function svcOfertaMasTarde(st, T) { return (st && Number(st.veces) >= 1) ? { nunca: true } : { pend: true, veces: 1, hasta: addDays(T, SVC_OFERTA_DIAS) }; }
-function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube, nubeCf, espacio, instalar }) {
+// ── LO QUE NO USÁS (18/12/2026, Matías: "Que quede con todos los servicios también. Si no se usa se manda cartel
+// diciéndole cómo esconderlo"). El nuevo arranca con todo prendido; si algo prendido no se usa, la Agenda lo dice en
+// "Para tener en cuenta" con Esconder / Más tarde / ✕. Señal clara antes de avisar: 30 días sin usarlo Y 14 días
+// distintos con la app abierta desde entonces (el que entra una vez por semana no lo recibe de golpe). Uno a la vez.
+// Uso: Estadías, Clases y Ventas salen de los DATOS (no hace falta anotar nada); Mensajes armados y Rutas, de
+// cfg.ultUso {wa,rut: fecha} (marcarUltUso). Un servicio con algo pendiente (serviciosConDatos) no se ofrece:
+// esconder nunca saca plata de la vista. Esconder no borra nada. Puras.
+const SIN_USO_DIAS = 30, SIN_USO_ABIERTOS = 14, SIN_USO_TARDE = 30, SIN_USO_ESPACIO = 7;
+// SIN_USO_ESPACIO: después de contestar uno (Esconder, Más tarde o ✕), el siguiente espera una semana (no en cadena).
+const SIN_USO = [
+    ["ven", "🛍️", "No cargaste ventas en el último mes", "¿No vendés cosas? Escondé Ventas: no se borra nada y la volvés a prender en ☰ > Configuración > Servicios que das.", "servicios", "Ventas"],
+    ["cla", "🎓", "No cargaste clases en el último mes", "¿No das clases? Escondé Adiestramiento: no se borra nada y lo volvés a prender en ☰ > Configuración > Servicios que das.", "servicios", "Adiestramiento"],
+    ["est", "🏠", "No cargaste estadías en el último mes", "¿No cuidás perros en tu casa? Escondé Guardería y estadías: no se borra nada y la volvés a prender en ☰ > Configuración > Servicios que das.", "servicios", "Guardería y estadías"],
+    ["rut", "🗺️", "No usaste las rutas en el último mes", "Si no te sirven los horarios y los km, escondelas: no se borra nada y las volvés a prender en ☰ > Configuración > Cuánto de la app usás.", "nivel", "Rutas y km"],
+    ["wa", "💬", "No mandaste mensajes armados en el último mes", "Si preferís escribir vos, escondelos: el 💬 abre el chat sin texto. Los volvés a prender en ☰ > Configuración > Cuánto de la app usás.", "nivel", "Mensajes armados"]
+];
+// diasAbiertosSumar: los días distintos con la app abierta (pc_sessions.dias), ordenados, los últimos 120.
+function diasAbiertosSumar(dias, T) { const xs = Array.isArray(dias) ? dias.filter(d => typeof d === "string") : []; if (!T || xs.includes(T))
+    return xs; return [...xs, T].sort().slice(-120); }
+// ultimoUsoDatos: la última fecha (hasta hoy) en que hubo estadía, clase o venta. Algo que sigue o viene = hoy.
+function ultimoUsoDatos({ guarderias, adiestramiento, ventas, dogs }, T) {
+    const max = (a, b) => !a ? b : (!b ? a : (a > b ? a : b));
+    const tope = f => f && f > T ? T : f;
+    let est = null, cla = null, ven = null;
+    (guarderias || []).forEach(g => { const e = ensureEstadia(g); if (!e)
+        return; est = max(est, tope(e.hasta || e.desde || null)); });
+    if ((dogs || []).some(d => d && d.guarderiaRecur))
+        est = T;
+    (adiestramiento || []).forEach(x => { const a = ensureAdiestra(x); if (!a)
+        return; adiestraFechas(a).forEach(f => { cla = max(cla, tope(f)); }); });
+    (ventas || []).forEach(v => { if (v && v.fecha)
+        ven = max(ven, tope(String(v.fecha).slice(0, 10))); });
+    return { est, cla, ven };
+}
+// avisoSinUso: el primero que toca avisar, o null. activos = qué está prendido (serviciosActivos); conDatos =
+// serviciosConDatos (pendiente: no se ofrece); st = cfg.sinUso {k:{hasta}|{nunca}|{escondido,visto}}.
+// Recién escondido (hoy): devuelve el "listo" con dónde volver a prenderlo, hasta que lo cierre.
+function avisoSinUso({ activos, conDatos, ultUso, datosUlt, dias, st }, T) {
+    const S = st || {};
+    const D = Array.isArray(dias) ? dias : [];
+    for (const x of SIN_USO) {
+        const k = x[0];
+        const s = S[k] || {};
+        if (s.escondido === T && !s.visto)
+            return { k, listo: true, fila: x };
+    }
+    if (!activos)
+        return null;
+    if (S._ult && diasEntre(S._ult, T) < SIN_USO_ESPACIO)
+        return null;
+    const inicio = D[0] || null;
+    for (const x of SIN_USO) {
+        const k = x[0];
+        if (!activos[k])
+            continue;
+        if (conDatos && conDatos[k])
+            continue;
+        const s = S[k] || {};
+        if (s.nunca)
+            continue;
+        if (s.hasta && T < s.hasta)
+            continue;
+        const u1 = (ultUso && ultUso[k]) || null, u2 = (datosUlt && datosUlt[k]) || null;
+        const ref = (u1 && u2) ? (u1 > u2 ? u1 : u2) : (u1 || u2 || inicio);
+        if (!ref)
+            continue;
+        if (diasEntre(ref, T) < SIN_USO_DIAS)
+            continue;
+        if (D.filter(d => d > ref).length < SIN_USO_ABIERTOS)
+            continue;
+        return { k, listo: false, fila: x };
+    }
+    return null;
+}
+function sinUsoMasTarde(st, k, T) { return Object.assign(Object.assign({}, (st || {})), { [k]: { hasta: addDays(T, SIN_USO_TARDE) }, _ult: T }); }
+function sinUsoNunca(st, k, T) { return Object.assign(Object.assign(Object.assign({}, (st || {})), { [k]: { nunca: true } }), (T ? { _ult: T } : {})); }
+// sinUsoEsconder: apaga el servicio (cfg.servicios) o la función (cfg.uso) y deja el "listo" de hoy.
+function sinUsoEsconder(cfg, k, T) {
+    const c = cfg || {};
+    const st = Object.assign(Object.assign({}, (c.sinUso || {})), { [k]: { escondido: T }, _ult: T });
+    if (k === "wa" || k === "rut")
+        return Object.assign(Object.assign({}, setUso(c, k, false)), { sinUso: st });
+    const base = c.servicios || { est: true, cla: true, ven: true };
+    return Object.assign(Object.assign({}, c), { servicios: Object.assign(Object.assign({}, base), { [k]: false }), avisoServicios: true, sinUso: st });
+}
+function sinUsoVisto(st, k) { const s = (st || {})[k] || {}; return Object.assign(Object.assign({}, (st || {})), { [k]: Object.assign(Object.assign({}, s), { visto: true }) }); }
+function sinUsoTexto(a) {
+    if (!a)
+        return null;
+    const [k, ic, t, d, secc, nom] = a.fila;
+    if (a.listo)
+        return { k: "sinuso", firma: "sinuso:" + k + ":listo", ic: "✓", t: "Escondiste " + nom, d: "No se borró nada. Lo volvés a prender en ☰ > Configuración > " + (secc === "nivel" ? "Cuánto de la app usás" : "Servicios que das") + ".", tono: "grn", sk: k, secc, listo: true };
+    return { k: "sinuso", firma: "sinuso:" + k, ic, t, d, tono: "grn", tarde: true, sk: k, secc, esconder: true };
+}
+// marcarUltUso: Mensajes armados y Rutas avisan que se usaron (lo escucha la App y guarda la fecha en cfg.ultUso).
+function marcarUltUso(k) { try {
+    window.dispatchEvent(new CustomEvent("pc-ultuso", { detail: k }));
+}
+catch (e) { } }
+function ultUsoMarcar(cfg, k, T) { const c = cfg || {}; const u = c.ultUso || {}; return u[k] === T ? c : Object.assign(Object.assign({}, c), { ultUso: Object.assign(Object.assign({}, u), { [k]: T }) }); }
+function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube, nubeCf, espacio, instalar, sinUso }) {
     const out = [];
     if (instalar)
         out.push({ k: "inst", ic: "📲", t: "Tené PaseoCan en tu pantalla", d: "Instalala como app y la abrís de un toque, sin buscar el link · tocá para instalar", tono: "grn" });
@@ -7276,6 +7376,8 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
     }
     if (servicios)
         out.push({ k: "svc", ic: "🧩", t: "Nuevo: elegí qué servicios ves", d: "Escondé lo que no hacés, no se borra nada · tocá para elegir", tono: "grn" });
+    if (sinUso)
+        out.push(sinUso);
     if (svcOferta)
         out.push({ k: "svcof", ic: "🧩", t: "¿Hacés estadías, clases o vendés cosas?", d: "Prendelas acá. También podés apagar los mensajes armados o las rutas si no los usás.", tono: "grn", tarde: true });
     if (backup && !nube)
@@ -7287,6 +7389,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-18a", fecha: "18/12/2026", items: ["⚙️ En la Agenda, arriba de Cargar, \"Elegir qué ves\" te lleva a prender o esconder estadías, clases y ventas. Y si tenés algo prendido que hace un mes no usás, la Agenda te ofrece esconderlo (no se borra nada)."] },
     { ver: "2026-12-17c", fecha: "17/12/2026", items: ["🛡️ Un plan con paseos hechos o cobrados ya no se puede perder: si algo lo saca, la app lo devuelve cerrado. Y si aparecen paseos sin plan (por ejemplo, al importar un backup viejo), la Agenda te avisa."] },
     { ver: "2026-12-17b", fecha: "17/12/2026", items: ["📊 Un paseo de un día que ya pasó cuenta como hecho aunque no lo hayas confirmado (salvo que lo canceles): Stats, Para mirar y los avisos ahora dicen lo mismo que Cobros. Confirmar sigue guardando los km y los tiempos del recorrido."] },
     { ver: "2026-12-17a", fecha: "17/12/2026", items: ["🤖 Tu IA ahora cambia los datos de tus clientes y perros (nombre, WhatsApp, dirección, contactos, raza, veterinario, notas). Archivar un cliente o que deje el servicio te espera para que toques Aplicar o No, con las mismas preguntas que la app."] },
@@ -7489,7 +7592,7 @@ function novedadesPendientes(visto, tieneDatos, lista) {
 // (se ve el de la nube si se puede usar; si no, el de backup) con UN SOLO "más tarde" (cfg.avisoNube): 15, 30 y 60
 // días, después no vuelve. Antes: la ✕ de la nube hacía aparecer al toque el de backup, y la ✕ del backup se
 // perdía si mientras lo tapaba el de la nube se sacaba otro aviso (cerrarAviso limpia lo que no está a la vista).
-const AVISOS_OFERTA = { nube: 1, svc: 1, nubecf: 1, bk: 1, inst: 1, svcof: 1 };
+const AVISOS_OFERTA = { nube: 1, svc: 1, nubecf: 1, bk: 1, inst: 1, svcof: 1, sinuso: 1 };
 function avisoCerrado(cerrados, x) { if (!(x && cerrados && Object.prototype.hasOwnProperty.call(cerrados, x.k)))
     return false; const v = cerrados[x.k], f = String(x.firma); return v === f || v === "B:" + f; }
 // Borrado (25/11/2026, Matías: "poder eliminar definitivamente"): tampoco cuenta en el círculo. Se guarda en el
@@ -10635,7 +10738,7 @@ function porTipoWa(todos, waTpl) {
 function avisarMensajeEnviado() { try {
     window.dispatchEvent(new Event("pc-wa-enviado"));
 }
-catch (e) { } }
+catch (e) { } marcarUltUso("wa"); }
 // avisarUso (14/11/2026): las encuestas de Cobros, Estadías y Rutas NUNCA se disparaban (sus contadores
 // no se sumaban en ningún lado desde que se reordenaron esas pantallas). Ahora cada acción avisa con un
 // evento de la ventana y App suma el uso: cobrar (paseos, estadías o clases), cargar una estadía,
@@ -14354,6 +14457,8 @@ let waDestinosHost = null;
 let waArmadosHost = true;
 function abrirWa(phone, texto, tit, ic, onEnv, extra) {
     const t = waArmadosHost === false ? "" : String(texto || "");
+    if (t.trim())
+        marcarUltUso("wa");
     if (!t.trim() && abrirWaHost && waDestinosHost && waDestinosHost(phone).length > 1) {
         abrirWaHost({ phone, onEnv, msg: Object.assign(Object.assign({}, (extra || {})), { id: "directo:" + Date.now(), ic: ic || "💬", tit: tit || "Abrir el chat", texto: "" }) });
         return;
@@ -14919,7 +15024,7 @@ function navActual({ tab, sec, showWaTpl, showCfg, sub, forms }) {
         return x.cid ? { tab, cid: x.cid } : { tab };
     return { tab: "agenda" };
 }
-function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, onSugCompletar, abrirForm, onAbrirFormUsado, onPantalla, onAtajo, onCapturarAtajo, abrirAtajos, onAbrirAtajosUsado, svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes, setPartes, paseos, setPaseos, dogs, setDogs, clients, gg, setGG, setCfg, onAdd, onAddEstadia, onEditSerie, onGoCobros, mDogs, routes, setRoutes, edgeMemory, setEdgeMemory, globalRoute, waTpl, guarderias, setGuarderias, onGoFicha, cfg, onEstadiaConfirm, adiestramiento, setAdiestramiento, onAddClase, onEditClase, onRutaInforme, congeladas, ventas, setVentas, articulos, setArticulos, enPC }) {
+function Agenda({ onElegirServicios, onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, onSugCompletar, abrirForm, onAbrirFormUsado, onPantalla, onAtajo, onCapturarAtajo, abrirAtajos, onAbrirAtajosUsado, svc, avisosApp, avisosBase, pendientes, pide, setWaTpl, partes, setPartes, paseos, setPaseos, dogs, setDogs, clients, gg, setGG, setCfg, onAdd, onAddEstadia, onEditSerie, onGoCobros, mDogs, routes, setRoutes, edgeMemory, setEdgeMemory, globalRoute, waTpl, guarderias, setGuarderias, onGoFicha, cfg, onEstadiaConfirm, adiestramiento, setAdiestramiento, onAddClase, onEditClase, onRutaInforme, congeladas, ventas, setVentas, articulos, setArticulos, enPC }) {
     const waOk = svcVe(svc, "wa"); // Nivel Base: sin mensajes armados (02/12/2026)
     // Minutos por km del paseador: UN solo dato, de la config. Ver BUG-016.
     const velMin = (cfg && cfg.minPorKm) || 15;
@@ -15489,7 +15594,8 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                     React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 } },
                         React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 900, letterSpacing: "0.09em", textTransform: "uppercase", color: C.mut } },
                             React.createElement("span", { style: { width: 7, height: 7, borderRadius: "50%", background: C.grn, boxShadow: `0 0 8px ${C.grn}`, flexShrink: 0 } }),
-                            "Cargar"),
+                            "Cargar",
+                            onElegirServicios && React.createElement("button", { id: "pc-ag-cargar-cfg", "aria-label": "Elegir qué servicios ves", onClick: onElegirServicios, style: { marginLeft: "auto", background: "transparent", border: "none", color: C.mut, fontSize: 12, fontWeight: 800, letterSpacing: 0, textTransform: "none", cursor: "pointer", padding: "2px 0", fontFamily: "inherit" } }, "⚙️ Elegir qué ves")),
                         React.createElement("div", { id: "pc-ag-cargar-pastillas", style: { display: "flex", flexWrap: "wrap", gap: 8 } },
                             onRecordame && React.createElement("button", { id: "pc-rec-abrir", onClick: () => onRecordame(null), style: { background: C.blu + "14", border: `1px solid ${C.blu}77`, borderRadius: 999, color: "#93c5fd", fontSize: 12.5, fontWeight: 800, padding: "7px 4px", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flex: "1 1 0", minWidth: "max-content" } }, "⏰ Recordatorios"),
                             onAtajo && React.createElement("button", { id: "pc-atajos-abrir", onClick: () => { setAtajosM(true); setAtajoEd(null); }, style: { background: C.amb + "14", border: `1px solid ${C.amb}77`, borderRadius: 999, color: C.amb, fontSize: 12.5, fontWeight: 800, padding: "7px 4px", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flex: "1 1 0", minWidth: "max-content" } }, "⭐ Mis atajos"))),
@@ -15586,7 +15692,8 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                                 x.tipo === "rec" && React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 6 } },
                                     React.createElement("button", { className: "pc-rec-hecho", onClick: e => { e.stopPropagation(); setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: recHecho(c && c.recordatorios, x.recId, T) }))); }, style: { background: C.grn, color: "#0f1a14", border: "none", borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "✓ Hecho"),
                                     React.createElement("button", { className: "pc-rec-manana", onClick: e => { e.stopPropagation(); setCfg(c => (Object.assign(Object.assign({}, c), { recordatorios: recManana(c && c.recordatorios, x.recId, T) }))); }, style: { background: "transparent", color: C.txt, border: `1px solid ${C.bdr}`, borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "Mañana")),
-                                x.masTarde && React.createElement("div", { style: { marginTop: 6 } },
+                                x.masTarde && React.createElement("div", { style: { marginTop: 6, display: "flex", gap: 8, flexWrap: "wrap" } },
+                                    x.esconder && React.createElement("button", { className: "pc-aviso-esconder", onClick: e => { e.stopPropagation(); x.esconder(); }, style: { background: C.grn, color: "#0f1a14", border: "none", borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "Esconder"),
                                     React.createElement("button", { className: "pc-aviso-tarde", onClick: e => { e.stopPropagation(); x.masTarde(); }, style: { background: "transparent", color: C.txt, border: `1px solid ${C.bdr}`, borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "Más tarde"))),
                             x.wa && React.createElement(WaBtn, { tit: "Aviso de vacuna", href: x.wa, size: 30, onEnv: x.enviado }),
                             x.cerrar && React.createElement("button", { className: "pc-aviso-cerrar", "aria-label": AVISOS_OFERTA[x.k] ? "No me interesa" : "Sacar de la Agenda", onClick: e => { e.stopPropagation(); x.cerrar(); }, style: { background: "transparent", border: "none", color: C.mut, fontSize: 16, padding: "2px 6px", cursor: "pointer", flexShrink: 0 } }, "✕"))) }, false, x.go, null)),
@@ -16205,7 +16312,7 @@ function Agenda({ onSinPlan, sinPlanIds, onAddCliente, onRecordame, sugerencia, 
                                                 "Mapa"),
                                             waOk && oa.length > 0 && React.createElement("button", { className: "pc-ag-aviso-grupo", "aria-label": "Avisar a todo el grupo", title: "Avisar a todo el grupo", onClick: () => { const i0 = Math.max(0, AVISOS_GRUPO.findIndex(([, k]) => !k || !waArchivado(waTpl, k))); const k0 = AVISOS_GRUPO[i0][1]; setAvisoG({ fecha: sel, grupo: gg2 ? gg2.name : "", gid: gg2 ? gg2.id : null, dogIds0: oa.map(d => d.id), dogIds: oa.map(d => d.id), tpl: k0 ? tplWa(waTpl, k0) : "", sel: i0, enviados: [] }); }, style: BR("secundario", false, acc) }, "📢 Avisar"),
                                             puedeEditar && React.createElement("button", { id: "pc-ag-editar-ruta", "data-editar-gid": gid, "aria-label": "Editar grupo (orden, minutos, plaza)", onClick: () => setEditRuta(e => (Object.assign(Object.assign({}, e), { [gid]: true }))), style: BR("secundario", false, acc) }, "✏️ Editar")),
-                                        (!svc || svc.rut) && React.createElement("div", { id: "pc-ag-vistas", style: { display: "flex", flexWrap: "wrap", gap: 3, padding: 3, borderRadius: 12, background: C.cl, border: `1px solid ${C.bdr}` } }, segs.map(([k, l]) => React.createElement("button", { key: k, className: "pc-ag-vista", "data-k": k, onClick: () => { setRutaModo(r => (Object.assign(Object.assign({}, r), { [gid]: k }))); if (k === "informe" && onRutaInforme)
+                                        (!svc || svc.rut) && React.createElement("div", { id: "pc-ag-vistas", style: { display: "flex", flexWrap: "wrap", gap: 3, padding: 3, borderRadius: 12, background: C.cl, border: `1px solid ${C.bdr}` } }, segs.map(([k, l]) => React.createElement("button", { key: k, className: "pc-ag-vista", "data-k": k, onClick: () => { setRutaModo(r => (Object.assign(Object.assign({}, r), { [gid]: k }))); marcarUltUso("rut"); if (k === "informe" && onRutaInforme)
                                                 onRutaInforme(); }, style: { flex: "1 1 auto", padding: "8px 4px", borderRadius: 9, border: "none", background: modo === k ? C.grn + "26" : "transparent", color: modo === k ? C.grn : C.mut, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" } }, l)))));
                                 })(),
                                 editRuta[gid] && modo !== "informe" && (React.createElement("div", { id: "pc-ag-editando", style: { display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", marginBottom: 10, borderRadius: 10, background: C.blu + "1a", border: `1px solid ${C.blu}55` } },
@@ -20071,7 +20178,7 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
                                     setInfoMo(addMos(infoMo, 1));
                                 } }, disabled: infoPer === "dia" && !nextD, style: Object.assign(Object.assign({}, Btn(C.bg, (infoPer === "dia" && !nextD) ? C.bdr : C.grn)), { padding: "4px 12px", fontSize: 14, border: `1px solid ${C.bdr}` }) }, ">")),
                         infoPer !== "dia" && React.createElement("button", { onClick: () => { const txt = buildReporteFinanciero(c, mDogs, paseos, iwk, perLbl); abrirWa(c.phone, txt, "Informe financiero", "📄"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 13, fontWeight: 700, padding: "11px 6px", marginBottom: 8 }) }, "Enviar informe financiero"),
-                        tienePaseo && svcVe(svc, "rut") && routes && gg && mDogs && React.createElement("button", { onClick: () => { const r = msgInformeRuta([c, mDogs, paseos, iwk, routes, gg, edgeMemory, perLbl, cfgLugares(cfg), (cfg && cfg.minPorKm) || 15, partes, incidentesCfg(cfg), parteItemsCfg(cfg)], cfg); abrirWa(c.phone, r.texto, "Informe de ruta", "🐕", undefined, r.incluye ? { incluye: r.incluye } : undefined); }, style: Object.assign(Object.assign({}, Btn(C.blu, "white")), { width: "100%", fontSize: 13, fontWeight: 700, padding: "11px 6px" }) }, "Enviar informe de ruta"))),
+                        tienePaseo && svcVe(svc, "rut") && routes && gg && mDogs && React.createElement("button", { onClick: () => { marcarUltUso("rut"); const r = msgInformeRuta([c, mDogs, paseos, iwk, routes, gg, edgeMemory, perLbl, cfgLugares(cfg), (cfg && cfg.minPorKm) || 15, partes, incidentesCfg(cfg), parteItemsCfg(cfg)], cfg); abrirWa(c.phone, r.texto, "Informe de ruta", "🐕", undefined, r.incluye ? { incluye: r.incluye } : undefined); }, style: Object.assign(Object.assign({}, Btn(C.blu, "white")), { width: "100%", fontSize: 13, fontWeight: 700, padding: "11px 6px" }) }, "Enviar informe de ruta"))),
                 (() => {
                     const dogIdsCli = new Set(mDogs.filter(d => d.cid === c.id).map(d => d.id));
                     const ests = (guarderias || []).map(ensureEstadia).filter(e => (e.estado || "realizada") === "programada" && dogIdsCli.has(e.dogId)).sort((a, b) => (a.desde || "").localeCompare(b.desde || ""));
@@ -21131,7 +21238,8 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
         !(paseos || []).some(p => paseoHecho(p, T)) && !(guarderias || []).some(e => e && e.estado === "realizada") && !(adiestramiento || []).some(a => a && Object.values(a.clases || {}).some(c => c && c.dada)) && !(ventas || []).length &&
             React.createElement("div", { id: "pc-stats-vacio" },
                 React.createElement(EmptyTip, { titulo: "Acá vas a ver cómo te va", mensaje: "Cuánto cobraste, cuánto te deben y cuánto perdiste por cancelaciones, mes a mes. Se llena solo a medida que marcás tus paseos como hechos." })),
-        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(" + SECS.length + ",minmax(0,1fr))", gap: 6, marginBottom: 12 } }, SECS.map(([v, l]) => (React.createElement("button", { key: v, className: "pc-st-sec", onClick: () => onSec(v), style: { padding: "9px 2px", borderRadius: 10, border: "none", cursor: "pointer", background: secV === v ? C.grn : C.cl, color: secV === v ? "#0f1a14" : C.mut, fontSize: 13, fontWeight: 700, minWidth: 0 } }, l)))),
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(" + SECS.length + ",minmax(0,1fr))", gap: 6, marginBottom: 12 } }, SECS.map(([v, l]) => (React.createElement("button", { key: v, className: "pc-st-sec", onClick: () => { if (v === "rutas")
+                marcarUltUso("rut"); onSec(v); }, style: { padding: "9px 2px", borderRadius: 10, border: "none", cursor: "pointer", background: secV === v ? C.grn : C.cl, color: secV === v ? "#0f1a14" : C.mut, fontSize: 13, fontWeight: 700, minWidth: 0 } }, l)))),
         secV === "resumen" && (React.createElement("div", { id: "pc-st-res", style: enPC ? { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 20, alignItems: "start" } : undefined },
             enPC && React.createElement("div", { style: { gridColumn: "1 / -1" } },
                 React.createElement(ParaMirar, null)),
@@ -25033,8 +25141,9 @@ function App() {
     const [fbToast, setFbToast] = useState(null);
     // Cuenta días distintos en que se abre la app (engagement). Arranca en esta versión;
     // no recupera aperturas pasadas. Suma 1 la primera vez que se monta cada día calendario.
-    useEffect(() => { const hoy = td(); if ((sessions && sessions.lastDay) !== hoy)
-        setSessions(s => ({ count: ((s && s.count) || 0) + 1, lastDay: hoy })); }, []);
+    useEffect(() => { const hoy = td(); if ((sessions && sessions.lastDay) !== hoy || !(sessions && Array.isArray(sessions.dias) && sessions.dias.includes(hoy)))
+        setSessions(s => (Object.assign(Object.assign({}, (s || {})), { count: ((s && s.lastDay) === hoy ? ((s && s.count) || 0) : ((s && s.count) || 0) + 1), lastDay: hoy, dias: diasAbiertosSumar(s && s.dias, hoy) }))); }, []);
+    // 18/12/2026: dias = los días distintos con la app abierta (avisoSinUso pide 14 antes de ofrecer esconder algo).
     // buildTelemetryData: bloque anónimo y agregado (conteos/fechas/booleanos). NO incluye
     // nombres, teléfonos, direcciones ni nada a nivel de paseo individual. La antigüedad se
     // calcula AL VUELO (sin escribir en disco): por cliente, el ms más antiguo entre createdAt
@@ -25634,6 +25743,9 @@ function App() {
     useEffect(() => { const f = () => notifyUse("mensajes"); window.addEventListener("pc-wa-enviado", f); return () => window.removeEventListener("pc-wa-enviado", f); });
     useEffect(() => { const f = e => { if (e && e.detail)
         notifyUse(e.detail); }; window.addEventListener("pc-uso", f); return () => window.removeEventListener("pc-uso", f); });
+    // 18/12/2026: Mensajes armados y Rutas anotan el día que se usaron (avisoSinUso).
+    useEffect(() => { const f = e => { const k = e && e.detail; if (k === "wa" || k === "rut")
+        setCfg(c => ultUsoMarcar(c, k, td())); }; window.addEventListener("pc-ultuso", f); return () => window.removeEventListener("pc-ultuso", f); }, []);
     // Ronda de encuestas (14/11/2026, Matías: "quiero resetear las que teníamos"): al subir SURVEY_RONDA,
     // cada celular vuelve a tener disponibles las encuestas que ya contestó o descartó (una vez).
     // Se respeta la regla de 1 por semana (no se borra lastAny) ni los contadores de uso.
@@ -27065,7 +27177,10 @@ function App() {
                 setClients(cs => [...cs, c]);
                 if (perro)
                     setDogs(ds => [...ds, perroVacio(uid(), c.id, perro, T, "#f59e0b")]);
-                setCfg(x => (Object.assign(Object.assign(Object.assign({}, x), { servicios: (x && x.servicios) || { est: false, cla: false, ven: false }, avisoServicios: true, svcOferta: (x && x.svcOferta) || { pend: true } }), ((x && (x.uso || x.nivel)) ? {} : { uso: Object.assign({}, USO_INICIO) }))));
+                setCfg(x => (Object.assign(Object.assign(Object.assign({}, x), { avisoServicios: true }), ((x && (x.uso || x.nivel)) ? {} : { uso: Object.assign({}, USO_INICIO) }))));
+                // 18/12/2026 (Matías: "Que quede con todos los servicios también"): arranca con todo prendido (sin cfg.servicios =
+                // todo) y sin la tarjeta "¿Hacés estadías...?"; lo que no use se lo ofrece avisoSinUso. Los que ya tenían
+                // svcOferta de la 17e/17f la siguen viendo (tienen servicios apagados: es la forma de prenderlos).
                 setTab("agenda");
                 setOnboardingDone(true);
                 if (!(dogs || []).length)
@@ -27075,11 +27190,14 @@ function App() {
     // usuarios viejos) y el de backup no se muestran: ya son pasos de la lista.
     const ppVisible = mostrarPrimeros(primeros, pasosPP, cfg && cfg.avisosCerrados);
     const avisoBk = avisoBackup(copia.fecha, backupPospuesto, T, (clients || []).length > 0 || (paseos || []).length > 0);
-    const avisosApp = avisosDeLaApp({ servicios: !!(cfg && !cfg.servicios && !cfg.avisoServicios) && !primeros, svcOferta: svcOfVis, backup: (!enDemo && avisoBk.mostrar && !ppVisible && guardarAvisoVisible(cfg, T)) ? avisoBk : null, shareMsg, primeros: null,
+    // 18/12/2026: lo que tiene prendido y no usa (ver avisoSinUso).
+    const sinUsoA = (!enDemo && onboardingDone) ? sinUsoTexto(avisoSinUso({ activos: svc, conDatos: serviciosConDatos({ guarderias, adiestramiento, ventas, dogs }, T), ultUso: cfg && cfg.ultUso, datosUlt: ultimoUsoDatos({ guarderias, adiestramiento, ventas, dogs }, T), dias: sessions && sessions.dias, st: cfg && cfg.sinUso }, T)) : null;
+    const avisosApp = avisosDeLaApp({ sinUso: sinUsoA, servicios: !!(cfg && !cfg.servicios && !cfg.avisoServicios) && !primeros, svcOferta: svcOfVis, backup: (!enDemo && avisoBk.mostrar && !ppVisible && guardarAvisoVisible(cfg, T)) ? avisoBk : null, shareMsg, primeros: null,
         nube: enDemo || !nubeEsLink || (nube && nube.ses) ? null : ((dogs || []).length > 0 ? (nubeAvisoVisible(cfg && cfg.avisoNube, T) ? nubeAvisoTexto((clients || []).filter(c => !c.archivado).length, (paseos || []).filter(x => x && x.status === "completado").length) : null) : (!(clients || []).length && !(cfg && cfg.avisoNubeEntrar) ? nubeEntrarTexto() : null)), nubeCf: nubeEstado === "conflicto" && !!(nube && nube.ses), espacio: avisoEspacio(espacioUsado, LIMITE_ESPACIO, cfg && cfg.avisoEspacio, T),
-        instalar: instalarAvisoVisible({ puede: puedeInstalar, instalada: appInstalada(), enDemo, perros: (dogs || []).length, st: cfg && cfg.avisoInstalar, T }) }).map(a => (Object.assign(Object.assign({}, a), { firma: a.firma || (a.k === "bk" ? "bk:" + (copia.fecha || "") : a.k), col: a.tono === "grn" ? C.grn : C.amb, go: a.k === "inst" ? instalarApp : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCuentaAbierta(true) : a.k === "nube" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))); setCuentaAbierta(true); } : a.k === "svc" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))); setShowCfg(true); setCfgSecc("servicios"); } : a.k === "svcof" ? () => { marcarBv("svToca"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); setShowCfg(true); setCfgSecc("servicios"); } : (a.descargar ? () => { doExport(); setShareMsg(null); } : compartirBackup), 
+        instalar: instalarAvisoVisible({ puede: puedeInstalar, instalada: appInstalada(), enDemo, perros: (dogs || []).length, st: cfg && cfg.avisoInstalar, T }) }).map(a => (Object.assign(Object.assign({}, a), { firma: a.firma || (a.k === "bk" ? "bk:" + (copia.fecha || "") : a.k), col: a.tono === "grn" ? C.grn : C.amb, go: a.k === "inst" ? instalarApp : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCuentaAbierta(true) : a.k === "nube" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))); setCuentaAbierta(true); } : a.k === "svc" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))); setShowCfg(true); setCfgSecc("servicios"); } : a.k === "svcof" ? () => { marcarBv("svToca"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); setShowCfg(true); setCfgSecc("servicios"); } : a.k === "sinuso" ? () => { if (a.listo)
+            setCfg(c => (Object.assign(Object.assign({}, c), { sinUso: sinUsoVisto(c && c.sinUso, a.sk) }))); setShowCfg(true); setCfgSecc(a.secc); } : (a.descargar ? () => { doExport(); setShareMsg(null); } : compartirBackup), 
         // ✕ propia solo de las sugerencias (AVISOS_OFERTA, "no me interesa"); las demás se sacan al círculo (25/11/2026).
-        cerrar: a.k === "inst" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoInstalar: nubeAvisoMasTarde(c && c.avisoInstalar, T) }))) : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNubeEntrar: true }))) : (a.k === "nube" || a.k === "bk") ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))) : a.k === "svc" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))) : a.k === "svcof" ? () => { marcarBv("svNo"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); } : null, masTarde: a.k === "svcof" ? () => { marcarBv("svTarde"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: svcOfertaMasTarde(c && c.svcOferta, T) }))); } : null })));
+        cerrar: a.k === "inst" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoInstalar: nubeAvisoMasTarde(c && c.avisoInstalar, T) }))) : a.k === "nubecf" ? nubeVerConflicto : a.k === "nube" && a.entrar ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNubeEntrar: true }))) : (a.k === "nube" || a.k === "bk") ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))) : a.k === "svc" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))) : a.k === "svcof" ? () => { marcarBv("svNo"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); } : a.k === "sinuso" ? () => setCfg(c => (Object.assign(Object.assign({}, c), { sinUso: a.listo ? sinUsoVisto(c && c.sinUso, a.sk) : sinUsoNunca(c && c.sinUso, a.sk, T) }))) : null, masTarde: a.k === "svcof" ? () => { marcarBv("svTarde"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: svcOfertaMasTarde(c && c.svcOferta, T) }))); } : (a.k === "sinuso" && !a.listo) ? () => setCfg(c => (Object.assign(Object.assign({}, c), { sinUso: sinUsoMasTarde(c && c.sinUso, a.sk, T) }))) : null, esconder: (a.k === "sinuso" && a.esconder) ? () => setCfg(c => sinUsoEsconder(c, a.sk, T)) : null })));
     const cerradosAv = (cfg && cfg.avisosCerrados) || {};
     const pendVig = pendientesCirculo([...avisosApp, ...avisosBase, ...avisosCumple({ dogs, paseos: realPs, clients, waTpl, dia: T, T, cfg })], pasosPP, primeros);
     const pendTodos = pendVig.filter(x => !avisoBorrado(cerradosAv, x));
@@ -27424,7 +27542,7 @@ function App() {
                                 listaVer.some(x => x.opcional) && React.createElement("div", { style: { fontSize: 12, color: C.dim, fontWeight: 700, margin: "10px 2px 4px" } }, "OPCIONAL"),
                                 listaVer.filter(x => x.opcional).map(fila))));
                     })(),
-                    tab === "agenda" && React.createElement(Agenda, { sinPlanIds: sinPlanIds, onSinPlan: ids => { if (!ids || !ids.length)
+                    tab === "agenda" && React.createElement(Agenda, { onElegirServicios: enDemo ? null : () => { setShowCfg(true); setCfgSecc("servicios"); }, sinPlanIds: sinPlanIds, onSinPlan: ids => { if (!ids || !ids.length)
                             return; const d1 = ids.length === 1 && primeros && (dogs || []).find(d => d && d.id === ids[0]); if (d1 && !(d1.groups || []).length && (clients || []).some(c => c && c.id === d1.cid)) {
                             setPrimerCliN(n => n + 1);
                             setPrimerCli({ cid: d1.cid, dogId: d1.id });
