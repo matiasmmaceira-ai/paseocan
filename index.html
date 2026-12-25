@@ -3471,7 +3471,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-25c";
+const APP_VER = "2026-12-25d";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -3775,12 +3775,12 @@ async function contarApertura(fetchFn, { url, key, inst, ver, uso }) {
 // cartel del final). Las filas con port_ult que empieza con "ej_" son tiempo en el ejemplo, no en la portada.
 // 23f: la guía Empezar termina en el ¡Listo!. 23h (Matías: "saquemos la guía de cargar puntos fijos, ya se ve en
 // novedades"): no hay guía del recorrido; lo pide el aviso "Cargá los tiempos de…" de Para tener en cuenta.
-const PASOS_BV = ["bv0", "bvSalto", "bvYaUso", "bv1", "bv2", "ej", "ejSale", "inst", "svVe", "svToca", "svTarde", "svNo", "suVe", "suEsc", "suTarde", "suNo", "suToca", "emp", "eCli", "eGrp", "eAg", "eCierra", "ejGrupo", "ejDeben", "ejWa", "ejAyuda", "ejFin"];
-const PASOS_APP = [["bv0", "Tocó Entrar (botón de la portada)"], ["bvSalto", "Saltó la bienvenida"], ["bvYaUso", "Entró con su cuenta"], ["bv1", "Pasó el paso 1 (servicios)"], ["bv2", "Pasó el paso 2 (qué usa)"], ["ej", "Tocó Ver cómo funciona (ejemplo)"], ["ejSale", "Desde el ejemplo, empezó con lo suyo"], ["inst", "Instaló la app"], ["svVe", "Vio la tarjeta de servicios"], ["svToca", "Tocó la tarjeta de servicios"], ["svTarde", "Servicios: Más tarde"], ["svNo", "Servicios: la sacó (✕)"], ["suVe", "Vio el aviso de algo que no usa"], ["suEsc", "Escondió algo desde el aviso"], ["suTarde", "Aviso de no uso: Más tarde"], ["suNo", "Aviso de no uso: lo sacó (✕)"], ["suToca", "Aviso de no uso: fue a Configuración"], ["emp", "Tocó Empezar"], ["eCli", "Guía: creó el cliente"], ["eGrp", "Guía: sumó el perro a un grupo"], ["eAg", "Guía: vio su paseo en la Agenda"], ["eCierra", "Cerró la guía"], ["ejGrupo", "Ejemplo: tocó el grupo (paso 1)"], ["ejDeben", "Ejemplo: tocó Te deben (paso 2)"], ["ejWa", "Ejemplo: vio el mensaje para cobrar (paso 3)"], ["ejAyuda", "Ejemplo: abrió la ayuda ❓"], ["ejFin", "Ejemplo: tocó Lo armamos con tus clientes"], ["bienv", "Terminó la bienvenida"], ["cli1", "Cargó su primer cliente"], ["perro1", "Cargó su primer perro"], ["dias1", "Cargó los días de un perro"], ["precio1", "Cargó el precio de un perro"], ["paseo1", "Completó su primer paseo"], ["cobro1", "Registró su primer cobro"], ["cli5", "Tiene 5 clientes o más"]];
+const PASOS_BV = ["bv0", "bvSalto", "bvYaUso", "bv1", "bv2", "ej", "ejSale", "inst", "svVe", "svToca", "svTarde", "svNo", "suVe", "suEsc", "suTarde", "suNo", "suToca", "emp", "eCli", "eGrp", "eAg", "eCierra", "ejGrupo", "ejDeben", "ejWa", "ejAyuda", "ejFin", "eOtro", "ayApp"];
+const PASOS_APP = [["bv0", "Tocó Entrar (botón de la portada)"], ["bvSalto", "Saltó la bienvenida"], ["bvYaUso", "Entró con su cuenta"], ["bv1", "Pasó el paso 1 (servicios)"], ["bv2", "Pasó el paso 2 (qué usa)"], ["ej", "Tocó Ver cómo funciona (ejemplo)"], ["ejSale", "Desde el ejemplo, empezó con lo suyo"], ["inst", "Instaló la app"], ["svVe", "Vio la tarjeta de servicios"], ["svToca", "Tocó la tarjeta de servicios"], ["svTarde", "Servicios: Más tarde"], ["svNo", "Servicios: la sacó (✕)"], ["suVe", "Vio el aviso de algo que no usa"], ["suEsc", "Escondió algo desde el aviso"], ["suTarde", "Aviso de no uso: Más tarde"], ["suNo", "Aviso de no uso: lo sacó (✕)"], ["suToca", "Aviso de no uso: fue a Configuración"], ["emp", "Tocó Empezar"], ["eCli", "Guía: creó el cliente"], ["eGrp", "Guía: sumó el perro a un grupo"], ["eAg", "Guía: vio su paseo en la Agenda"], ["eCierra", "Cerró la guía"], ["ejGrupo", "Ejemplo: tocó el grupo (paso 1)"], ["ejDeben", "Ejemplo: tocó Te deben (paso 2)"], ["ejWa", "Ejemplo: vio el mensaje para cobrar (paso 3)"], ["ejAyuda", "Ejemplo: abrió la ayuda ❓"], ["ejFin", "Ejemplo: tocó Lo armamos con tus clientes"], ["bienv", "Terminó la bienvenida"], ["cli1", "Cargó su primer cliente"], ["perro1", "Cargó su primer perro"], ["dias1", "Cargó los días de un perro"], ["precio1", "Cargó el precio de un perro"], ["paseo1", "Completó su primer paseo"], ["cobro1", "Registró su primer cobro"], ["cli5", "Tiene 5 clientes o más"], ["cli2", "Cargó su segundo cliente"], ["cli3", "Cargó su tercer cliente"], ["eOtro", "Tocó Cargar otro en el ¡Listo!"], ["ayApp", "Tocó ❓ en la app (la primera vez)"]];
 function pasosAlcanzados({ onboardingDone, clients, dogs, paseos, guarderias, adiestramiento, bv }) {
     const cl = (clients || []).filter(Boolean), ps = (paseos || []).filter(Boolean);
     const cobro = ps.some(p => (Number(p.pa) || 0) > 0) || (guarderias || []).some(e => e && estadiaPagado(e) > 0) || (adiestramiento || []).some(a => a && adiestraPagado(a) > 0);
-    const ok = Object.assign(Object.assign({ bienv: !!onboardingDone || cl.length > 0 }, Object.fromEntries(PASOS_BV.map(k => [k, Array.isArray(bv) && bv.includes(k)]))), { cli1: cl.length > 0, perro1: (dogs || []).filter(Boolean).length > 0, paseo1: ps.some(p => p.status === "completado"), cobro1: cobro, cli5: cl.length >= 5, dias1: (dogs || []).some(d => d && gruposReales(d).some(g => g && (g.schedule || []).length)), precio1: (dogs || []).some(d => d && gruposReales(d).some(g => g && (g.schedule || []).length && !grpSinPrecio(g))) });
+    const ok = Object.assign(Object.assign({ bienv: !!onboardingDone || cl.length > 0 }, Object.fromEntries(PASOS_BV.map(k => [k, Array.isArray(bv) && bv.includes(k)]))), { cli1: cl.length > 0, cli2: cl.length >= 2, cli3: cl.length >= 3, perro1: (dogs || []).filter(Boolean).length > 0, paseo1: ps.some(p => p.status === "completado"), cobro1: cobro, cli5: cl.length >= 5, dias1: (dogs || []).some(d => d && gruposReales(d).some(g => g && (g.schedule || []).length)), precio1: (dogs || []).some(d => d && gruposReales(d).some(g => g && (g.schedule || []).length && !grpSinPrecio(g))) });
     return PASOS_APP.map(x => x[0]).filter(k => ok[k]);
 }
 // pasosPorMandar: st = lo guardado en pc_pasos ({base,env}); la primera vez que se mira, lo ya hecho
@@ -7873,6 +7873,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-25d", fecha: "25/12/2026", items: [{ t: "❓ Ayuda en cada pantalla", d: "Arriba, al lado de tu cuenta, hay un ❓ chico: lo tocás y te muestra para qué sirve cada botón de esa pantalla. En las ventanas está al lado de la ✕. Nunca se abre solo." }, { t: "👤 Cargar varios clientes de corrido", d: "Cuando terminás de cargar tu primer cliente, el ¡Listo! te ofrece \"Cargar otro\", hasta el tercero." }, { t: "🎓 El asistente de inicio, en 2 pasos", d: "En Aprender a usarla, \"Asistente de inicio\" y \"Crear tu primer cliente y perro\" abren Crear cliente: el cliente con su perro, y después qué días sale y cómo te paga." }, { t: "💵 Cobrar dice de dónde sale el total", d: "La ventana Cobrar aclara que el total se calcula desde los paseos y dónde cambiarlo si no es ese." }] },
     { ver: "2026-12-25c", fecha: "25/12/2026", items: [{ t: "🤖 Tu IA respeta la fecha al cambiar cómo paga", d: "Si le pedís a Tu IA que un perro pase a pagar de otra forma (o cambie el precio por paseo) desde una fecha, y ese perro todavía no tenía paseos hechos (por ejemplo, desde un aumento que dejaste agendado, o un cliente nuevo), ahora rige desde esa fecha. Antes podía arrancar antes." }, { t: "🤖 Tu IA cambia el precio aunque haya un aumento agendado", d: "Si ya habías agendado un aumento, Tu IA decía \"tiene más de un plan\" y no lo podía cambiar. Ahora lo cambia: el precio nuevo rige desde el día del aumento agendado (o desde la fecha que le digas, si es después). Hasta ese día sigue el precio de ahora." }, { t: "📱 Abierta dos veces: se usa en una sola", d: "Si tenés PaseoCan abierta dos veces (dos pestañas, o la app y Chrome), ahora se usa en una sola: la otra queda en pausa con \"Usar acá\". Antes, lo que cargabas en una se podía borrar al usar la otra." }, { t: "🏠 Aviso de estadías sin confirmar", d: "Si una estadía ya terminó y no tocaste \"Confirmar que vino\", aparece en Para tener en cuenta. Lo tocás y te lleva a esa estadía." }, { t: "👀 \"Ver\" te lleva a lo que tocaste", d: "Al tocar un recorrido, una estadía o una clase en la Agenda, la pantalla baja hasta su ficha (antes quedaba más abajo, fuera de la vista). Y al cambiar de pestaña con la barra de abajo, vuelve arriba." }, { t: "📝 El informe de ruta cuenta los días sin confirmar", d: "Los días que pasaron sin confirmar cuentan como hechos, como en el resto de la app. Antes el informe le podía decir al cliente \"Paseos: 0\"." }, { t: "🏠 Estadías con datos que no cierran", d: "Ya no deja guardar una estadía con precio negativo o que se va antes de llegar." }] },
     { ver: "2026-12-25b", fecha: "25/12/2026", items: [{ t: "💵 Los recargos se cobran una sola vez", d: "Con un pago parcial el recargo ya no se cuenta dos veces, y si cobrás todo no queda un resto en \"Te deben\"." }, { t: "📊 Cobrado suma bien al cobrar un recargo atrasado", d: "Si cobrás más tarde un recargo de una semana que tuvo una cancelación con descuento, Cobrado suma lo que entró." }, { t: "🧾 Los recargos viejos no vuelven como deuda", d: "Un recargo de antes del 25/12 que no se cobró queda como estaba (antes se perdía al pasar la semana). Desde ahora, un recargo sin cobrar sigue en lo atrasado." }, { t: "☁️ El aviso de la nube vuelve si lo cerraste", d: "Si se cerró tu sesión y sacaste el aviso, vuelve a los 3 días mientras no vuelvas a entrar." }, { t: "💾 Un backup con un dato roto ya no traba la app", d: "Si un backup (o lo guardado) tenía los días de un perro mal escritos, la app quedaba en \"Algo falló\". Ahora lo arregla sola al traerlo o al abrir." }, { t: "🤖 Tu IA pregunta por los paseos sin confirmar", d: "Si le pedís que anote que un cliente deja el servicio y quedaron paseos sin confirmar, ahora te pregunta si se hicieron antes de anotarlo (antes lo anotaba y la app no lo podía aplicar)." }] },
     { ver: "2026-12-25a", fecha: "25/12/2026", items: [{ t: "💵 El descuento o recargo de Cobros ya no se pierde", d: "Si le hacés un descuento o un recargo en Cobros y no termina de pagar esa semana, ahora sigue en lo atrasado. Antes, a la semana siguiente volvía al monto sin el descuento." }, { t: "🏠 La estadía sin pagar sigue en \"Te deben\"", d: "Una estadía sin pagar sigue en \"Te deben\" aunque no hayas tocado \"Confirmar que vino\"." }, { t: "💵 El descuento fijo del que paga por paseo se mantiene", d: "El cliente con descuento fijo que paga por paseo conserva el descuento si se atrasa." }, { t: "📊 Cobrado suma bien al cobrar una semana atrasada", d: "Si cobrás una semana atrasada que tuvo una cancelación con descuento, Cobrado y Stats suman lo que te pagaron." }, { t: "🎓 \"Te deben\" dice lo mismo en todos lados", d: "El aviso de deudas de la Agenda, la ficha de Cobros y \"Cobrar\" ahora cuentan también clases y estadías: dicen lo mismo que \"Te deben\". Al cobrar clases te ofrece lo que debe hoy y te muestra aparte lo que falta del paquete." }, { t: "☁️ Aviso si se cierra tu sesión de la nube", d: "Si se cierra tu sesión de la nube, ahora te avisa arriba: \"Se cerró tu sesión de la nube\". Tocás y volvés a entrar con tu mail." }, { t: "💾 Traer un backup pregunta antes y se puede deshacer", d: "Traer un backup ahora pregunta antes de reemplazar (te dice cuánto tenés y cuánto trae) y, si te equivocaste, podés deshacerlo." }, { t: "📅 La Agenda pasa sola al día de hoy", d: "Si dejás la app abierta de un día para el otro, la Agenda pasa sola al día de hoy." }, { t: "🎁 Novedades más cortas", d: "Arriba de la Agenda ves solo los títulos. Tocá \"Ver todas las novedades\" para leer cada una completa." }] },
@@ -13042,6 +13043,22 @@ function deshacerBaja(dogs, baja) {
 function seriesConSaldo(adiestramiento, mDogs, cid) {
     return (adiestramiento || []).map(ensureAdiestra).filter(a => a.estado !== "cancelada" && adiestraSaldo(a) > 0).filter(a => { const dog = (mDogs || []).find(d => d.id === a.dogId); return dog && dog.cid === cid; });
 }
+// cobrosRegistrados (25/12/2026, onboarding etapa 1): cuántos cobros anotó (aprox.: cada semana de un cliente con plata en sus
+// paseos, cada pago de una estadía y cada serie de clases con algo pagado). Solo para saber si es de los primeros (la ventana
+// Cobrar explica qué hace hasta el 3er cobro). Pura.
+function cobrosRegistrados({ paseos, mDogs, guarderias, adiestramiento }) {
+    const cid = {};
+    (mDogs || []).forEach(d => { if (d)
+        cid[d.id] = d.cid; });
+    const s = new Set();
+    (paseos || []).forEach(p => { if (p && (Number(p.pa) || 0) > 0)
+        s.add((cid[p.dogId] || p.dogId) + "|" + wkRange(p.fecha).from); });
+    let n = s.size;
+    (guarderias || []).forEach(e => { n += ((e && e.pagos) || []).filter(x => x && (Number(x.monto) || 0) > 0).length; });
+    (adiestramiento || []).forEach(a => { if (a && adiestraPagado(a) > 0)
+        n++; });
+    return n;
+}
 // 13/12/2026 (tanda plata 2): lo que Cobros le pasa al cuadro "Descuento o recargo", como funciones puras, así la ficha y
 // Tu IA usan exactamente lo mismo. estadiasQueDebeCli = las que muestra Cobros (BUG-072); estadiasAjusteCli = esas + las
 // que tocan el período aunque estén pagas; seriesAjusteCli = series con saldo o con descuento (la línea "Ya aplicado").
@@ -16571,6 +16588,10 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
             React.createElement("div", { id: "pc-ag-leyenda", style: { display: "flex", flexWrap: "wrap", justifyContent: "center", columnGap: 12, rowGap: 2, margin: "-6px 0 12px", fontSize: 11, color: C.mut } }, [["paseo", "Paseos", colTipo.paseo], ["estadia", "Estadías", colTipo.estadia], ["clase", "Clases", colTipo.clase], ["hecho", "ya hecho", "#4b5563"]].filter(([k]) => !svc || (k === "estadia" ? svc.est : k === "clase" ? svc.cla : true)).map(([k, l, c]) => (React.createElement("span", { key: k, className: "pc-ag-leyenda-item", "data-k": k, style: { display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" } },
                 React.createElement("span", { style: { width: 6, height: 6, borderRadius: "50%", background: c, flexShrink: 0 } }),
                 l)))),
+            pistaEmpezar && React.createElement("div", { id: "pc-ag-vacia", "data-k": "empezar", style: { fontSize: 14, color: C.mut, padding: "4px 0 12px", lineHeight: 1.45, textAlign: "center" } },
+                "Tocá ",
+                React.createElement("b", { style: { color: C.grn } }, "Empezar"),
+                " para cargar tu primer paseo."),
             (() => {
                 const cols = Math.min(normScale(cfg && cfg.textScale) >= 1.3 ? 2 : 4, 1 + (svc ? (svc.est ? 1 : 0) + (svc.cla ? 1 : 0) + (svc.ven ? 1 : 0) : 3));
                 // 23/12: el botón va a media pantalla: renglón corto. Si hay perros sin grupo, lo dice (ahí se suman); si no,
@@ -16629,10 +16650,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                     const boton = (id, t, fn) => React.createElement("button", { id: id, onClick: fn, style: Object.assign(Object.assign({}, BR("primario", false)), { marginTop: 8, padding: "9px 14px", fontSize: 13 }) }, t);
                     // 23/12 (diseño portada): mientras no tiene nada cargado, una línea que señala el flotante Empezar.
                     if (pistaEmpezar)
-                        return React.createElement("div", { id: "pc-ag-vacia", "data-k": "empezar", style: { fontSize: 14, color: C.mut, padding: "14px 0", lineHeight: 1.45, textAlign: "center" } },
-                            "Tocá ",
-                            React.createElement("b", { style: { color: C.grn } }, "Empezar"),
-                            " para cargar tu primer paseo.");
+                        return React.createElement("div", { style: { fontSize: 13, color: C.mut, padding: "6px 0" } }, "No hay nada cargado este día."); // la pista ya está arriba
                     if (sinCli && onAddCliente)
                         return React.createElement("div", { id: "pc-ag-vacia", "data-k": "sincli", style: { fontSize: 13, color: C.mut, padding: "6px 0", lineHeight: 1.45 } },
                             "Todavía no cargaste clientes. Empezá por uno con su perro: qué días sale y cuánto te paga. Ahí la Agenda se arma sola.",
@@ -19871,6 +19889,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                 React.createElement("div", { id: "pc-pago-sheet", "data-guia": "cobrarTodo", style: { margin: "auto", background: C.card, borderRadius: 20, padding: 20, maxWidth: 360, width: "100%", border: `1px solid ${C.bdr}` } },
                     React.createElement("div", { style: { fontWeight: 800, fontSize: 18, color: C.txt, textAlign: "center" } }, "Cobrar a " + sh.cl.name),
                     React.createElement("div", { style: { fontSize: 13, color: C.mut, textAlign: "center", marginTop: 4, marginBottom: 14 } }, "Te debe " + $(tope) + (sh.fin > 0 ? (" · esta " + (modoPeriodo === "mes" ? "mes " : "semana ") + $(sh.fin)) : "") + " · atrasado " + $(sh.hist)),
+                    React.createElement(CobrarAyuda, { primeros: cobrosRegistrados({ paseos, mDogs, guarderias, adiestramiento }) < 3 }),
                     React.createElement("div", { style: { fontSize: 12, fontWeight: 800, color: C.mut, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 6 } }, "¿Cuánto te pagó?"),
                     ops.map(o => {
                         const on = sh.opcion === o.id;
@@ -19902,7 +19921,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                     React.createElement("div", { style: { fontSize: 13, color: C.mut, textAlign: "center", marginBottom: 16 } }, "Calculado: " + $(confPay.amount)),
                     React.createElement("label", { style: LBL }, "Total a cobrar"),
                     React.createElement("div", { style: Object.assign(Object.assign({}, INP), { fontSize: 20, fontWeight: 800, textAlign: "right", color: C.txt, borderStyle: "dashed", marginBottom: 6 }) }, $(totalReal)),
-                    React.createElement("div", { style: { fontSize: 12, color: C.mut, marginBottom: 14, lineHeight: 1.5 } }, "Se calcula desde los paseos. Para corregirlo, usá el ajuste de la ficha."),
+                    React.createElement(CobrarAyuda, { primeros: cobrosRegistrados({ paseos, mDogs, guarderias, adiestramiento }) < 3 }),
                     !parcialOpen ? (React.createElement("button", { onClick: () => setConfPay(p => (Object.assign(Object.assign({}, p), { parcialOpen: true, parcial: undefined }))), style: { width: "100%", background: "transparent", border: `1px dashed ${C.bdr}`, borderRadius: 10, padding: "11px", color: C.blu, fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: 6 } }, "Pago parcial")) : (React.createElement("div", { style: { background: "#14241a", border: `1.5px solid ${C.grn}55`, borderRadius: 14, padding: 14, marginBottom: 10 } },
                         React.createElement("label", { style: Object.assign(Object.assign({}, LBL), { marginBottom: 8 }) }, "Cobras ahora"),
                         React.createElement("input", { type: "number", inputMode: "numeric", autoFocus: true, value: confPay.parcial !== undefined ? confPay.parcial : "", placeholder: "0", onChange: e => setConfPay(p => (Object.assign(Object.assign({}, p), { parcial: e.target.value === "" ? undefined : numInt(e.target.value) }))), style: Object.assign(Object.assign({}, INP), { background: C.bg, fontSize: 22, fontWeight: 800, textAlign: "right", color: C.grn }) }))),
@@ -23684,10 +23703,10 @@ const GUIAS = {
             [{ sel: "#pc-ag-editar-ruta" }, "✏️ Editar", "cambiás el orden y los minutos de una casa a otra."],
             [{ txt: /^Mapa$/ }, "Mapa", "abre Google Maps con todo el recorrido."],
             [{ txt: /Avisar$/ }, "📢 Avisar", "un WhatsApp a todos los dueños del grupo, por ejemplo \"hoy salimos más tarde\"."],
-            [{ txt: /^WhatsApp$/ }, "WhatsApp", "le escribís al dueño de ese perro."],
+            [{ txt: /^WhatsApp$/ }, "WhatsApp", "le escribís al dueño de ese perro.", { opc: true }],
             [{ txt: /^⋯$/ }, "⋯ de cada perro", "cancelar o mover ese paseo (lluvia, feriado, canceló el dueño), ver su dirección o abrir su ficha."],
             [{ sel: ".pc-ag-vista", txt: /^Informe$/ }, "Informe", "km y horas de la salida."],
-            [{ sel: "#pc-ag-completar" }, "✓ Completar paseo", "al volver, marcás que salieron. Eso es lo que después se cobra."]
+            [{ sel: "#pc-ag-completar" }, "✓ Completar paseo", "al volver, marcás que salieron. Si te olvidás, al otro día cuentan como hechos y la app te avisa."]
         ] },
     grupos: { ic: "🧭", tit: "Grupos", que: "Tus grupos: los perros que sacás juntos a la misma hora.", items: [
             [{ txt: /^\+ Nuevo grupo$/ }, "+ Nuevo grupo", "abre Armar recorrido para el grupo nuevo: nombre, hora y puntos."],
@@ -23698,27 +23717,27 @@ const GUIAS = {
     clientes: { ic: "🐾", tit: "Clientes", que: "Todos tus clientes con sus perros.", items: [
             [{ txt: /^\+ Añadir$/ }, "+ Añadir", "un cliente nuevo con su perro. También podés traer varios de tus contactos a la vez."],
             [{ sel: ".pc-cliente-fila" }, "Tocá un cliente", "abrís su ficha."],
-            [{ txt: /^💰 Deben/ }, "💰 Deben", "te muestra solo los que te deben."],
-            [{ sel: "#pc-cli-grupo" }, "Grupo", "filtrás por grupo."],
+            [{ txt: /^💰 Deben/ }, "💰 Deben", "te muestra solo los que te deben.", { opc: true }],
+            [{ sel: "#pc-cli-grupo" }, "Grupo", "filtrás por grupo.", { opc: true }],
             [{ sel: '.pc-cli-modo[data-k="wa"]' }, "💬 WhatsApp (arriba)", "los mensajes armados para mandar, por cliente o el mismo mensaje a varios."],
             [{ sel: "#pc-cli-completar" }, "📋 Completar datos", "lo que les falta cargar, como otro contacto o la veterinaria."]
         ] },
     cliente: { ic: "👤", tit: "Ficha del cliente", que: "Todo de ese cliente. Contacto, perros y plata.", items: [
-            [{ txt: /^💬 WhatsApp$/ }, "💬 WhatsApp · 📞 Llamar · 🗺️ Cómo llegar", "le escribís, lo llamás o vas a su casa."],
+            [{ txt: /^💬 WhatsApp$/ }, "💬 WhatsApp · 📞 Llamar · 🗺️ Cómo llegar", "le escribís, lo llamás o vas a su casa.", { opc: true }],
             [{ sel: "#pc-ficha-recordame" }, "⏰ Recordame", "algo de este cliente para un día."],
             [{ sel: "#pc-ficha-pedir-datos" }, "📋 Solicitar datos", "le mandás un WhatsApp pidiéndole lo que falta."],
             [{ txt: /^\+ Perro$/ }, "+ Perro", "otro perro del mismo cliente."],
             [{ sel: ".pc-perro-editar" }, "✏️ Editar (en el perro)", "días fijos, precio, grupo, vacunas, comida."],
             [{ txt: /Cobrar$/ }, "💰 Cobrar", "cuando te paga."],
-            [{ txt: /Recordarle$/ }, "💬 Recordarle", "un WhatsApp amable con lo que debe."],
+            [{ txt: /Recordarle$/ }, "💬 Recordarle", "un WhatsApp amable con lo que debe.", { opc: true }],
             [{ sel: "#pc-editar-cliente" }, "✏️ Editar (arriba)", "nombre, teléfono, dirección y descuento."]
         ] },
     perro: { ic: "🐶", tit: "Ficha del perro", que: "Cómo sale ese perro y cuánto paga. Se guarda con \"Guardar\".", items: [
             [{ sel: "#pc-ep-paseos .pc-ficha-sec-tit" }, "🐾 Paseos", "los días fijos, si es grupal o individual y en qué grupo va (o distinto según el día). También el precio y cómo te paga: por semana, por mes o por paseo, al principio o al final."],
-            [{ txt: /Agregar otro paseo/ }, "+ Agregar otro paseo", "si algunos días sale con otro precio, o sale dos veces por día con otro grupo."],
+            [{ sel: "#pc-ep-mas-plan", txt: /Agregar otro paseo/ }, "+ Agregar otro paseo", "si algunos días sale con otro precio, o sale dos veces por día con otro grupo.", { opc: true }],
             [{ sel: "#pc-ep-cuidados .pc-ficha-sec-tit" }, "🦴 Comida y remedios", "qué come y qué toma, con horarios."],
             [{ sel: "#pc-ep-vacunas .pc-ficha-sec-tit" }, "💉 Vacunas", "cuándo le toca cada una. La app te avisa antes."],
-            [{ sel: "#pc-ep-ausencias-ir" }, "🌴 Ausencia / vacaciones", "abre la ventana de ausencias del cliente (también está en su ficha)."],
+            [{ sel: "#pc-ep-ausencias-ir" }, "🌴 Ausencia / vacaciones", "abre la ventana de ausencias del cliente (también está en su ficha).", { opc: true }],
             [{ sel: "#pc-baja-perro-abrir" }, "👋 Deja el servicio", "deja de salir desde una fecha, sin perder lo que debe."]
         ] },
     cobros: { ic: "💰", tit: "Cobros", que: "Quién te debe, cuánto y de qué semana o mes.", items: [
@@ -23785,7 +23804,7 @@ const GUIAS = {
             [{ sel: "label", txt: /^¿Cuántas veces\?$/i }, "¿Cuántas veces?", "una vez, o todas las semanas (por ejemplo, los fines de semana)."],
             [{ sel: "label", txt: /^(Entra|Llega)$/i }, "Entra / Sale", "el día y la hora de llegada y de salida."],
             [{ sel: "label", txt: /^Precio/i }, "Precio", "lo que cobrás. Si no cobrás, poné 0."],
-            [{ sel: "#pc-ya-pago" }, "¿Ya te pagó?", "todo, una seña o todavía no. Lo que falte aparece en Cobros."]
+            [{ sel: "#pc-ya-pago" }, "¿Ya te pagó?", "todo, una seña o todavía no. Lo que falte aparece en Cobros.", { opc: true }]
         ] },
     clases: { form: true, ic: "🎓", tit: "Clases", que: "Una serie de clases: cuántas, desde cuándo, qué días y cuánto cobrás.", items: [
             [{ sel: "#pc-cuantas-clases" }, "Cuántas clases", "las de la serie (por ejemplo, 4 u 8)."],
@@ -23810,6 +23829,17 @@ const GUIAS = {
             [{ sel: "#pc-aus-form label", txt: /^Desde$/i }, "Desde / Hasta", "los días que no sale. Quedan como ausente en la Agenda."],
             [{ sel: ".pc-aus-cobro" }, "¿Le descontás algo?", "con Sí, descontar, elegís semana por semana (o mes por mes): todo, la mitad, nada u otro monto."],
             [{ sel: "#pc-aus-ok" }, "Crear ausencia", "el descuento queda hecho en Cobros."]
+        ] },
+    // 25/12/2026 (onboarding etapa 1): las dos ventanas de la carga de cliente nuevo.
+    crearCliente: { form: true, ic: "👤", tit: "Crear cliente", que: "Carga a tu cliente y su perro. Con los dos nombres alcanza.", items: [
+            [{ sel: "#pc-cc-tel" }, "Teléfono", "para mandarle WhatsApp desde la app.", { opc: true }],
+            [{ sel: "#pc-cc-dir" }, "Dirección", "para armar el recorrido.", { opc: true }]
+        ] },
+    sumarGrupo: { form: true, ic: "📅", tit: "Paso 2", que: "Dice qué días sale el perro y cómo te paga. Así la Agenda y los cobros se arman solos.", items: [
+            [{ sel: ".pc-sg-grupo" }, "Sale con", "el grupo con el que sale. El nombre y la hora los cambiás en Grupos."],
+            [{ sel: ".pc-sg-dia" }, "Días fijos", "los que sale todas las semanas."],
+            [{ sel: ".pc-sg-op" }, "Cómo te paga", "el monto de abajo cambia según lo que elijas: por paseo, por semana o por mes."],
+            [{ sel: "#pc-sg-monto" }, "Monto", "si no lo sabés, dejalo vacío."]
         ] }
 };
 function guiaVisible(e) { try {
@@ -23889,18 +23919,67 @@ function guiaLugarBoton(k) {
             return null;
         const r = v.getBoundingClientRect();
         const x = [...v.querySelectorAll("button")].find(b => guiaVisible(b) && (b.getAttribute("data-guia-x") || String(b.innerText || "").trim() === "✕") && b.getBoundingClientRect().top < r.top + 90);
+        // 25/12/2026: con letra grande (zoom en <html>) las medidas vienen agrandadas y el botón fijo también se agranda: se divide.
+        const z = guiaZoom();
         if (x) {
             const rx = x.getBoundingClientRect();
-            return { top: Math.round(rx.top + rx.height / 2 - 16), left: Math.round(rx.left - 42) };
+            return { top: Math.round((rx.top + rx.height / 2) / z - 16), left: Math.round(rx.left / z - 42) };
         }
-        return { top: Math.round(Math.max(6, r.top - 40)), left: Math.round(Math.max(6, r.left)) };
+        return { top: Math.round(Math.max(6, (r.top - 40 * z) / z)), left: Math.round(Math.max(6, r.left / z)) };
     }
     catch (e) {
         return null;
     }
 }
+function guiaZoom() { try {
+    return parseFloat(document.documentElement.style.zoom) || 1;
+}
+catch (e) {
+    return 1;
+} }
 // it[3].opc (05/12/2026): ese renglón solo si su botón está en lo que tenés abierto (una ventana cambia según el paso).
+// 25/12/2026 (onboarding etapa 1): el ❓ de la app real va en el encabezado; si una ventana tapa el encabezado (Grupos, la
+// ficha de un perro…), al lado de la ✕ de esa ventana (o arriba a la izquierda de ella). Las ventanas con ficha propia
+// (form) siguen con guiaLugarBoton.
+function guiaLugarReal(k) {
+    const pos = guiaLugarBoton(k);
+    if (pos || !k)
+        return pos;
+    try {
+        const h = document.getElementById("pc-hdr-nombre");
+        if (!h)
+            return null;
+        const r = h.getBoundingClientRect();
+        const enc = r.bottom > 0 ? document.elementFromPoint(Math.min(window.innerWidth - 4, r.right - 4), r.top + r.height / 2) : null;
+        if (!enc || enc.closest("#pc-header"))
+            return null;
+        const vs = guiaVentanas();
+        const v = vs[vs.length - 1] || enc.closest('[style*="position: fixed"]');
+        if (!v)
+            return null;
+        const rv = v.getBoundingClientRect();
+        const x = [...v.querySelectorAll("button")].find(b => guiaVisible(b) && (b.getAttribute("data-guia-x") || String(b.innerText || "").trim() === "✕") && b.getBoundingClientRect().top < Math.max(rv.top, 0) + 90);
+        const z = guiaZoom();
+        if (x) {
+            const rx = x.getBoundingClientRect();
+            return { top: Math.round((rx.top + rx.height / 2) / z - 16), left: Math.round(rx.left / z - 42) };
+        }
+        return { top: Math.round(Math.max(6, rv.top / z + 6)), left: Math.round(Math.max(6, rv.left / z + 6)) };
+    }
+    catch (e) {
+        return null;
+    }
+}
 function guiaItems(g) { return !g ? [] : g.items.filter(it => !(it[3] && it[3].opc) || guiaBuscar(it[0])); }
+// CobrarAyuda (25/12/2026, onboarding etapa 1): lo mismo en las dos ventanas de Cobrar (la de una semana y la de
+// "¿Cuánto te pagó?" con atrasado). Qué hace, solo en los primeros 3 cobros; y de dónde sale el total, siempre. Si al
+// cerrar queda a la vista el "＋ Descuento o recargo" de la ficha, dice "Cerrá y tocá…"; si no, dónde está.
+function CobrarAyuda({ primeros }) {
+    const aLaVista = typeof document !== "undefined" && !!document.getElementById("pc-ajuste-abrir");
+    return (React.createElement(React.Fragment, null,
+        primeros && React.createElement("div", { id: "pc-cobrar-que", style: { fontSize: 12.5, color: C.txt, marginBottom: 6, lineHeight: 1.5 } }, "Se anota que te pagó. La app no le cobra a tu cliente."),
+        React.createElement("div", { id: "pc-cobrar-total", style: { fontSize: 12, color: C.mut, marginBottom: 14, lineHeight: 1.5 } }, aLaVista ? "Se calcula desde los paseos. ¿El total no es ese? Cerrá y tocá + Descuento o recargo." : "Se calcula desde los paseos. ¿El total no es ese? En la ficha del cliente, + Descuento o recargo.")));
+}
 function GuiaComoEmpiezo({ k, onClose }) {
     const g0 = GUIAS[k];
     const [g] = useState(() => g0 ? Object.assign(Object.assign({}, g0), { items: guiaItems(g0) }) : null);
@@ -24104,7 +24183,9 @@ function esVentana(el) { try {
     }
 }
 catch (e) { } return false; }
-function GuiaResalte({ items, onCerrar, accion, onAccion, onVisto, capa }) {
+// 25/12/2026 (onboarding etapa 1): accion2/onAccion2 = un segundo botón opcional (el principal, verde); con él, "accion" pasa a
+// verse como secundario. Sin accion2 todo queda como antes.
+function GuiaResalte({ items, onCerrar, accion, onAccion, accion2, onAccion2, onVisto, capa }) {
     const [r, setR] = useState(null);
     const centrados = useRef({});
     const clave = (items || []).map(x => x.sel).join("|");
@@ -24243,7 +24324,10 @@ function GuiaResalte({ items, onCerrar, accion, onAccion, onVisto, capa }) {
             React.createElement("span", { style: { fontSize: 17, flexShrink: 0 } }, accion ? "🎉" : "👉"),
             React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                 React.createElement("div", { id: "pc-guia-texto", style: { fontSize: 14, fontWeight: 700, lineHeight: 1.4 } }, soloBurbuja && it.textoFuera ? it.textoFuera : it.texto),
-                accion && React.createElement("button", { id: "pc-guia-accion", onClick: onAccion, style: { marginTop: 8, background: "#16a34a", color: "#fff", border: "none", borderRadius: 10, padding: "8px 14px", fontWeight: 800, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" } }, accion)),
+                accion && !accion2 && React.createElement("button", { id: "pc-guia-accion", onClick: onAccion, style: { marginTop: 8, background: "#16a34a", color: "#fff", border: "none", borderRadius: 10, padding: "8px 14px", fontWeight: 800, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" } }, accion),
+                accion2 && React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 } },
+                    React.createElement("button", { id: "pc-guia-accion2", onClick: onAccion2, style: { background: "#16a34a", color: "#fff", border: "none", borderRadius: 10, padding: "8px 14px", fontWeight: 800, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" } }, accion2),
+                    accion && React.createElement("button", { id: "pc-guia-accion", onClick: onAccion, style: { background: "transparent", color: "#1c1917", border: "1px solid #a8a29e", borderRadius: 10, padding: "8px 14px", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" } }, accion))),
             onCerrar && React.createElement("button", { id: "pc-guia-x", "aria-label": "Cerrar guía", title: "Cerrar guía", onClick: onCerrar, style: { background: "transparent", border: "none", color: "#57534e", fontSize: 16, cursor: "pointer", padding: "0 2px", flexShrink: 0, lineHeight: 1 } }, "✕"))));
 }
 // CrearClienteRapido: "Crear cliente" de la Agenda. Cliente, perro, teléfono y dirección; obligatorios solo cliente y
@@ -24263,7 +24347,7 @@ function CrearClienteRapido({ onGuardar, onCerrar, cliente }) {
             lab,
             opc && React.createElement("span", { style: { fontWeight: 400, color: C.mut, textTransform: "none", letterSpacing: 0 } }, " (opcional)")),
         React.createElement("input", Object.assign({ id: id, value: f[k], onChange: e => set(k, e.target.value), placeholder: ph, autoComplete: "off" }, (extra || {}), { style: Object.assign(Object.assign({}, INP), { fontSize: 16 }) }))));
-    return (React.createElement(Modal, { onClose: onCerrar, title: "Crear cliente" },
+    return (React.createElement(Modal, { guia: "crearCliente", onClose: onCerrar, title: "Crear cliente" },
         React.createElement("div", { id: "pc-crear-cli" },
             React.createElement("div", { style: { fontSize: 13, color: C.mut, lineHeight: 1.45 } }, "Paso 1 de 2: el cliente y su perro. Después, qué días sale y cuánto te paga."),
             de ? React.createElement("div", { id: "pc-cc-de", style: { marginTop: 12, padding: "10px 12px", borderRadius: 10, background: C.cl, border: `1px solid ${C.bdr}`, display: "flex", alignItems: "center", gap: 8 } },
@@ -24301,7 +24385,7 @@ function SumarAGrupo({ dog, cliente, gg, dogs, cfg, T, onGuardar, onCancelar, gi
         return;
     } const fa = onGuardar && onGuardar(f); if (fa)
         setAviso(fa); };
-    return (React.createElement("div", { id: "pc-sg", "data-dog": dog && dog.id, style: { padding: 12, borderRadius: 12, border: `1px solid ${C.grn}66`, background: C.bg, marginBottom: 14 } },
+    return (React.createElement("div", { id: "pc-sg", "data-guia": "sumarGrupo", "data-dog": dog && dog.id, style: { padding: 12, borderRadius: 12, border: `1px solid ${C.grn}66`, background: C.bg, marginBottom: 14 } },
         React.createElement("div", { style: { fontWeight: 800, fontSize: 16, color: C.txt, lineHeight: 1.3 } }, titulo || ("¿Qué días sale " + nom + " y cuánto te paga?")),
         cliente && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, "De " + cliente.name),
         React.createElement("label", { style: Object.assign(Object.assign({}, LBL), { marginTop: 12 }) }, "Sale con"),
@@ -24364,7 +24448,7 @@ function Onboarding({ onEntrar, onYaUso, onPaso, onEjemplo }) {
             React.createElement("div", { id: "pc-onb-pie", style: { padding: "8px 0 20px", marginBottom: "auto" } },
                 React.createElement("button", { id: "pc-onb-empezar", onClick: () => { paso("bv0"); onEntrar && onEntrar(); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 17, padding: "14px 20px" }) }, "Entrar"),
                 onEjemplo && React.createElement("button", { id: "pc-onb-ejemplo", onClick: () => { paso("ej"); onEjemplo(); }, style: { display: "block", margin: "6px auto 0", background: "transparent", border: "none", color: "#93c5fd", fontSize: 14, fontWeight: 700, cursor: "pointer", padding: "8px 4px", fontFamily: "inherit", textDecoration: "underline" } }, "👀 Ver con clientes de ejemplo"),
-                React.createElement("div", { id: "pc-onb-candado", style: { fontSize: 12, color: "#a5f3fc", textAlign: "center", marginTop: 4, lineHeight: 1.35 } }, "🔒 Tus clientes quedan solo en tu celular. La nube es opcional."),
+                React.createElement("div", { id: "pc-onb-candado", style: { fontSize: 12, color: "#a5f3fc", textAlign: "center", marginTop: 4, lineHeight: 1.35 } }, "🔒 Sin cuenta ni contraseña. Tus clientes quedan solo en tu celular. La nube es opcional."),
                 React.createElement("div", { style: { textAlign: "center" } },
                     React.createElement("a", { id: "pc-onb-acerca", href: "https://paseocan.com.ar/acerca", style: { color: C.mut, fontSize: 12.5, padding: "6px 0", display: "inline-block", textDecoration: "underline" } }, "¿Qué es PaseoCan?"))))));
 }
@@ -24494,7 +24578,7 @@ function menuSecciones(o) {
     ];
 }
 const TUTOS_MENU = [
-    ["Para empezar", [["asistente", "🐕", "Asistente de inicio", "Tu primer cliente y perro en 4 pasos"], ["ruta", "👥", "Crear tu primer grupo", "Un grupo con su horario"], ["cliente", "🐶", "Crear tu primer cliente y perro", "Y ubicarlo en un grupo"]]],
+    ["Para empezar", [["asistente", "🐕", "Asistente de inicio", "Tu primer cliente y perro en 2 pasos"], ["ruta", "👥", "Crear tu primer grupo", "Un grupo con su horario"], ["cliente", "🐶", "Crear tu primer cliente y perro", "Y ubicarlo en un grupo"]]],
     ["Las pantallas", [["agenda", "📅", "Agenda", "Tu día, el paseo, completar y cancelar"], ["clientes", "👤", "Clientes", "Lista, ficha, perros e informes"], ["cobros", "💰", "Cobros", "Quién te debe y cómo cobrar"], ["stats", "📊", "Stats", "Tu plata y tu trabajo en números"]]],
     ["Cosas puntuales", [["editar", "✏️", "Editar el grupo", "Orden, minutos, plaza y salida"], ["estadias", "🏠", "Estadías", "Cargar, confirmar, comida y remedios, cobrar"], ["adiestramiento", "🎓", "Clases", "Cargar, dictar, progreso y cobrar"], ["ventas", "🛍️", "Ventas", "Artículos y ventas que suman a tus ingresos"]]],
 ];
@@ -30653,24 +30737,35 @@ function App() {
     const [guiaCE, setGuiaCE] = useState(null);
     // Cómo empiezo en el ejemplo. 23/12/2026 (diseño de la demo 21/12, punto 1): ya NO se abre sola en cada pantalla (tapaba
     // media pantalla a 1 s y se comía el primer toque): queda solo en el botón ❓. Las vistas siguen en cfg.demo.guias.
+    // 25/12/2026 (onboarding etapa 1): el ❓ también en la app real (antes solo en el ejemplo). Nunca se abre solo.
     const abrirGuia = k => { if (!k)
-        return; marcarBv("ejAyuda"); setGuiaCE(k); setCfg(c => c && c.demo ? Object.assign(Object.assign({}, c), { demo: Object.assign(Object.assign({}, c.demo), { guias: [...new Set([...((c.demo.guias) || []), k])] }) }) : c); };
+        return; if (!enDemo) {
+        marcarBv("ayApp");
+        setGuiaCE(k);
+        return;
+    } marcarBv("ejAyuda"); setGuiaCE(k); setCfg(c => c && c.demo ? Object.assign(Object.assign({}, c), { demo: Object.assign(Object.assign({}, c.demo), { guias: [...new Set([...((c.demo.guias) || []), k])] }) }) : c); };
     // 05/12/2026: el botón habla de lo que está abierto (pantalla o ventana con guía); si no hay guía para eso, no aparece.
     const [guiaAqui, setGuiaAqui] = useState(null);
+    // App real: en las pestañas va en el encabezado (al lado de la cuenta); en una ventana con ficha, al lado de su ✕. Mientras
+    // hay una guía abierta (GuiaResalte) no se muestra: un solo aviso por vez.
     useEffect(() => {
-        if (!enDemo || guiaCE) {
+        if (!(enDemo || onboardingDone) || guiaCE) {
             setGuiaAqui(null);
             return undefined;
         }
         const mirar = () => {
+            if (!enDemo && document.getElementById("pc-guia-resalte")) {
+                setGuiaAqui(null);
+                return;
+            }
             const k = guiaPantalla(tab);
-            const pos = guiaLugarBoton(k);
+            const pos = enDemo ? guiaLugarBoton(k) : guiaLugarReal(k);
             setGuiaAqui(a => (a && k && a.k === k && JSON.stringify(a.pos) === JSON.stringify(pos)) ? a : (k ? { k, pos } : null));
         };
         mirar();
         const t = setInterval(mirar, 500);
         return () => clearInterval(t);
-    }, [enDemo, guiaCE, tab]);
+    }, [enDemo, guiaCE, tab, onboardingDone]);
     useEffect(() => { DEMO.on = enDemo; DEMO.ver = u => setDemoWa(u); return () => { DEMO.ver = null; }; }, [enDemo]);
     // RECORRIDO DEL EJEMPLO (23/12/2026, diseño 21/12): 3 burbujas sobre los botones de verdad (GuiaResalte) y un cartel al final.
     // cfg.demo.tour: undefined/"grupo" → "deben" → "wa" → "fin" (cartel) → "hecho". Se cierra con la ✕ en cualquier momento.
@@ -30739,6 +30834,11 @@ function App() {
     const cerrarGuiaEmp = () => { marcarBv("eCierra"); setEmpezar({ cerrada: true }); };
     const terminarEmp = () => { setEmpezar(null); if (!primeros)
         setPrimeros({ inicio: T, cerrado: false }); };
+    // 25/12/2026 (onboarding etapa 1, aprobada por Matías): "Cargar otro" en el ¡Listo!: termina la guía igual que Entendido y
+    // abre Crear cliente en cero. {otro:true} hace que al sumar ese perro al grupo vuelva el ¡Listo! (hasta 3 clientes).
+    const cargarOtro = () => { marcarBv("eOtro"); terminarEmp(); setEmpezar({ otro: true }); setCrearCli(true); };
+    const nCliActivos = (clients || []).filter(c => c && !c.archivado && !c.baja).length;
+    const listoOtro = nCliActivos < 3;
     // Revisión 23/12: Primeros pasos arranca cuando tiene su primer paseo, por la guía (al cerrar el ¡Listo!) o por cualquier
     // otro camino (Cargar paseo, la ficha, + Añadir): cuando el flotante deja de hacer falta. Antes solo la guía lo arrancaba.
     const empVisAnt = useRef(empezarVis);
@@ -30771,7 +30871,9 @@ function App() {
     // Auditoría 09/11 (#3, #7): con Primeros pasos a la vista, el aviso de servicios ("Nuevo:", pensado para
     // usuarios viejos) y el de backup no se muestran: ya son pasos de la lista.
     const ppVisible = mostrarPrimeros(primeros, pasosPP, cfg && cfg.avisosCerrados);
-    const avisoBk = avisoBackup(copia.fecha, backupPospuesto, T, (clients || []).length > 0 || (paseos || []).length > 0);
+    // 25/12/2026 (onboarding etapa 1): sin ningún cliente no hay nada que guardar: ni el aviso ni el renglón del Menú.
+    const hayClientes = (clients || []).some(c => c);
+    const avisoBk = avisoBackup(copia.fecha, backupPospuesto, T, hayClientes);
     const avisosApp = avisosDeLaApp({ sinUso: sinUsoA, servicios: !!(cfg && !cfg.servicios && !cfg.avisoServicios) && !primeros, svcOferta: svcOfVis, backup: (!enDemo && avisoBk.mostrar && !ppVisible && guardarAvisoVisible(cfg, T)) ? avisoBk : null, shareMsg, primeros: null,
         // BUG-162 (25/12/2026): la firma cambia con cada vencimiento y cada 3 días: cerrado con la ✕, vuelve si sigue sin guardar.
         nubeVencida: (!enDemo && nubeEsLink && nube && !nube.ses && nube.vencida) ? { en: nube.vencidaEn || 0, tramo: Math.floor((Date.now() - (nube.vencidaEn || 0)) / (3 * 86400000)) } : null,
@@ -30906,7 +31008,8 @@ function App() {
                 enDemo && !guiaCE && guiaAqui && (guiaAqui.pos ?
                     React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, "aria-label": "Cómo se usa", title: "Cómo se usa", onClick: () => abrirGuia(guiaAqui.k), style: { position: "fixed", top: guiaAqui.pos.top, left: guiaAqui.pos.left, zIndex: 420, width: 32, height: 32, borderRadius: "50%", background: "#fefce8", color: "#1c1917", border: "1px solid #ca8a04", fontWeight: 900, fontSize: 15, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 2px 10px rgba(0,0,0,.45)", padding: 0, lineHeight: 1 } }, "❓")
                     : React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, onClick: () => abrirGuia(guiaAqui.k), "aria-label": "Cómo se usa esta pantalla", title: "Cómo se usa esta pantalla", style: { position: "fixed", left: 10, bottom: 74, zIndex: 250, width: 40, height: 40, background: "#fefce8", color: "#1c1917", border: "1px solid #ca8a04", borderRadius: "50%", padding: 0, fontWeight: 900, fontSize: 18, lineHeight: 1, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 14px rgba(0,0,0,.45)" } }, "❓")),
-                enDemo && guiaCE && React.createElement(GuiaComoEmpiezo, { k: guiaCE, onClose: () => setGuiaCE(null) }),
+                !enDemo && !guiaCE && guiaAqui && guiaAqui.pos && React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, "aria-label": "Cómo se usa", title: "Cómo se usa", onClick: () => abrirGuia(guiaAqui.k), style: { position: "fixed", top: guiaAqui.pos.top, left: guiaAqui.pos.left, zIndex: 420, width: 32, height: 32, borderRadius: "50%", background: C.cl, color: C.mut, border: `1px solid ${C.bdr}`, fontWeight: 900, fontSize: 15, cursor: "pointer", fontFamily: "inherit", padding: 0, lineHeight: 1 } }, "?"),
+                guiaCE && React.createElement(GuiaComoEmpiezo, { k: guiaCE, onClose: () => setGuiaCE(null) }),
                 enDemo && !guiaCE && !demoSalir && !demoWa && !waPrev && ejTour === "grupo" && tab === "agenda" && React.createElement(GuiaResalte, { key: "ej-grupo", items: [
                         { sel: '#pc-ag-hoy .pc-ag-item[data-key^="g:"]', alTocar: true, texto: "Estos son los perros que sacás hoy. Tocá el grupo y ves la ruta.", textoFuera: "Estos son los perros que sacás hoy: tocá el grupo en la Agenda y ves la ruta." },
                         { sel: "#pc-ag-semana", quieto: true, texto: "Hoy no hay paseos en el ejemplo: tocá un día de lunes a viernes.", textoFuera: "Hoy no hay paseos en el ejemplo: elegí arriba un día de lunes a viernes." }
@@ -30943,9 +31046,10 @@ function App() {
                     return React.createElement(GuiaResalte, { key: "pp-" + guiaPP, items: items, capa: 310, onCerrar: () => setGuiaPP(null) });
                 })(),
                 listoEmp && tab === "agenda" && React.createElement(GuiaResalte, { key: "emp-listo", items: [
-                        { sel: '#pc-ag-hoy .pc-ag-item[data-key="g:' + (listoEmp.gid || "") + '"]', alTocar: true, texto: textoListoEmpezar(listoEmp.nombre, listoEmp.fecha, T), textoFuera: textoListoEmpezar(listoEmp.nombre, listoEmp.fecha, T) + " Lo ves en la Agenda de ese día." }
-                    ], accion: "Entendido", onAccion: terminarEmp, onCerrar: terminarEmp, onVisto: () => marcarBv("eAg") }),
-                crearCli && React.createElement(CrearClienteRapido, { cliente: pasoEmp && pasoEmp.cid ? (clients || []).find(c => c && c.id === pasoEmp.cid) || null : null, onCerrar: () => setCrearCli(false), onGuardar: (x, de) => {
+                        { sel: '#pc-ag-hoy .pc-ag-item[data-key="g:' + (listoEmp.gid || "") + '"]', alTocar: true, texto: textoListoEmpezar(listoEmp.nombre, listoEmp.fecha, T) + (listoOtro ? " ¿Cargamos otro cliente?" : ""), textoFuera: textoListoEmpezar(listoEmp.nombre, listoEmp.fecha, T) + " Lo ves en la Agenda de ese día." + (listoOtro ? " ¿Cargamos otro cliente?" : "") }
+                    ], accion: "Entendido", onAccion: terminarEmp, accion2: listoOtro ? "Cargar otro" : null, onAccion2: cargarOtro, onCerrar: terminarEmp, onVisto: () => marcarBv("eAg") }),
+                crearCli && React.createElement(CrearClienteRapido, { cliente: pasoEmp && pasoEmp.cid ? (clients || []).find(c => c && c.id === pasoEmp.cid) || null : null, onCerrar: () => { setCrearCli(false); if (empezar && empezar.otro)
+                        setEmpezar(null); }, onGuardar: (x, de) => {
                         const r = crearClienteRapido(x, { T, nColor: (dogs || []).length, cliente: de });
                         if (r.falta)
                             return r.falta;
@@ -31039,6 +31143,7 @@ function App() {
                             React.createElement("div", { style: { width: 22, height: 2, background: C.txt, borderRadius: 2 } }),
                             React.createElement("div", { style: { width: 16, height: 2, background: C.txt, borderRadius: 2 } })),
                         React.createElement("div", { id: "pc-hdr-nombre", style: { fontSize: (anchoV / normScale(cfg && cfg.textScale)) < 230 ? 17 : 22, fontWeight: 800, color: C.txt, minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cfg.negocio || "PaseoCan"),
+                        !enDemo && !guiaCE && guiaAqui && !guiaAqui.pos && React.createElement("button", { id: "pc-guia-abrir", className: "pc-guia", "data-k": guiaAqui.k, onClick: () => abrirGuia(guiaAqui.k), "aria-label": "Cómo se usa esta pantalla", title: "Cómo se usa esta pantalla", style: { width: 32, height: 32, borderRadius: "50%", background: "transparent", color: C.mut, border: `1px solid ${C.bdr}`, fontWeight: 900, fontSize: 15, cursor: "pointer", fontFamily: "inherit", padding: 0, lineHeight: 1, flexShrink: 0 } }, "?"),
                         (nubeEsLink || nPend > 0) && (() => {
                             const con = !!(nubeEsLink && nube && nube.ses);
                             const ic = nubeIcono(nubeEstado, nube && nube.ultSubida, Date.now(), nube && nube.email);
@@ -31198,7 +31303,7 @@ function App() {
                         else if (((cfg && cfg.recordatorios) || []).length)
                             setRecLista(true);
                         else
-                            setRecForm({}); }, sugerencia: sugPick, onSugCompletar: sugCompletar, onAtajo: irAtajo, onCapturarAtajo: i => { setCapturaAtajo(i); }, abrirForm: agendaForm, onAbrirFormUsado: () => setAgendaForm(null), onPantalla: x => avisaPantalla("agenda", x), abrirAtajos: abrirAtajos, onAbrirAtajosUsado: () => setAbrirAtajos(false), svc: svc, avisosApp: avisosApp, avisosBase: avisosBaseVis, sinPlanEnPasos: ppPideDias, onCrearCliente: () => setCrearCli(true), pistaEmpezar: empezarVis, perroGuia: pasoEmp && pasoEmp.dogId, onSumadoAGrupo: ({ dog, fecha }) => { if (empezarVis || (empezar && empezar.activa)) {
+                            setRecForm({}); }, sugerencia: sugPick, onSugCompletar: sugCompletar, onAtajo: irAtajo, onCapturarAtajo: i => { setCapturaAtajo(i); }, abrirForm: agendaForm, onAbrirFormUsado: () => setAgendaForm(null), onPantalla: x => avisaPantalla("agenda", x), abrirAtajos: abrirAtajos, onAbrirAtajosUsado: () => setAbrirAtajos(false), svc: svc, avisosApp: avisosApp, avisosBase: avisosBaseVis, sinPlanEnPasos: ppPideDias, onCrearCliente: () => setCrearCli(true), pistaEmpezar: empezarVis, perroGuia: pasoEmp && pasoEmp.dogId, onSumadoAGrupo: ({ dog, fecha }) => { if (empezarVis || (empezar && (empezar.activa || empezar.otro))) {
                             marcarBv("eGrp");
                             setEmpezar({ listo: { dogId: dog && dog.id, nombre: dog && dog.name, fecha, gid: dog && dog.groups && dog.groups[0] && dog.groups[0].gid } });
                             return true;
@@ -31214,11 +31319,12 @@ function App() {
                     const abrir = k => {
                         setTutosVistos(v => marcarTutoVisto(v, k));
                         setShowTutos(false);
-                        if (k === "asistente") {
-                            setOnboardingDone(false);
+                        if (k === "asistente" || k === "cliente") {
+                            setTab("agenda");
+                            setCrearCli(true);
                             return;
                         }
-                        if (k === "ruta" || k === "cliente") {
+                        if (k === "ruta") {
                             setTuto(k);
                             return;
                         }
@@ -31226,7 +31332,7 @@ function App() {
                         setTuto(k);
                     };
                     const visto = k => (tutosVistos || []).indexOf(k) >= 0;
-                    const extra = k => k === "asistente" ? "4 pasos" : (k === "ruta" || k === "cliente") ? "práctico" : (tutoPasos(k, svc).length + " pasos");
+                    const extra = k => k === "asistente" || k === "cliente" ? "2 pasos" : k === "ruta" ? "práctico" : (tutoPasos(k, svc).length + " pasos");
                     return (React.createElement(Modal, { onClose: () => setShowTutos(false), title: "🎓 Aprender a usarla" },
                         React.createElement("div", { id: "pc-tutos", style: { marginTop: -4 } },
                             React.createElement("div", { style: { fontSize: 11, color: C.grn, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 2 } }, "Tutoriales"),
@@ -32321,7 +32427,7 @@ function App() {
                             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 } },
                                 React.createElement("div", { style: { fontSize: 18, fontWeight: 800, color: C.txt } }, "Menú"),
                                 React.createElement("button", { onClick: () => setShowMenu(false), style: { background: "none", border: "none", color: C.mut, fontSize: 22, cursor: "pointer" } }, "×")),
-                            (() => {
+                            hayClientes && (() => {
                                 const eb = estadoBackupMenu(copia.fecha, T, copia.nube);
                                 return (React.createElement("div", { id: "pc-menu-backup", style: { background: eb.alerta ? C.amb + "14" : C.grn + "12", border: `1px solid ${eb.alerta ? C.amb + "77" : C.grn + "44"}`, borderRadius: 12, padding: 12, marginBottom: 4 } },
                                     React.createElement("div", { style: { fontSize: 14, fontWeight: 800, color: eb.alerta ? C.amb : C.grn } }, (eb.nube ? "☁️ " : "💾 ") + eb.txt),
