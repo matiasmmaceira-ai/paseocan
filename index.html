@@ -1849,7 +1849,9 @@ function guardarPerroEditado(est, editD, o, hoy) {
     const T = hoy || td();
     const op = o || {};
     const prev = (est.dogs || []).find(d => d && d.id === editD.id);
-    const cambios = cambiosDeTarifa(prev, editD, est.paseos, T);
+    let cambios = cambiosDeTarifa(prev, editD, est.paseos, T);
+    if (!cambios.length && op.tarifaDesde)
+        cambios = cambiosDeTarifa(prev, editD, est.paseos, T, true); // BUG-165: vino la fecha
     if (cambios.length) {
         if (op.tarifaDesde === undefined)
             return { pregunta: "tarifa", cambios };
@@ -1901,7 +1903,10 @@ function tarifaTxt(g) {
     return $a(g.unitPrice) + " por paseo";
 }
 // Grupos (mismo id antes y después) con cambio de tarifa y paseos ya hechos o cancelados antes de hoy.
-function cambiosDeTarifa(prevDog, newDog, paseos, T) {
+// 25/12/2026 (BUG-165): sinHist = también sin paseos hechos. Lo usa un cambio que ya trae la fecha (Tu IA): si no, la
+// fecha se perdía en un plan sin historia (el que arranca con un aumento agendado, o un cliente nuevo) y regía desde el
+// principio del plan. Con la fecha, aplicarTarifaDesde parte el plan si tiene paseos antes del corte.
+function cambiosDeTarifa(prevDog, newDog, paseos, T, sinHist) {
     if (!prevDog || !newDog)
         return [];
     const out = [];
@@ -1918,9 +1923,9 @@ function cambiosDeTarifa(prevDog, newDog, paseos, T) {
         // 24/12/2026 (BUG-140): un día que pasó sin confirmar cuenta como hecho en toda la app (17b), así que también es historia:
         // si no, cambiar la tarifa le cambiaba el precio a esos días sin preguntar desde cuándo.
         const hist = (paseos || []).filter(p => p.dogId === newDog.id && isPaseoDeGrupo(p, a) && p.fecha < T && (p.status !== "programado" || paseoHecho(p, T))).map(p => p.fecha).sort();
-        if (!hist.length)
+        if (!hist.length && !sinHist)
             return;
-        out.push({ grpId: g.id, antes: tarifaTxt(ga), despues: tarifaTxt(gn), primero: hist[0] });
+        out.push({ grpId: g.id, antes: tarifaTxt(ga), despues: tarifaTxt(gn), primero: hist[0] || null });
     });
     return out;
 }
@@ -3466,7 +3471,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-25b";
+const APP_VER = "2026-12-25c";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -5919,6 +5924,9 @@ function editarEstadiaEn(gs, id, cambio, op, T) {
     if (!orig)
         return { falta: true };
     const movida = moveEstadia(orig, cambio);
+    const invalida = estadiaInvalida(movida);
+    if (invalida)
+        return { invalida };
     const pisa = estadiaQueSePisa(gs, orig.dogId, movida.desde, movida.hasta, id);
     if (pisa)
         return { pisa };
@@ -6104,10 +6112,26 @@ function textoSePisa(e) {
     const dm = f => Number(f.slice(8, 10)) + "/" + Number(f.slice(5, 7));
     return "Ya tiene una " + (e.hasta && e.hasta > e.desde ? ("estadía del " + dm(e.desde) + " al " + dm(e.hasta)) : ("jornada el " + dm(e.desde))) + ". Cambiá las fechas o editá esa.";
 }
+// 25/12/2026 (2ª simulación, BUG-171): una estadía no puede tener precio negativo ni irse antes de llegar (la fecha, o en
+// el mismo día la hora). Antes se guardaba igual: un precio negativo restaba en Te deben y Cobrado. La usan el alta, la
+// edición (editarEstadiaEn) y Tu IA. Pura: devuelve el motivo o null.
+function estadiaInvalida(e) {
+    const x = e || {};
+    if (x.precio != null && String(x.precio).trim() !== "" && Number(x.precio) < 0)
+        return "El precio no puede ser negativo.";
+    if (x.desde && x.hasta && x.hasta < x.desde)
+        return "Se va antes de llegar: la fecha de salida es anterior a la de llegada.";
+    if ((!x.hasta || x.hasta === x.desde) && x.entrada && x.salida && x.salida < x.entrada)
+        return "Se va antes de llegar: en el mismo día, la hora de salida es antes que la de llegada.";
+    return null;
+}
 function puedeCrearEstadia(ng, guarderias) {
     const g = ng || {};
     if (!g.dogId)
         return { ok: false, falta: "Elegí el perro." };
+    const inv = estadiaInvalida(g.tipo === "recurrente" ? { precio: g.precio, entrada: g.entrada, salida: g.salida } : g);
+    if (inv)
+        return { ok: false, falta: inv };
     if (g.tipo === "recurrente") {
         if (!(g.schedule || []).length)
             return { ok: false, falta: "Elegí los días de la semana." };
@@ -7849,6 +7873,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-25c", fecha: "25/12/2026", items: [{ t: "🤖 Tu IA respeta la fecha al cambiar cómo paga", d: "Si le pedís a Tu IA que un perro pase a pagar de otra forma (o cambie el precio por paseo) desde una fecha, y ese perro todavía no tenía paseos hechos (por ejemplo, desde un aumento que dejaste agendado, o un cliente nuevo), ahora rige desde esa fecha. Antes podía arrancar antes." }, { t: "🤖 Tu IA cambia el precio aunque haya un aumento agendado", d: "Si ya habías agendado un aumento, Tu IA decía \"tiene más de un plan\" y no lo podía cambiar. Ahora lo cambia: el precio nuevo rige desde el día del aumento agendado (o desde la fecha que le digas, si es después). Hasta ese día sigue el precio de ahora." }, { t: "📱 Abierta dos veces: se usa en una sola", d: "Si tenés PaseoCan abierta dos veces (dos pestañas, o la app y Chrome), ahora se usa en una sola: la otra queda en pausa con \"Usar acá\". Antes, lo que cargabas en una se podía borrar al usar la otra." }, { t: "🏠 Aviso de estadías sin confirmar", d: "Si una estadía ya terminó y no tocaste \"Confirmar que vino\", aparece en Para tener en cuenta. Lo tocás y te lleva a esa estadía." }, { t: "👀 \"Ver\" te lleva a lo que tocaste", d: "Al tocar un recorrido, una estadía o una clase en la Agenda, la pantalla baja hasta su ficha (antes quedaba más abajo, fuera de la vista). Y al cambiar de pestaña con la barra de abajo, vuelve arriba." }, { t: "📝 El informe de ruta cuenta los días sin confirmar", d: "Los días que pasaron sin confirmar cuentan como hechos, como en el resto de la app. Antes el informe le podía decir al cliente \"Paseos: 0\"." }, { t: "🏠 Estadías con datos que no cierran", d: "Ya no deja guardar una estadía con precio negativo o que se va antes de llegar." }] },
     { ver: "2026-12-25b", fecha: "25/12/2026", items: [{ t: "💵 Los recargos se cobran una sola vez", d: "Con un pago parcial el recargo ya no se cuenta dos veces, y si cobrás todo no queda un resto en \"Te deben\"." }, { t: "📊 Cobrado suma bien al cobrar un recargo atrasado", d: "Si cobrás más tarde un recargo de una semana que tuvo una cancelación con descuento, Cobrado suma lo que entró." }, { t: "🧾 Los recargos viejos no vuelven como deuda", d: "Un recargo de antes del 25/12 que no se cobró queda como estaba (antes se perdía al pasar la semana). Desde ahora, un recargo sin cobrar sigue en lo atrasado." }, { t: "☁️ El aviso de la nube vuelve si lo cerraste", d: "Si se cerró tu sesión y sacaste el aviso, vuelve a los 3 días mientras no vuelvas a entrar." }, { t: "💾 Un backup con un dato roto ya no traba la app", d: "Si un backup (o lo guardado) tenía los días de un perro mal escritos, la app quedaba en \"Algo falló\". Ahora lo arregla sola al traerlo o al abrir." }, { t: "🤖 Tu IA pregunta por los paseos sin confirmar", d: "Si le pedís que anote que un cliente deja el servicio y quedaron paseos sin confirmar, ahora te pregunta si se hicieron antes de anotarlo (antes lo anotaba y la app no lo podía aplicar)." }] },
     { ver: "2026-12-25a", fecha: "25/12/2026", items: [{ t: "💵 El descuento o recargo de Cobros ya no se pierde", d: "Si le hacés un descuento o un recargo en Cobros y no termina de pagar esa semana, ahora sigue en lo atrasado. Antes, a la semana siguiente volvía al monto sin el descuento." }, { t: "🏠 La estadía sin pagar sigue en \"Te deben\"", d: "Una estadía sin pagar sigue en \"Te deben\" aunque no hayas tocado \"Confirmar que vino\"." }, { t: "💵 El descuento fijo del que paga por paseo se mantiene", d: "El cliente con descuento fijo que paga por paseo conserva el descuento si se atrasa." }, { t: "📊 Cobrado suma bien al cobrar una semana atrasada", d: "Si cobrás una semana atrasada que tuvo una cancelación con descuento, Cobrado y Stats suman lo que te pagaron." }, { t: "🎓 \"Te deben\" dice lo mismo en todos lados", d: "El aviso de deudas de la Agenda, la ficha de Cobros y \"Cobrar\" ahora cuentan también clases y estadías: dicen lo mismo que \"Te deben\". Al cobrar clases te ofrece lo que debe hoy y te muestra aparte lo que falta del paquete." }, { t: "☁️ Aviso si se cierra tu sesión de la nube", d: "Si se cierra tu sesión de la nube, ahora te avisa arriba: \"Se cerró tu sesión de la nube\". Tocás y volvés a entrar con tu mail." }, { t: "💾 Traer un backup pregunta antes y se puede deshacer", d: "Traer un backup ahora pregunta antes de reemplazar (te dice cuánto tenés y cuánto trae) y, si te equivocaste, podés deshacerlo." }, { t: "📅 La Agenda pasa sola al día de hoy", d: "Si dejás la app abierta de un día para el otro, la Agenda pasa sola al día de hoy." }, { t: "🎁 Novedades más cortas", d: "Arriba de la Agenda ves solo los títulos. Tocá \"Ver todas las novedades\" para leer cada una completa." }] },
     { ver: "2026-12-24i", fecha: "24/12/2026", items: ["🎓 En \"Te deben\", debajo de lo que debe un cliente de clases ahora dice \"falta del paquete\": es lo que queda de todo el paquete, no lo que debe hoy.", "❓ Si cancelás un paseo y el perro se queda sin paseos esa semana, la app te pregunta si te paga igual la semana: \"Sí\" la deja para cobrar, \"No\" la descuenta entera.", "📅 El que te paga por mes aparece en \"Te deben\" la semana en que te paga: la primera del mes si es a principio, la última si es a fin de mes. Recién si pasa esa semana sin pagar dice \"atrasado\"."] },
@@ -8300,6 +8325,15 @@ function avisosAgenda({ paseos, clients, mDogs, cfg, adiestramiento, congeladas,
     const n = sc.reduce((s, d) => s + d.paseos.length, 0);
     if (n > 0)
         out.push({ k: "sinconf", tipo: "sinconf", firma: sc.map(d => d.fecha).sort().pop(), ic: "📋", t: n + (n === 1 ? " paseo sin confirmar" : " paseos sin confirmar") + " de días anteriores", d: "Ya cuentan como hechos · tocá para confirmarlos o cancelar los que no se hicieron", col: C.amb });
+    // 25/12/2026 (2ª simulación, BUG-168): una estadía que ya terminó y nadie tocó "✓ Confirmar que vino". La plata ya cuenta
+    // (BUG-153: sigue en Te deben si no la pagaron), pero sin el aviso quedaba "por confirmar" para siempre (y en Stats no se
+    // cuenta como hecha). Tocar lleva al último día de la más vieja, con su ficha abierta.
+    const estSc = (guarderias || []).map(ensureEstadia).filter(e => e && e.estado === "programada" && e.hasta && e.hasta < T && dogsM.some(d => d && d.id === e.dogId)).sort((a, b) => a.hasta.localeCompare(b.hasta) || String(a.id).localeCompare(String(b.id)));
+    if (estSc.length) {
+        const e0 = estSc[0];
+        const nom = (dogsM.find(d => d && d.id === e0.dogId) || {}).name || "el perro";
+        out.push({ k: "estconf", tipo: "estconf", id: e0.id, fecha: e0.hasta, firma: estSc.map(e => e.id).sort().join(","), ic: "🏠", t: estSc.length === 1 ? ("Estadía de " + nom + " sin confirmar") : (estSc.length + " estadías que ya pasaron sin confirmar"), d: (estSc.length === 1 ? "Terminó el " + fdm(e0.hasta) : "La primera, de " + nom + ", terminó el " + fdm(e0.hasta)) + " · tocá para confirmar que vino", col: C.amb });
+    }
     // 25/12/2026 (2ª simulación, Te deben igual en todos lados): el aviso sale de quienTeDebe, la misma cuenta que lo atrasado
     // de Cobros (paseos, clases, estadías y ajustes). Antes contaba solo paseos: decía $217.500 y Cobros $287.500.
     const wkT = wkRange(T);
@@ -10623,7 +10657,9 @@ function armarReporteRuta(cl, mDogs, paseos, wk, routes, gg, edgeMemory, periodo
         // que acordarse de ordenar. Antes salía en el orden del array y el cliente leía
         // cosas como "Paseos: 3 (Jue, Mie, Vie)".
         const wp = paseos.filter(p => p.dogId === dog.id && p.fecha >= wk.from && p.fecha <= wk.to).sort((a, b) => a.fecha.localeCompare(b.fecha));
-        const completados = wp.filter(p => p.status === "completado");
+        // 25/12/2026 (2ª simulación, BUG-170): un día que pasó sin confirmar cuenta como hecho, como en toda la app desde la 17b
+        // (paseoHecho). Antes el informe solo contaba los confirmados: a quien no confirma le decía al cliente "Paseos: 0".
+        const completados = wp.filter(p => paseoHecho(p));
         // Compensados: cxl con +Paseo en la misma semana (no son perdida real, no los reportamos)
         const compensadosIds = new Set();
         (dog.groups || []).forEach(grp => {
@@ -14952,7 +14988,7 @@ function GrpEd({ grp, globalGroups, onChange, onRemove, alta, abiertoIni, habitu
                     React.createElement("label", { style: LBL }, "Grupo"),
                     React.createElement("select", { value: grp.gid || "", onChange: e => { const g = globalGroups.find(x => x.id === e.target.value); onChange(Object.assign(Object.assign({}, grp), { gid: e.target.value, name: (g === null || g === void 0 ? void 0 : g.name) || grp.name })); }, style: INP },
                         React.createElement("option", { value: "" }, "Sin asignar"),
-                        (globalGroups || []).map(g => React.createElement("option", { key: g.id, value: g.id }, g.name + " (" + g.startTime + ")")))),
+                        (globalGroups || []).map(g => React.createElement("option", { key: g.id, value: g.id }, g.name + (g.startTime ? " (" + g.startTime + ")" : ""))))),
                 !grp.gid && React.createElement("div", null,
                     React.createElement("label", { style: LBL }, "Nombre"),
                     React.createElement("input", { value: grp.name, onChange: e => onChange(Object.assign(Object.assign({}, grp), { name: e.target.value })), style: INP })),
@@ -16127,6 +16163,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
     // Editar/mover estadia. moveEstadia preserva dadas/pagos/estado y, si es ocurrencia recurrente
     // y cambió la fecha, recuerda la ranura ORIGINAL para que la auto-extensión no la regenere.
     const pisaEdit = editGuard ? estadiaQueSePisa(guarderias, editGuard.dogId, editGuard.desde, editGuard.hasta, editGuard.id) : null;
+    const invEdit = editGuard ? estadiaInvalida(editGuard) : null; // BUG-171
     const [deMasA, setDeMasA] = useState(0);
     const [afA, setAfA] = useState(0);
     const doSaveGuard = (decision, usar) => {
@@ -16137,7 +16174,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
         const cambio = { desde: editGuard.desde, hasta: editGuard.hasta, entrada: editGuard.entrada, salida: editGuard.salida, precio: editGuard.precio };
         // 24/12/2026: la misma cuenta que Tu IA (editarEstadiaEn).
         const r = editarEstadiaEn(guarderias, editGuard.id, cambio, { decision, usar, traer: editGuard.traer || [] }, T);
-        if (r.pisa || r.falta)
+        if (r.pisa || r.falta || r.invalida)
             return;
         if (r.deMas) {
             setDeMasA(r.deMas);
@@ -16427,18 +16464,28 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
     // 28/10/2026: con `key` ("e:id" / "c:id") baja hasta ESA ficha y la marca un momento (antes
     // bajaba a la sección y con dos clases quedaba arriba la otra).
     // 25/11/2026 (Matías: "cuando toco en Hoy un recorrido debería abrir el solapable"): tocar un recorrido lo abre.
-    const irDetalle = (tab, key, fecha) => { const f = fecha || sel; if (key && !fecha && key === agSelK) {
-        setAgSelR(null);
-        return;
-    } setAgTab(tab); setAgSelR(key ? { fecha: f, key } : null); setTimeout(() => { try {
-        const el = (key && document.querySelector('[data-key="' + key + '"]')) || document.getElementById("pc-ag-detalle");
-        if (el) {
-            el.scrollIntoView({ block: "start", behavior: "smooth" });
-            if (key && el.animate)
-                el.animate([{ boxShadow: "0 0 0 3px " + C.txt + "99" }, { boxShadow: "0 0 0 0 transparent" }], { duration: 1600, easing: "ease-out" });
+    const irDetalle = (tab, key, fecha) => {
+        const f = fecha || sel;
+        if (key && !fecha && key === agSelK) {
+            setAgSelR(null);
+            return;
         }
-    }
-    catch (e) { } }, 60); };
+        setAgTab(tab);
+        setAgSelR(key ? { fecha: f, key } : null);
+        setTimeout(() => {
+            try {
+                // 25/12/2026 (2ª simulación, BUG-169): el renglón de la lista del día tiene la misma data-key que su ficha y es el
+                // primero que aparece: se bajaba hasta el renglón y la ficha quedaba abajo, fuera de la pantalla. Ahora va a la ficha.
+                const el = (key && [...document.querySelectorAll('[data-key="' + key + '"]')].find(e => !e.classList.contains("pc-ag-item"))) || document.getElementById("pc-ag-detalle");
+                if (el) {
+                    el.scrollIntoView({ block: "start", behavior: "smooth" });
+                    if (key && el.animate)
+                        el.animate([{ boxShadow: "0 0 0 3px " + C.txt + "99" }, { boxShadow: "0 0 0 0 transparent" }], { duration: 1600, easing: "ease-out" });
+                }
+            }
+            catch (e) { }
+        }, 60);
+    };
     // Mis atajos (02/12): la Agenda cuenta si está abierta la venta nueva, y la abre cuando el atajo lo pide.
     useEffect(() => { if (onPantalla)
         onPantalla({ form: agTab === "ventas" && agSelK === "v" ? "venta" : null }); }, [agTab, agSelK]);
@@ -16472,7 +16519,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
         const iCum = base.findIndex(x => x.tipo !== "sinconf" && x.tipo !== "deuda");
         const cumple = avisosCumple({ dogs, paseos, clients, waTpl, dia: sel, T, cfg });
         const todos = [...(avisosApp || []), ...(iCum < 0 ? base.concat(cumple) : base.slice(0, iCum).concat(cumple, base.slice(iCum)))];
-        const irAviso = x => x.tipo === "sinconf" ? () => { marcarMod("sc_abre"); setSinConfM(true); } : x.tipo === "tramos" ? () => abrirRecorrido(x.gid) : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
+        const irAviso = x => x.tipo === "sinconf" ? () => { marcarMod("sc_abre"); setSinConfM(true); } : x.tipo === "estconf" ? () => { setSel(x.fecha); irDetalle("estadia", "e:" + x.id, x.fecha); } : x.tipo === "tramos" ? () => abrirRecorrido(x.gid) : x.tipo === "deuda" ? () => onGoCobros && onGoCobros() : x.tipo === "cumple" ? (x.phone ? () => abrirWa(x.phone, x.texto, "Saludo por el aniversario", "🎉") : null)
             : x.tipo === "misvac" ? () => { } : x.tipo === "huerf" ? () => window.open(waLink(AYUDA_WA, AYUDA_MSG + x.ayuda), "_blank", "noopener,noreferrer") : x.tipo === "sinplan" ? () => onSinPlan && onSinPlan(x.ids) : x.tipo === "rec" ? () => { const r = ((cfg && cfg.recordatorios) || []).find(y => y && y.id === x.recId); if (r && onRecordame)
                 onRecordame(r); } : x.tipo === "seg" ? () => setSegPreg({ id: x.id, modo: "aviso" }) : x.tipo === "au" ? () => onGoFicha && onGoFicha({ id: x.dogId, aus: true }) : x.tipo === "vacuna" ? () => onGoFicha && onGoFicha(x.dogId) : x.go;
         const visibles = todos.filter(x => AVISOS_OFERTA[x.k] || !avisoCerrado(cerrados, x)).map(x => (Object.assign(Object.assign({}, x), { d: x.tipo === "misvac" ? x.d + (x.desde <= sel && sel <= x.hasta ? " · hoy no hay paseos" : "") : x.d, go: irAviso(x), cerrar: AVISOS_OFERTA[x.k] ? x.cerrar : () => sacar(x), enviado: x.tipo === "vacuna" ? () => sacar(x) : null })));
@@ -16799,7 +16846,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                             React.createElement("div", { style: { width: 34, height: 34, borderRadius: "50%", background: C.grn + "22", border: `2px solid ${C.grn}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, flexShrink: 0 } }, "🐾"),
                             React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                                 React.createElement("div", { style: { fontWeight: 800, fontSize: 15, color: C.txt } }, g.name),
-                                React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, g.startTime + " · " + diasTxt(g.id))),
+                                React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, [g.startTime, diasTxt(g.id)].filter(Boolean).join(" · "))),
                             React.createElement("button", { className: "pc-rec-nperros", "aria-label": "Ver los perros de " + g.name, onClick: e => { e.stopPropagation(); setDiagGrupo(g.id); }, style: { flexShrink: 0, fontSize: 12, fontWeight: 800, color: C.grn, background: C.grn + "18", border: `1px solid ${C.grn}44`, borderRadius: 20, padding: "4px 10px", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit" } }, perrosDe(g.id) + (perrosDe(g.id) === 1 ? " perro" : " perros")),
                             React.createElement("div", { style: { fontSize: 16, color: C.mut, flexShrink: 0 } }, ">")),
                         React.createElement("div", { className: "pc-grp-botones", style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 } },
@@ -17901,7 +17948,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                                 React.createElement("label", { style: LBL }, "Grupo"),
                                 React.createElement("select", { value: moveData.gid || "", onChange: e => setMoveData(d => (Object.assign(Object.assign({}, d), { gid: e.target.value || null }))), style: INP },
                                     React.createElement("option", { value: "" }, "Sin grupo"),
-                                    gg.map(g => React.createElement("option", { key: g.id, value: g.id }, g.name + " (" + g.startTime + ")"))))),
+                                    gg.map(g => React.createElement("option", { key: g.id, value: g.id }, g.name + (g.startTime ? " (" + g.startTime + ")" : "")))))),
                         ofreceSiempre && React.createElement("div", { id: "pc-mover-cuando", style: { marginTop: -4, marginBottom: 12 } },
                             React.createElement("div", { style: { fontSize: 12, color: C.mut, fontWeight: 700, marginBottom: 6 } }, "¿Solo esta vez o de ahora en más?"),
                             React.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, [[false, "Solo esta vez"], [true, "De ahora en más"]].map(([v, l]) => { const on = moveSiempre === v; return React.createElement("button", { key: l, className: "pc-mover-cuando-op", "data-siempre": v ? "1" : "0", onClick: () => setMoveSiempre(v), style: { padding: "7px 12px", borderRadius: 16, border: `1.5px solid ${on ? C.grn : C.bdr}`, background: on ? C.grn + "22" : "transparent", color: on ? C.txt : C.mut, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" } }, l); })),
@@ -18078,11 +18125,12 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                     React.createElement("div", null,
                         React.createElement(TraerLista, { sel: eg.traer || [], cfg: cfg, abierto: true, onChange: sel => setEditGuard(g => (Object.assign(Object.assign({}, g), { traer: sel }))) })),
                     React.createElement("div", { style: { fontSize: 12, color: C.mut } }, "Cambiar las fechas mueve la estadía. Las tildes de medicación de cada día se conservan."),
-                    pisaEdit && React.createElement("div", { id: "pc-estadia-pisa", style: { fontSize: 13, color: C.amb, fontWeight: 700 } }, textoSePisa(pisaEdit))),
+                    pisaEdit && React.createElement("div", { id: "pc-estadia-pisa", style: { fontSize: 13, color: C.amb, fontWeight: 700 } }, textoSePisa(pisaEdit)),
+                    invEdit && React.createElement("div", { id: "pc-estadia-invalida", style: { fontSize: 13, color: C.amb, fontWeight: 700 } }, invEdit)),
                 React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 } },
                     React.createElement("button", { onClick: () => setConfDelGuard({ id: eg.id, name: (dog.name || "esta estadía"), recurId: eg.recurId || null, dogId: eg.dogId, desde: eg.desde }), style: Object.assign(Object.assign({}, BR("peligro", false)), { flex: 1 }) }, "Borrar"),
                     React.createElement("button", { onClick: () => setEditGuard(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar"),
-                    React.createElement("button", { onClick: () => doSaveGuard(), disabled: !!pisaEdit, style: Object.assign(Object.assign({}, Btn(C.amb, "#1a1200")), { flex: 2, opacity: pisaEdit ? 0.45 : 1 }) }, "Guardar"))));
+                    React.createElement("button", { onClick: () => doSaveGuard(), disabled: !!pisaEdit || !!invEdit, style: Object.assign(Object.assign({}, Btn(C.amb, "#1a1200")), { flex: 2, opacity: pisaEdit || invEdit ? 0.45 : 1 }) }, "Guardar"))));
         })(),
         confDelGuard && (confDelGuard.recurId ? (React.createElement("div", { style: { position: "fixed", inset: 0, overflowY: "auto", background: "rgba(0,0,0,.8)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } },
             React.createElement("div", { style: { margin: "auto", background: C.card, borderRadius: 20, padding: 28, maxWidth: 340, width: "100%", textAlign: "center", border: `1px solid ${C.bdr}` } },
@@ -25207,7 +25255,11 @@ function iaCobroPerros(clients, mDogs, H, gg) {
         const emp = x => (x.desde || "") > H ? { empieza: x.desde } : {};
         const planes = gruposReales(d).filter(x => x && !x.hasta && !esIndividual(x) && vale(x) && (x.schedule || []).length).map(x => (Object.assign(Object.assign(Object.assign({ grupo: nomG[x.gid] || "sin grupo", dias: diasDomASab(x.schedule).map(k => DS[k]) }, emp(x)), (Object.keys(x.recorridoDia || {}).length ? { otro_grupo_algunos_dias: Object.keys(x.recorridoDia).map(k => DS[k] + ": " + (nomG[x.recorridoDia[k]] || "sin grupo")) } : {})), { cobra: tarifaTxt(x) })));
         const ind = gruposReales(d).filter(x => x && !x.hasta && esIndividual(x) && vale(x)).map(x => (Object.assign(Object.assign(Object.assign(Object.assign({ dias: diasDomASab(x.schedule).map(k => DS[k]) }, emp(x)), { hora: x.hora || "" }), (Number(x.dura) > 0 ? { dura: Number(x.dura) } : {})), { cobra: tarifaTxt(x) })));
-        return Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid], cobro }, (cobro === "por paseo" ? { precio: g.unitPrice } : cobro.indexOf("abono") === 0 ? { abono: g.fixedAmount || 0, paga: ensureGrupo(g).billingTiming === "adelantado" ? "al principio" : "al final" } : {})), (planes.length ? { planes } : {})), (ind.length ? { individuales: ind } : {}));
+        // 25/12/2026 (BUG-166): si el plan de ahora termina porque hay un cambio agendado (tarifaHermanos), cuándo y a qué. Tu IA
+        // lo dice al cambiar el precio: el nuevo no puede arrancar antes de ese día (hasta la víspera sigue la tarifa de ahora).
+        const sig = g && g.hasta ? gruposReales(d).find(x => x && x.id !== g.id && tarifaHermanos(d.groups, x, H).includes(g.id)) : null;
+        const ag = sig ? { cambio_agendado: { desde: sig.desde, cobra: tarifaTxt(sig), hasta: g.hasta, ahora: tarifaTxt(g) } } : {};
+        return Object.assign(Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid], cobro }, ag), (cobro === "por paseo" ? { precio: g.unitPrice } : cobro.indexOf("abono") === 0 ? { abono: g.fixedAmount || 0, paga: ensureGrupo(g).billingTiming === "adelantado" ? "al principio" : "al final" } : {})), (planes.length ? { planes } : {})), (ind.length ? { individuales: ind } : {}));
     });
 }
 // iaAplicarCobro (12/12/2026, 2c): reparte un pago de la IA sobre lo que debe el cliente y lo que sobre. Pura.
@@ -25890,6 +25942,8 @@ function aplicarPedidoIA(est, ped, hoy) {
         const D = { devuelvo: "devuelvo", quedo: "quedo", me_quedo: "quedo" }[d.si_pago_de_mas];
         const U = d.usar_a_favor === "si" ? "si" : d.usar_a_favor === "no" ? "no" : undefined;
         const r = editarEstadiaEn(gs, e.id, cambio, Object.assign({ decision: D, usar: U }, (tr ? { traer: tr } : {})), H);
+        if (r.invalida)
+            return no("Cambiar estadía de " + dog.name + ": " + r.invalida);
         if (r.pisa)
             return no("Cambiar estadía de " + dog.name + ": " + textoSePisa(r.pisa));
         if (r.deMas)
@@ -26038,6 +26092,8 @@ function aplicarPedidoIA(est, ped, hoy) {
             return { err: no(etq + ": tiene más de un paseo de días fijos (" + c.map(planTxt).join("; ") + "); decime cuál (de: el grupo con el que sale, o individual).") };
         return { plan: c[0] };
     };
+    // BUG-165: el texto dice "desde…" solo si el plan se partió de verdad (si no, rige para todo el plan).
+    const partido = (e, dog) => ((((e && e.dogs) || []).find(x => x && x.id === dog.id) || {}).groups || []).length > (dog.groups || []).length;
     const guardarEd = (ed, o) => {
         const r = guardarPerroEditado({ dogs: est.dogs, paseos: est.paseos, clients: est.clients }, ed, o, H);
         if (r.pregunta)
@@ -26237,12 +26293,14 @@ function aplicarPedidoIA(est, ped, hoy) {
             const hay = cambiosDeTarifa(prev, conN(armar(null)), est.paseos, H).length > 0;
             if (hay && desde === undefined)
                 return no(etq + ": ya tiene paseos hechos " + (esGrupoAbono(pl) ? "con abono" : "por paseo") + "; decime desde cuándo cambia (hoy, este mes o el mes que viene). Lo de antes queda como se cobró.");
-            const ef = hay ? corteTarifa(pl, n0, desde) : null;
-            const r = guardarEd(conN(armar(ef)), hay ? { tarifaDesde: desde, diasDesde: H } : { diasDesde: H });
+            // BUG-165: con la fecha dicha se corta ahí aunque todavía no haya paseos hechos (antes, sin historia regía desde el
+            // principio del plan: una semana antes en un perro con un aumento agendado).
+            const ef = desde !== undefined ? corteTarifa(pl, n0, desde) : null;
+            const r = guardarEd(conN(armar(ef)), desde !== undefined ? { tarifaDesde: desde, diasDesde: H } : { diasDesde: H });
             if (r.pregunta)
                 return no(etq + ": no se pudo guardar.");
             const nuevo = $(m) + " " + un + (ab ? ", al " + d.cuando : "");
-            return { est: r.est, ok: true, texto: prev.name + " ahora paga " + nuevo + (ef ? " desde el " + iaDm(ef) + (ef !== desde ? " (" + (unidadCorte(pl, n0) === "mes" ? "el abono va por mes entero" : "el abono va por semana entera") + ")" : "") + "; lo de antes queda como se cobró" : "") };
+            return { est: r.est, ok: true, texto: prev.name + " ahora paga " + nuevo + (ef && partido(r.est, prev) ? " desde el " + iaDm(ef) + (ef !== desde ? " (" + (unidadCorte(pl, n0) === "mes" ? "el abono va por mes entero" : "el abono va por semana entera") + ")" : "") + "; lo de antes queda como se cobró" : "") };
         }
         if (!esGrupoAbono(pl))
             return no(etq + ": paga por paseo (se cobra cada paseo). Para pasarlo a abono: forma (por_semana o por_mes), precio y cuando.");
@@ -26264,7 +26322,7 @@ function aplicarPedidoIA(est, ped, hoy) {
             return no(etq + ": ya tiene paseos cobrados así; decime desde cuándo cambia (hoy, este mes o el mes que viene). Lo de antes queda como se cobró.");
         if (r.pregunta)
             return no(etq + ": no se pudo guardar.");
-        const ef = desde ? corteTarifa(pl, n, desde) : null;
+        const ef = desde && partido(r.est, prev) ? corteTarifa(pl, n, desde) : null;
         return { est: r.est, ok: true, texto: prev.name + " paga al " + d.cuando + " " + per + (ef ? " desde el " + iaDm(ef) + (ef !== desde ? " (" + (men ? "el abono va por mes entero" : "el abono va por semana entera") + ")" : "") + "; lo de antes queda como se cobró" : "") };
     }
     // 📝 Informe diario del paseo (Agenda > ← Vuelta > 📝): lo que hizo y lo que pasó. Se guarda en el día (historial del perro e
@@ -27950,9 +28008,19 @@ function aplicarPedidoIA(est, ped, hoy) {
         }
         if (!planes.length)
             return no("Precio de " + dog.name + ": no tiene un plan con precio" + (d.recorrido ? " en " + d.recorrido : "") + ". Cargalo desde su ficha.");
+        // 25/12/2026 (BUG-166): con un cambio agendado (el plan de ahora sigue hasta la víspera del nuevo, tarifaHermanos) son
+        // el mismo paseo: se cambia el de después, como en Editar perro (el de ahora se ve solo para leer, "sigue hasta el…").
+        // Antes respondía "tiene más de un plan" y con el recorrido lo mismo: no había forma de volver a cambiar el precio.
+        const herm = new Set();
+        planes.forEach(x => tarifaHermanos(dog.groups, x, H).forEach(id => herm.add(id)));
+        const actual = planes.find(x => herm.has(x.id)) || null;
+        planes = planes.filter(x => !herm.has(x.id));
         if (planes.length > 1)
             return no("Precio de " + dog.name + ": tiene más de un plan; decime de qué recorrido.");
         const g = planes[0];
+        // El precio nuevo no puede arrancar antes del cambio agendado: hasta la víspera sigue la tarifa de ahora.
+        const agX = actual && g.desde ? g.desde : null;
+        const conAg = t => agX ? t + " (ya tenía un cambio agendado: hasta el " + iaDm(actual.hasta) + " sigue " + tarifaTxt(actual) + ")" : t;
         const prevDog = (est.dogs || []).find(y => y && y.id === dog.id);
         const pg = prevDog && (prevDog.groups || []).find(x => x && x.id === g.id);
         if (!pg)
@@ -27966,19 +28034,22 @@ function aplicarPedidoIA(est, ped, hoy) {
         if (g.billingType === "por_paseo") {
             const ant = Number(g.unitPrice) || 0;
             if (ant === m)
-                return no("Precio de " + dog.name + ": ya es " + $(m) + " por paseo.");
-            const nd = conPlan(Object.assign(Object.assign({}, pg), { unitPrice: m }));
-            const cambios = cambiosDeTarifa(prevDog, nd, est.paseos, H);
-            if (!cambios.length)
-                return { est: guardar(nd, null), ok: true, texto: "Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + " por paseo" };
+                return no("Precio de " + dog.name + ": ya es " + $(m) + " por paseo" + (agX ? " desde el " + iaDm(agX) + " (agendado)" : "") + ".");
             const op = opcionesDesdeTarifa(H);
-            const desde = d.desde === "hoy" ? op[0][0] : d.desde === "este_mes" ? op[1][0] : d.desde === "mes_que_viene" ? op[2][0] : iaFecha(d.desde) ? d.desde : null;
+            const desde0 = d.desde === "hoy" ? op[0][0] : d.desde === "este_mes" ? op[1][0] : d.desde === "mes_que_viene" ? op[2][0] : iaFecha(d.desde) ? d.desde : null;
+            const desde = agX && !(desde0 && desde0 > agX) ? agX : desde0;
+            const nd = conPlan(Object.assign(Object.assign({}, pg), { unitPrice: m }));
+            let cambios = cambiosDeTarifa(prevDog, nd, est.paseos, H);
+            if (!cambios.length && desde)
+                cambios = cambiosDeTarifa(prevDog, nd, est.paseos, H, true); // BUG-165: con la fecha dicha, desde ahí
+            if (!cambios.length)
+                return { est: guardar(nd, null), ok: true, texto: conAg("Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + " por paseo") };
             if (!desde)
                 return no("Precio de " + dog.name + ": ya tiene paseos hechos; decime desde cuándo cambia (hoy, este mes o el mes que viene).");
             const nid = "ng" + uid();
             const idN = i => nid + (i ? "_" + i : "");
             const t = aplicarTarifaDesde(nd, prevDog, est.paseos, cambios, desde, idN, H);
-            return { est: guardar(t.dog, ps => aplicarTarifaDesde(nd, prevDog, ps, cambios, desde, idN, H).paseos), ok: true, texto: "Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + " por paseo, desde el " + iaDm(desde) };
+            return { est: guardar(t.dog, ps => aplicarTarifaDesde(nd, prevDog, ps, cambios, desde, idN, H).paseos), ok: true, texto: conAg("Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + " por paseo, desde el " + iaDm(desde)) };
         }
         const men = g.billingType === "fijo_mensual", iniAct = inicioPeriodoGrp(g, H), prox = proxPeriodoGrp(g, H);
         const h0 = pg.historialPrecios || [];
@@ -27987,13 +28058,15 @@ function aplicarPedidoIA(est, ped, hoy) {
         const ant = precioFijo(g, H) || g.fixedAmount || 0;
         const ops = opcionesDesdePrecio(g, H);
         const mesIni = ops[0][0], mesProx = ops[ops.length - 1][0];
-        const desde = esAlta ? undefined : d.desde === "esta" ? iniAct : d.desde === "este_mes" ? (men ? iniAct : mesIni) : d.desde === "mes_que_viene" ? (men ? prox : mesProx) : prox;
-        if (ant === m && !esAlta)
-            return no("Precio de " + dog.name + ": ya es " + $(m) + (men ? " por mes." : " por semana."));
+        const desde0 = d.desde === "esta" ? iniAct : d.desde === "este_mes" ? (men ? iniAct : mesIni) : d.desde === "mes_que_viene" ? (men ? prox : mesProx) : prox;
+        // BUG-166: un abono agendado arranca en su fecha: el precio nuevo, desde ahí (o después si la opción cae después).
+        const desde = agX ? (desde0 > agX ? desde0 : agX) : (esAlta ? undefined : desde0);
+        if (ant === m && (!esAlta || agX))
+            return no("Precio de " + dog.name + ": ya es " + $(m) + (men ? " por mes" : " por semana") + (agX ? " desde el " + iaDm(agX) + " (agendado)" : "") + ".");
         const g2 = setPrecioFijoGrupo(Object.assign(Object.assign({}, pg), { historialPrecios: seed }), m, desde, H);
-        const lbl = (ops.find(o => o[0] === desde) || [null, men ? "El mes que viene" : "La semana que viene"])[1].toLowerCase();
+        const lbl = agX && desde === agX ? "el " + iaDm(agX) : (ops.find(o => o[0] === desde) || [null, men ? "El mes que viene" : "La semana que viene"])[1].toLowerCase();
         const yaCobrado = desde != null && desde < prox && (est.paseos || []).some(p => p && p.dogId === dog.id && p.fecha >= desde && p.fecha < prox && (Number(p.pa) || 0) > 0);
-        return { est: guardar(conPlan(g2), null), ok: true, texto: "Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + (men ? " por mes" : " por semana") + ", desde " + lbl + " (" + iaDm(desde || iniAct) + ")" + (yaCobrado ? ". Ojo: ese período ya lo cobraste al precio viejo, va a figurar una diferencia" : "") };
+        return { est: guardar(conPlan(g2), null), ok: true, texto: conAg("Precio de " + dog.name + ": " + $(ant) + " → " + $(m) + (men ? " por mes" : " por semana") + ", desde " + lbl + (agX && desde === agX ? "" : " (" + iaDm(desde || iniAct) + ")")) + (yaCobrado ? ". Ojo: ese período ya lo cobraste al precio viejo, va a figurar una diferencia" : "") };
     }
     // ajuste (tanda plata 2): el "Descuento o recargo" de la ficha de Cobros, con los mismos destinos (paseos del período, una
     // estadía o una serie de clases), el mismo tope (un descuento no pasa lo que falta cobrar) y la misma suma (guardarAjuste +
@@ -29449,6 +29522,8 @@ function App() {
             if (nGuard.editPuntualId) {
                 const cambio = { desde, hasta, entrada: nGuard.entrada || "", salida: nGuard.salida || "", precio: Number(nGuard.precio) || 0 };
                 const r = editarEstadiaEn(guarderias, nGuard.editPuntualId, cambio, { decision, usar }, T);
+                if (r.invalida)
+                    return;
                 if (r.deMas) {
                     setDeMasN(r.deMas);
                     return;
@@ -29641,8 +29716,14 @@ function App() {
     const enPC = modoPantalla(anchoV / normScale(cfg && cfg.textScale)) === "pc";
     // Parte 2: Clientes (y Cobros) usan dos columnas → más ancho.
     const anchoPC = anchoPCSeccion(tab, sec);
+    // 25/12/2026 (2ª simulación, BUG-169): la barra de abajo vuelve arriba (antes la pestaña nueva se abría en la altura en
+    // que habías dejado la otra: en Cobros quedabas a mitad de la lista). Solo la barra: los saltos a un cliente o a un día
+    // se ubican solos.
     const irTab = id => { setTab(id); if (id !== "cobros")
-        setClienteFoco(null); };
+        setClienteFoco(null); try {
+        window.scrollTo(0, 0);
+    }
+    catch (e) { } };
     const [rescateVisto, setRescateVisto] = useState(() => PC_RESCATE.motivo === "vacio" ? false : true);
     if (migrationError)
         return (React.createElement("div", { style: { position: "fixed", inset: 0, background: "#0f1a14", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 20 } },
@@ -32411,8 +32492,70 @@ const PcRedSeguridad = (typeof React !== "undefined" && React && React.Component
         return this.props.children;
     }
 } : null;
+// ── UNA SOLA PESTAÑA A LA VEZ (25/12/2026, BUG-167, revisión de la 25a) ──
+// Con la app abierta dos veces en el mismo celular (la app instalada y una pestaña de Chrome, o dos pestañas), cada una
+// tenía su copia de los datos en memoria: lo que guardaba una se borraba cuando la otra guardaba algo (medido: un cliente
+// creado en una pestaña desaparecía al crear otro en la de atrás; lo mismo con lo que aplica Tu IA). Ahora se
+// usa una sola: la que mirás avisa que es la activa (BroadcastChannel) y las otras quedan en pausa, sin la app montada
+// (no guardan nada). Al volver a una en pausa (o tocar "Usar acá") se vuelve a armar con lo guardado y la otra pausa.
+// Sin BroadcastChannel (navegadores viejos) todo sigue como antes.
+const PC_PESTANA_ID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+// Pura: con el aviso de otra pestaña, ¿esta se pausa? Siempre que sea de OTRA: gana la que avisó última (la que se
+// abrió o se volvió a mirar). Sin horas: cada pestaña tiene su reloj y no se pueden comparar. Si dos avisan justo a la
+// vez y quedan las dos en pausa, la que mirás vuelve sola (o con "Usar acá").
+function pestanaPausa(mioId, otro) { return !!otro && otro.t === "activa" && !!otro.id && otro.id !== mioId; }
+function PantallaOtraPestana({ onUsar }) {
+    return (React.createElement("div", { id: "pc-otra-pestana", style: { minHeight: "var(--alto,100vh)", background: C.bg, color: C.txt, padding: "60px 24px", fontFamily: "'Segoe UI',system-ui,sans-serif", maxWidth: 480, margin: "0 auto", textAlign: "center" } },
+        React.createElement("div", { style: { fontSize: 44, marginBottom: 12 } }, "🐾"),
+        React.createElement("div", { style: { fontSize: 20, fontWeight: 800, marginBottom: 10 } }, "PaseoCan está abierta en otra pestaña"),
+        React.createElement("div", { style: { fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 22 } }, "Para que no se pise lo que cargás, se usa en una sola a la vez. Lo que hiciste en la otra ya está guardado."),
+        React.createElement("button", { id: "pc-usar-aca", onClick: onUsar, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%" }) }, "Usar acá")));
+}
+function UnaPestana({ children }) {
+    const [pausa, setPausa] = useState(false);
+    const [vuelta, setVuelta] = useState(0);
+    const pausaR = useRef(false), canal = useRef(null);
+    const avisar = () => { const c = canal.current; if (!c)
+        return; try {
+        c.postMessage({ t: "activa", id: PC_PESTANA_ID });
+    }
+    catch (e) { } };
+    const usar = () => { if (pausaR.current) {
+        pausaR.current = false;
+        setVuelta(v => v + 1);
+        setPausa(false);
+    } avisar(); };
+    useEffect(() => {
+        let c = null;
+        try {
+            c = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("paseocan-pestanas") : null;
+        }
+        catch (e) {
+            c = null;
+        }
+        if (!c)
+            return;
+        canal.current = c;
+        c.onmessage = ev => { if (!pausaR.current && pestanaPausa(PC_PESTANA_ID, ev && ev.data)) {
+            pausaR.current = true;
+            setPausa(true);
+        } };
+        const alVolver = () => { if (typeof document !== "undefined" && document.hidden)
+            return; usar(); };
+        avisar();
+        document.addEventListener("visibilitychange", alVolver);
+        window.addEventListener("focus", alVolver);
+        return () => { document.removeEventListener("visibilitychange", alVolver); window.removeEventListener("focus", alVolver); try {
+            c.close();
+        }
+        catch (e) { } canal.current = null; };
+    }, []);
+    if (pausa)
+        return React.createElement(PantallaOtraPestana, { onUsar: usar });
+    return React.createElement(React.Fragment, { key: vuelta }, children);
+}
 const root = ReactDOM.createRoot(document.getElementById('root'));
-const pcDibujar = () => root.render(PcRedSeguridad ? React.createElement(PcRedSeguridad, null, React.createElement(App)) : React.createElement(App));
+const pcDibujar = () => root.render(PcRedSeguridad ? React.createElement(PcRedSeguridad, null, React.createElement(UnaPestana, null, React.createElement(App))) : React.createElement(UnaPestana, null, React.createElement(App)));
 // Etapa 3 de IndexedDB: antes de dibujar, ver si la copia interna tiene algo más nuevo (o si localStorage quedó vacío).
 // Con tiempo límite: si IndexedDB no contesta, arranca igual como siempre.
 const pcArrancar = () => {
