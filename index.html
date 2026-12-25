@@ -3466,7 +3466,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-25a";
+const APP_VER = "2026-12-25b";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -5415,9 +5415,23 @@ const saveLS = (k, v) => storage.save(k, v);
 function ensureGrupo(grp) {
     if (!grp)
         return grp;
-    if (grp.billingType && grp.billingTiming)
+    if (grp.billingType && grp.billingTiming && Array.isArray(grp.schedule))
         return grp;
-    return Object.assign(Object.assign({}, grp), { billingType: grp.billingType || DEFAULT_BILLING, billingTiming: grp.billingTiming || DEFAULT_TIMING });
+    return Object.assign(Object.assign({}, grp), { billingType: grp.billingType || DEFAULT_BILLING, billingTiming: grp.billingTiming || DEFAULT_TIMING, schedule: Array.isArray(grp.schedule) ? grp.schedule : [] });
+}
+// BUG-163 (25/12/2026, revisión de la 25a 8; 1ª simulación 17): un backup con un grupo de perro con "schedule": null (o los
+// precios rotos) pasaba, y la app quedaba en "Algo falló" — también al reabrir, porque quedaba guardado — y no se llegaba
+// al "Deshacer" de traer un backup. Ahora los datos de los perros se arreglan al entrar (backup, nube) y al leer lo
+// guardado: días que no son una lista → sin días fijos; precios que no son una tabla → sin tabla. Devuelve el MISMO array si
+// no hay nada que arreglar (los useMemo dependen de eso).
+function normDogsDatos(ds) {
+    if (!Array.isArray(ds))
+        return ds;
+    const okG = g => !g || typeof g !== "object" || (Array.isArray(g.schedule) && (g.prices == null || typeof g.prices === "object"));
+    const okD = d => !d || typeof d !== "object" || !Array.isArray(d.groups) || d.groups.every(okG);
+    if (ds.every(okD))
+        return ds;
+    return ds.map(d => okD(d) ? d : Object.assign(Object.assign({}, d), { groups: d.groups.map(g => okG(g) ? g : Object.assign(Object.assign({}, g), { schedule: Array.isArray(g.schedule) ? g.schedule : [], prices: (g.prices == null || typeof g.prices === "object") ? g.prices : {} })) }));
 }
 // nombresDeGrupo (25/10/2026): el perro guarda una COPIA del nombre de su grupo (grp.name).
 // Renombrar el grupo en Agenda no tocaba esas copias y quedaban nombres viejos ("Grupo 7hs"
@@ -7807,7 +7821,7 @@ function ultUsoMarcar(cfg, k, T) { const c = cfg || {}; const u = c.ultUso || {}
 function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube, nubeCf, espacio, instalar, sinUso, nubeVencida }) {
     const out = [];
     if (nubeVencida)
-        out.push({ k: "nubevenc", ic: "☁️", t: "Se cerró tu sesión de la nube", d: "No se está guardando en la nube. Tocá para volver a entrar con tu mail.", tono: "amb" });
+        out.push({ k: "nubevenc", firma: "nubevenc:" + (nubeVencida.en || 0) + ":" + (nubeVencida.tramo || 0), ic: "☁️", t: "Se cerró tu sesión de la nube", d: "No se está guardando en la nube. Tocá para volver a entrar con tu mail.", tono: "amb" });
     if (instalar)
         out.push({ k: "inst", ic: "📲", t: "Tené PaseoCan en tu pantalla", d: "Instalala como app y la abrís de un toque, sin buscar el link · tocá para instalar", tono: "grn" });
     if (espacio)
@@ -7835,6 +7849,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-25b", fecha: "25/12/2026", items: [{ t: "💵 Los recargos se cobran una sola vez", d: "Con un pago parcial el recargo ya no se cuenta dos veces, y si cobrás todo no queda un resto en \"Te deben\"." }, { t: "📊 Cobrado suma bien al cobrar un recargo atrasado", d: "Si cobrás más tarde un recargo de una semana que tuvo una cancelación con descuento, Cobrado suma lo que entró." }, { t: "🧾 Los recargos viejos no vuelven como deuda", d: "Un recargo de antes del 25/12 que no se cobró queda como estaba (antes se perdía al pasar la semana). Desde ahora, un recargo sin cobrar sigue en lo atrasado." }, { t: "☁️ El aviso de la nube vuelve si lo cerraste", d: "Si se cerró tu sesión y sacaste el aviso, vuelve a los 3 días mientras no vuelvas a entrar." }, { t: "💾 Un backup con un dato roto ya no traba la app", d: "Si un backup (o lo guardado) tenía los días de un perro mal escritos, la app quedaba en \"Algo falló\". Ahora lo arregla sola al traerlo o al abrir." }, { t: "🤖 Tu IA pregunta por los paseos sin confirmar", d: "Si le pedís que anote que un cliente deja el servicio y quedaron paseos sin confirmar, ahora te pregunta si se hicieron antes de anotarlo (antes lo anotaba y la app no lo podía aplicar)." }] },
     { ver: "2026-12-25a", fecha: "25/12/2026", items: [{ t: "💵 El descuento o recargo de Cobros ya no se pierde", d: "Si le hacés un descuento o un recargo en Cobros y no termina de pagar esa semana, ahora sigue en lo atrasado. Antes, a la semana siguiente volvía al monto sin el descuento." }, { t: "🏠 La estadía sin pagar sigue en \"Te deben\"", d: "Una estadía sin pagar sigue en \"Te deben\" aunque no hayas tocado \"Confirmar que vino\"." }, { t: "💵 El descuento fijo del que paga por paseo se mantiene", d: "El cliente con descuento fijo que paga por paseo conserva el descuento si se atrasa." }, { t: "📊 Cobrado suma bien al cobrar una semana atrasada", d: "Si cobrás una semana atrasada que tuvo una cancelación con descuento, Cobrado y Stats suman lo que te pagaron." }, { t: "🎓 \"Te deben\" dice lo mismo en todos lados", d: "El aviso de deudas de la Agenda, la ficha de Cobros y \"Cobrar\" ahora cuentan también clases y estadías: dicen lo mismo que \"Te deben\". Al cobrar clases te ofrece lo que debe hoy y te muestra aparte lo que falta del paquete." }, { t: "☁️ Aviso si se cierra tu sesión de la nube", d: "Si se cierra tu sesión de la nube, ahora te avisa arriba: \"Se cerró tu sesión de la nube\". Tocás y volvés a entrar con tu mail." }, { t: "💾 Traer un backup pregunta antes y se puede deshacer", d: "Traer un backup ahora pregunta antes de reemplazar (te dice cuánto tenés y cuánto trae) y, si te equivocaste, podés deshacerlo." }, { t: "📅 La Agenda pasa sola al día de hoy", d: "Si dejás la app abierta de un día para el otro, la Agenda pasa sola al día de hoy." }, { t: "🎁 Novedades más cortas", d: "Arriba de la Agenda ves solo los títulos. Tocá \"Ver todas las novedades\" para leer cada una completa." }] },
     { ver: "2026-12-24i", fecha: "24/12/2026", items: ["🎓 En \"Te deben\", debajo de lo que debe un cliente de clases ahora dice \"falta del paquete\": es lo que queda de todo el paquete, no lo que debe hoy.", "❓ Si cancelás un paseo y el perro se queda sin paseos esa semana, la app te pregunta si te paga igual la semana: \"Sí\" la deja para cobrar, \"No\" la descuenta entera.", "📅 El que te paga por mes aparece en \"Te deben\" la semana en que te paga: la primera del mes si es a principio, la última si es a fin de mes. Recién si pasa esa semana sin pagar dice \"atrasado\"."] },
     { ver: "2026-12-24h", fecha: "24/12/2026", items: ["🏠 Una estadía que ya te pagaron figura paga: sale de \"Te deben\" y suma a \"Cobrado\" apenas la cobrás, sin esperar a \"Confirmar que vino\". Si dejó una seña, \"Te deben\" muestra lo que falta.", "📲 La ficha de Cobros suma también las clases sin pagar (antes podía decir \"Al día\" con una clase debida), y \"Mandarle lo que debe por WhatsApp\" trae paseos, estadías y clases con el mismo total que la ficha."] },
@@ -8599,6 +8614,11 @@ function migrateBackup(data) {
     // backups viejos sin `adiestramiento` pasan de largo (import lo omite).
     if (Array.isArray(result.adiestramiento))
         result = Object.assign(Object.assign({}, result), { adiestramiento: result.adiestramiento.map(ensureAdiestra) });
+    if (Array.isArray(result.dogs)) {
+        const nd = normDogsDatos(result.dogs);
+        if (nd !== result.dogs)
+            result = Object.assign(Object.assign({}, result), { dogs: nd });
+    } // BUG-163
     return result;
 }
 // migrateIdsInPlace: detecta si hay IDs numericos en localStorage y los migra a string
@@ -12067,7 +12087,13 @@ function aplicarPagoDeuda(paseos, { historialOrdenado, parcial, mDogs }) {
                 marcaAj[String(sem.ajRecId)] = (marcaAj[String(sem.ajRecId)] || 0) + cubre;
         }
     });
-    const dc = descCxlPendiente(paseos, (result.updates || []).map(u => u.paseoId), mDogs);
+    // BUG-160 (25/12/2026, revisión de la 25a): el descuento por cancelación se vuelca solo donde se está pagando el cargo de
+    // la semana/mes. Si lo atrasado es solo un recargo (la semana ya se cobró entera, con Cobrar, que no deja descAplicado),
+    // ese descuento ya estaba absorbido: volcarlo otra vez hacía que Cobrado sumara $9.000 en vez de $5.000.
+    const conCargo = new Set();
+    hist.forEach(sem => { if ((sem.total || 0) - (sem.ajRec || 0) > 0.5)
+        (sem.perros || []).forEach(pr => (pr.ids || []).forEach(id => conCargo.add(String(id)))); });
+    const dc = descCxlPendiente(paseos, (result.updates || []).map(u => u.paseoId).filter(id => conCargo.has(String(id))), mDogs);
     return (paseos || []).map(p => {
         const k = String(p.id), u = upd(p.id), ex = extra[k] || 0, dcx = dc.primero[k] || 0;
         if (!(u > 0) && !ex && marcaAj[k] == null && !dcx)
@@ -12188,8 +12214,12 @@ function descCxlPendiente(paseos, ids, mDogs) {
 function aplicarCobroParcial(paseos, { ids, adj, amount, base, apPend, parcial, mDogs }) {
     const { extra, recargo, descuento } = extraDeCobro(amount, base, apPend);
     const { fw, destino } = repartirExtraCobro(adj, extra);
-    // Del recargo se cobra lo que este pago cubre DESPUÉS de los cargos (el resto se sigue debiendo).
-    const cubreRecargo = Math.max(0, Math.min(recargo, (parcial || 0) - ((amount || 0) - recargo)));
+    // BUG-158 (25/12/2026, revisión de la 25a): con recargo, el pago llena primero los cargos con SU precio y lo que sobra
+    // cubre el recargo (en el paseo destino, marcado). Antes el pago llenaba el destino con el recargo adentro
+    // (repartirExtraCobro) pero la marca suponía que el recargo se pagaba último: con un pago parcial más grande que el
+    // primer paseo no se marcaba y el recargo se contaba dos veces (por paseo 2×$10.000 + recargo $5.000, paga $15.000 →
+    // quedaban $15.000 en vez de $10.000; al pasar la semana, la 25a lo dejaba en lo atrasado).
+    const fwP = recargo > 0 ? (adj || []) : fw;
     // El descuento se aplica UNA vez, con el primer pago: los `pa` se anotan brutos (como en el
     // cobro completo) y Stats resta el descuento de la caja. Queda marcado (ajCobrado negativo).
     // Igual con el descuento por cancelación de la semana (BUG-043): se anota con el primer pago.
@@ -12197,14 +12227,15 @@ function aplicarCobroParcial(paseos, { ids, adj, amount, base, apPend, parcial, 
     let r = (parcial || 0) + descuento + dc.total;
     const idsStr = (ids || []).map(x => String(x));
     let marcaDesc = null;
-    return (paseos || []).map(p => { if (!idsStr.includes(String(p.id)) || r <= 0)
-        return p; const ae = fw.find(a => String(a.id) === String(p.id)); const pr = ae !== undefined ? ae.price : precioCobrable(p); const ya = p.pa || 0; const dif2 = pr - ya; if (dif2 <= 0)
+    const pagado = (paseos || []).map(p => { if (!idsStr.includes(String(p.id)) || r <= 0)
+        return p; const ae = fwP.find(a => String(a.id) === String(p.id)); const pr = ae !== undefined ? ae.price : precioCobrable(p); const ya = p.pa || 0; const dif2 = pr - ya; if (dif2 <= 0)
         return p; const ap = Math.min(r, dif2); r -= ap; const np = ya + ap; if (descuento > 0 && marcaDesc == null)
-        marcaDesc = String(p.id); return Object.assign(Object.assign({}, p), { pa: np, paid: np >= pr }); })
-        .map(p => {
+        marcaDesc = String(p.id); return Object.assign(Object.assign({}, p), { pa: np, paid: np >= pr }); });
+    const cubRec = recargo > 0 && destino != null ? Math.min(recargo, Math.max(r, 0)) : 0;
+    return pagado.map(p => {
         let q = p;
-        if (cubreRecargo > 0 && destino != null && String(p.id) === String(destino))
-            q = Object.assign(Object.assign({}, q), { ajCobrado: (q.ajCobrado || 0) + cubreRecargo });
+        if (cubRec > 0 && String(p.id) === String(destino))
+            q = Object.assign(Object.assign({}, q), { pa: (q.pa || 0) + cubRec, ajCobrado: (q.ajCobrado || 0) + cubRec });
         if (marcaDesc != null && String(p.id) === marcaDesc)
             q = Object.assign(Object.assign({}, q), { ajCobrado: (q.ajCobrado || 0) - descuento });
         if (dc.primero[String(p.id)])
@@ -12268,6 +12299,11 @@ function ajustesViejosAlHistorial(c, ajPeriodo, desde, paseos, mDogs) {
         // cuentan dos veces (un ajuste de mes visto desde una semana de ese mes también llega a sus semanas ya pasadas).
         const r = k.slice(i + 1).split(":");
         if (r.length !== 2 || !(r[0] < desde))
+            return;
+        // BUG-159 (25/12/2026, revisión de la 25a): antes de AJ_MARCAS_DESDE no hay marcas de lo cobrado (la caja ya los da por
+        // aplicados): no se puede saber qué falta, así que no van a lo atrasado. Y un recargo de un período que terminó antes de
+        // AJ_REC_ATRASADO_DESDE se perdía al pasar la semana (hasta la 24i): Matías decidió darlos por perdidos, como se veían.
+        if (r[1] < AJ_MARCAS_DESDE || (v > 0 && r[1] < AJ_REC_ATRASADO_DESDE))
             return;
         const ya = (paseos || []).filter(p => p && ids.has(p.dogId) && p.fecha >= r[0] && p.fecha <= r[1]).reduce((s, p) => s + (p.ajCobrado || 0), 0);
         const pend = v > 0 ? Math.max(v - ya, 0) : Math.min(v - ya, 0);
@@ -12334,6 +12370,7 @@ function ajPerDe(ajPeriodo, cid, from, to) {
 // bajaba (el encabezado sí). Ahora resta solo lo aplicado. Ajustes de semanas anteriores al 25/10/2026
 // sin marcas (cuando la app guardaba un contra-ajuste) se miran como siempre: aplicados enteros.
 const AJ_MARCAS_DESDE = "2026-10-25";
+const AJ_REC_ATRASADO_DESDE = "2026-12-25"; // BUG-159: desde la 25a un recargo sin cobrar sigue en lo atrasado; los de antes, perdidos
 function ajDescAplicadoCaja(ajPeriodo, cid, from, to, paseos, mDogs) {
     if (!ajPeriodo || !cid)
         return 0;
@@ -13398,6 +13435,9 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
     });
     // 3) Acumular pot/real por semana (bucketing correcto para pack_dinámico)
     let potencial = 0, real = 0;
+    const recEnReal = {};
+    const recEnReal_ = (dog, ps) => { const v = (ps || []).reduce((s, p) => s + Math.max(p.ajCobrado || 0, 0), 0); if (v > 0 && dog)
+        recEnReal[dog.cid] = (recEnReal[dog.cid] || 0) + v; };
     // DETALLE DE PÉRDIDA (28/10/2026). Cada tramo (perro+grupo+semana o mes, o un evento)
     // anota cuánto bajó de potencial a real y POR QUÉ. Invariante: la suma con signo de
     // `perdidaDet` == potencial - real (un renglón negativo es "cobraste de más" y compensa).
@@ -13452,6 +13492,7 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
             const saldadaSem = complSem.length > 0 && complSem.every(p => p.paid);
             if (saldadaSem) {
                 real += complSem.reduce((s, p) => s + (p.pa || 0), 0);
+                recEnReal_(dog, complSem);
                 // POR PASEO (25/10/2026): "saldada" habla de los paseos HECHOS. Los programados de la
                 // semana siguen por cobrar: antes quedaban afuera y se veían como PÉRDIDA (martes hecho y
                 // cobrado, viernes por hacer → pérdida $12.000, te deben $0, mientras Cobros pedía el
@@ -13544,6 +13585,7 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
                     const real0 = real;
                     if (saldadaMes) {
                         real += complMes.reduce((s, p) => s + (p.pa || 0), 0);
+                        recEnReal_(dog, complMes);
                     }
                     else {
                         real += Math.max(cobroMes - ausDescSum(mp), 0); // ausencia: ver pasada 3c
@@ -13624,6 +13666,7 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
             }
             else if (saldadaSem) {
                 real += complSem.reduce((s, p) => s + (p.pa || 0), 0);
+                recEnReal_(dog, complSem);
             }
             else {
                 // Ausencia: lo que no se cobra baja el real → es pérdida (en cualquier timing).
@@ -13723,7 +13766,10 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
             const a = a0 < 0 ? -Math.min(-a0, realCli()) : a0;
             if (!a)
                 return;
-            real += a;
+            // BUG-161 (25/12/2026, revisión de la 25a; ya pasaba en la 24i): en una semana/mes saldado `real` ya trae los pa, y
+            // ahí adentro está lo cobrado del recargo (ajCobrado positivo). Sumarlo entero otra vez achicaba la pérdida y dejaba
+            // un resto en "Te deben" después de cobrar todo (cancelación + recargo en la misma semana: $4.000 o $5.000).
+            real += a > 0 ? Math.max(a - (recEnReal[cl.id] || 0), 0) : a;
             if (a > 0)
                 potencial += a; // el recargo tambien vale: hay mas para cobrar
             else
@@ -24994,7 +25040,7 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
             return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 }, (w.ok ? { wa: w.wa } : {})), (dir ? { direccion: dir } : {})), (cts.length ? { contactos: cts.map(x => x.name.trim()) } : {})), dirsIA(c)), acIA(c)), (c.baja ? { deja_el_servicio: c.baja.ultimo } : {}));
         }), 
         // 17/12/2026: los datos de cada perro (para editar_perro). Notas cortadas a 300 letras.
-        perros_datos: (mDogs || []).filter(d => d && !d.baja && nomCli[d.cid] !== undefined && !((clients || []).find(c => c && c.id === d.cid) || {}).archivado).map(d => (Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid] }, (d.breed ? { raza: d.breed } : {})), (d.fechaNacimiento ? { nacimiento: d.fechaNacimiento } : {})), (d.vet ? { veterinario: d.vet } : {})), (d.emg ? { emergencia: d.emg } : {})), (String(d.notes || "").trim() ? { notas: String(d.notes).trim().slice(0, 300) } : {})), cuid(d)), (salud(d).length ? { vacunas: salud(d) } : {})), (d.inicioManual ? { empezo: d.inicioManual } : {})), camposIA(d)))), estadias_por_venir: estVienen, estadias_fijas: fijas, tipos_vacuna: tiposSalud(cfg).map(t => t.nombre), config: Object.assign(Object.assign(Object.assign(Object.assign({}, (String((cfg && cfg.alias) || "").trim() ? { alias: String(cfg.alias).trim() } : {})), (String((cfg && cfg.ciudadMaps) || "").trim() ? { ciudad_maps: String(cfg.ciudadMaps).trim() } : {})), { ritmo_min_por_km: ajustarRitmo(cfg && cfg.minPorKm, 0), traen: traerBaseDeCfg(cfg) }), cfgIA()) }, (cpsIA.length ? { campos_perro: cpsIA.map(c => c.l) } : {})), (listaAcuerdos(cfg).length > 1 ? { acuerdos: listaAcuerdos(cfg).map(a => a.nombre) } : {})), { acuerdos_detalle: acDet(), acuerdo_preguntas: acuerdoPreguntas(), ventas_recientes: (ventas || []).map(ensureVenta).filter(v => v.fecha && v.fecha >= addDays(H, -30) && v.fecha <= H && v.items.length).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 30).map(v => ({ fecha: v.fecha, detalle: detalleVenta(v), total: totalVenta(v) })), archivados: (clients || []).filter(c => c && c.archivado).map(c => (Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id).map(d => d.name) }, (c.baja ? { dejo_el_servicio: c.baja.ultimo } : {})))), mis_vacaciones: ((cfg && cfg.vacaciones) || []).filter(v => v && v.hasta >= H).map(v => ({ desde: v.desde, hasta: v.hasta })), mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) }, perros_cobro: iaCobroPerros(clients, mDogs, H, gg), ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => (Object.assign(Object.assign({ id: g.id, nombre: g.name, hora: g.startTime || "", sale_de: g.origin || "" }, (g.sinPlaza ? { sin_plaza: true } : { plaza: g.destination || "" })), { vuelve_a: g.finish || "" }))), lugares: cfgLugares(cfg).map(l => ({ nombre: l.label || l.texto, direccion: l.texto })), 
+        perros_datos: (mDogs || []).filter(d => d && !d.baja && nomCli[d.cid] !== undefined && !((clients || []).find(c => c && c.id === d.cid) || {}).archivado).map(d => (Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid] }, (d.breed ? { raza: d.breed } : {})), (d.fechaNacimiento ? { nacimiento: d.fechaNacimiento } : {})), (d.vet ? { veterinario: d.vet } : {})), (d.emg ? { emergencia: d.emg } : {})), (String(d.notes || "").trim() ? { notas: String(d.notes).trim().slice(0, 300) } : {})), cuid(d)), (salud(d).length ? { vacunas: salud(d) } : {})), (d.inicioManual ? { empezo: d.inicioManual } : {})), camposIA(d)))), estadias_por_venir: estVienen, estadias_fijas: fijas, tipos_vacuna: tiposSalud(cfg).map(t => t.nombre), config: Object.assign(Object.assign(Object.assign(Object.assign({}, (String((cfg && cfg.alias) || "").trim() ? { alias: String(cfg.alias).trim() } : {})), (String((cfg && cfg.ciudadMaps) || "").trim() ? { ciudad_maps: String(cfg.ciudadMaps).trim() } : {})), { ritmo_min_por_km: ajustarRitmo(cfg && cfg.minPorKm, 0), traen: traerBaseDeCfg(cfg) }), cfgIA()) }, (cpsIA.length ? { campos_perro: cpsIA.map(c => c.l) } : {})), (listaAcuerdos(cfg).length > 1 ? { acuerdos: listaAcuerdos(cfg).map(a => a.nombre) } : {})), { acuerdos_detalle: acDet(), acuerdo_preguntas: acuerdoPreguntas(), ventas_recientes: (ventas || []).map(ensureVenta).filter(v => v.fecha && v.fecha >= addDays(H, -30) && v.fecha <= H && v.items.length).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 30).map(v => ({ fecha: v.fecha, detalle: detalleVenta(v), total: totalVenta(v) })), archivados: (clients || []).filter(c => c && c.archivado).map(c => (Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id).map(d => d.name) }, (c.baja ? { dejo_el_servicio: c.baja.ultimo } : {})))), mis_vacaciones: ((cfg && cfg.vacaciones) || []).filter(v => v && v.hasta >= H).map(v => ({ desde: v.desde, hasta: v.hasta })), mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) }, perros_cobro: iaCobroPerros(clients, mDogs, H, gg), sin_confirmar: iaSinConfirmar(paseos, mDogs, clients, H), ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => (Object.assign(Object.assign({ id: g.id, nombre: g.name, hora: g.startTime || "", sale_de: g.origin || "" }, (g.sinPlaza ? { sin_plaza: true } : { plaza: g.destination || "" })), { vuelve_a: g.finish || "" }))), lugares: cfgLugares(cfg).map(l => ({ nombre: l.label || l.texto, direccion: l.texto })), 
         // 16a: los artículos que vende (activos), para que la IA sepa el precio de una venta.
         articulos: (articulos || []).map(ensureArticulo).filter(a => a.activo && a.nombre.trim()).slice(0, 100).map(a => ({ nombre: a.nombre.trim(), precio: a.precio })), 
         // 16e: su lista de "¿Qué trabajaron hoy?", para que la IA marque los temas de una clase.
@@ -25130,6 +25176,20 @@ function iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg
     return out;
 }
 // iaCobroPerros (13/12/2026): cómo se cobra cada perro HOY (para que la IA sepa qué preguntar al cancelar).
+// 25/12/2026 (revisión de la 25a 12): los paseos ya pasados (o de hoy) que siguen "por hacer", como los cuenta "Deja el
+// servicio" (sinConfirmarBaja). Así Tu IA sabe cuándo tiene que preguntar si se hicieron antes de anotar que deja el
+// servicio (antes lo anotaba sin preguntar y la app lo rechazaba). Últimos 90 días, hasta 300.
+function iaSinConfirmar(paseos, mDogs, clients, H) {
+    const nomCli = {};
+    (clients || []).forEach(c => { if (c)
+        nomCli[c.id] = c.name || ""; });
+    const perro = {};
+    (mDogs || []).forEach(d => { if (d)
+        perro[d.id] = d; });
+    const desde = addDays(H, -90);
+    return (paseos || []).filter(p => p && perro[p.dogId] && p.status === "programado" && !p.paid && !((Number(p.pa) || 0) > 0) && p.fecha <= H && p.fecha >= desde)
+        .sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(-300).map(p => ({ cliente: nomCli[perro[p.dogId].cid] || "", perro: perro[p.dogId].name, fecha: p.fecha }));
+}
 function iaCobroPerros(clients, mDogs, H, gg) {
     const nomCli = {};
     (clients || []).forEach(c => { if (c && !c.archivado)
@@ -28319,7 +28379,11 @@ function App() {
     const [, setDiaApp] = useState(T);
     useEffect(() => { const ver = () => { if (!document.hidden)
         setDiaApp(td()); }; const id = setInterval(ver, 60000); document.addEventListener("visibilitychange", ver); window.addEventListener("focus", ver); return () => { clearInterval(id); document.removeEventListener("visibilitychange", ver); window.removeEventListener("focus", ver); }; }, []);
-    const [dogs, setDogs] = usePersist("pc_dogs", INIT_DOGS);
+    const [dogsGuardados, setDogs] = usePersist("pc_dogs", INIT_DOGS);
+    // BUG-163: lo guardado se lee arreglado (un perro con datos rotos ya no deja la app en "Algo falló") y se guarda arreglado.
+    const dogs = useMemo(() => normDogsDatos(dogsGuardados), [dogsGuardados]);
+    useEffect(() => { if (dogs !== dogsGuardados)
+        setDogs(dogs); }, [dogs, dogsGuardados]);
     const [clients, setClients] = usePersist("pc_clients", INIT_CL);
     const [routes, setRoutes] = usePersist("pc_routes", []);
     const [globalRoute, setGlobalRoute] = usePersist("pc_global", { origin: "", destination: "", minPorKm: 15 });
@@ -29660,7 +29724,7 @@ function App() {
         // arriba sale el aviso "Se cerró tu sesión de la nube" hasta que vuelva a entrar. Antes se cerraba en silencio y el
         // usuario creía que se seguía guardando. Salir de la cuenta a propósito borra todo (nubeGuardar(null)): sin aviso.
         if (!s2) {
-            nubeGuardar(x => x ? Object.assign(Object.assign({}, x), { ses: null, vencida: true, vencidaUid: (x.ses && x.ses.uid) || x.vencidaUid || null }) : x);
+            nubeGuardar(x => x ? Object.assign(Object.assign({}, x), { ses: null, vencida: true, vencidaEn: (x.vencida && x.vencidaEn) || Date.now(), vencidaUid: (x.ses && x.ses.uid) || x.vencidaUid || null }) : x);
             return null;
         }
         if (s2 !== n.ses)
@@ -30628,7 +30692,8 @@ function App() {
     const ppVisible = mostrarPrimeros(primeros, pasosPP, cfg && cfg.avisosCerrados);
     const avisoBk = avisoBackup(copia.fecha, backupPospuesto, T, (clients || []).length > 0 || (paseos || []).length > 0);
     const avisosApp = avisosDeLaApp({ sinUso: sinUsoA, servicios: !!(cfg && !cfg.servicios && !cfg.avisoServicios) && !primeros, svcOferta: svcOfVis, backup: (!enDemo && avisoBk.mostrar && !ppVisible && guardarAvisoVisible(cfg, T)) ? avisoBk : null, shareMsg, primeros: null,
-        nubeVencida: !enDemo && nubeEsLink && !!(nube && !nube.ses && nube.vencida),
+        // BUG-162 (25/12/2026): la firma cambia con cada vencimiento y cada 3 días: cerrado con la ✕, vuelve si sigue sin guardar.
+        nubeVencida: (!enDemo && nubeEsLink && nube && !nube.ses && nube.vencida) ? { en: nube.vencidaEn || 0, tramo: Math.floor((Date.now() - (nube.vencidaEn || 0)) / (3 * 86400000)) } : null,
         nube: enDemo || !nubeEsLink || (nube && (nube.ses || nube.vencida)) ? null : ((dogs || []).length > 0 ? ((clients || []).filter(c => c && !c.archivado).length < NUBE_AVISO_DESDE ? null : nubeAvisoVisible(cfg && cfg.avisoNube, T) ? nubeAvisoTexto((clients || []).filter(c => !c.archivado).length, (paseos || []).filter(x => x && x.status === "completado").length) : null) : (!(clients || []).length && !(cfg && cfg.avisoNubeEntrar) ? nubeEntrarTexto() : null)), nubeCf: nubeEstado === "conflicto" && !!(nube && nube.ses), espacio: avisoEspacio(espacioUsado, LIMITE_ESPACIO, cfg && cfg.avisoEspacio, T),
         instalar: instalarAvisoVisible({ puede: puedeInstalar, instalada: appInstalada(), enDemo, perros: (dogs || []).length, st: cfg && cfg.avisoInstalar, T }) }).map(a => (Object.assign(Object.assign({}, a), { firma: a.firma || (a.k === "bk" ? "bk:" + (copia.fecha || "") : a.k), col: a.tono === "grn" ? C.grn : C.amb, go: a.k === "inst" ? instalarApp : a.k === "nubecf" ? nubeVerConflicto : a.k === "nubevenc" ? () => { setNubeUI(u => (Object.assign(Object.assign({}, u), { email: u.email || (nube && nube.email) || "", msg: "" }))); setCuentaAbierta(true); } : a.k === "nube" && a.entrar ? () => setCuentaAbierta(true) : a.k === "nube" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoNube: nubeAvisoMasTarde(c && c.avisoNube, T) }))); setCuentaAbierta(true); } : a.k === "svc" ? () => { setCfg(c => (Object.assign(Object.assign({}, c), { avisoServicios: true }))); setShowCfg(true); setCfgSecc("servicios"); } : a.k === "svcof" ? () => { marcarBv("svToca"); setCfg(c => (Object.assign(Object.assign({}, c), { svcOferta: { nunca: true } }))); setShowCfg(true); setCfgSecc("servicios"); } : a.k === "sinuso" ? () => { if (a.listo)
             setCfg(c => (Object.assign(Object.assign({}, c), { sinUso: sinUsoVisto(c && c.sinUso, a.sk) })));
