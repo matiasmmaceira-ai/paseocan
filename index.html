@@ -2886,7 +2886,11 @@ function deudaPorCliente(paseos, mDogs, clients, from, to, ajustes, congeladas, 
 // (deuda, Cobrar, caja, Stats; Perdiste solo lo que no se cobró). Para todo lo demás (historial del
 // cliente, cumplimiento, informes, agenda) sigue siendo un cancelado. Se engancha SOLO a este campo:
 // hay cancelados viejos con pa/paid (se cobró y después se canceló) que NO deben empezar a contar.
-const cxlCobrable = p => !!p && p.status === "cancelado" && (Number(p.cobraCxl) || 0) > 0;
+// semCobra (BUG-148, 24/12/2026, Matías: "la pregunta al usuario"): en un ABONO SEMANAL, si al cancelar un paseo la semana
+// queda sin ningún paseo, la app pregunta "¿Te paga igual la semana?". "Sí" deja la marca en ese cancelado: para la plata la
+// semana se cobra (como un paseo hecho: deuda, Cobrar, caja, Stats). "No" descuenta la semana entera (desc). Sin marca (las
+// semanas viejas, que nunca se preguntaron) una semana toda cancelada no se cobra: va a Perdiste.
+const cxlCobrable = p => !!p && p.status === "cancelado" && ((Number(p.cobraCxl) || 0) > 0 || p.semCobra === true);
 const precioCobrable = p => cxlCobrable(p) ? (Number(p.cobraCxl) || 0) : (p.price || 0);
 const isCompImpago = p => (p.status === "completado" || cxlCobrable(p)) && !p.paid;
 // reactivarPaseo (07/11/2026, Matías: "amo las preguntas, así cada uno usa la app como trabaja"): vuelve
@@ -2910,7 +2914,7 @@ function reactivarPaseo(paseos, pid, devolver, mDogs) {
             if (!x)
                 return x;
             if (x.id === pid) {
-                const { desc: _d, cobraCxl: _c, cxlPlata: _p } = x, r = __rest(x, ["desc", "cobraCxl", "cxlPlata"]);
+                const { desc: _d, cobraCxl: _c, cxlPlata: _p, semCobra: _s } = x, r = __rest(x, ["desc", "cobraCxl", "cxlPlata", "semCobra"]);
                 const o = Object.assign(Object.assign({}, r), { status: "programado", cancelBy: null });
                 if (cpp.modo === "proximo") {
                     o.pa = (x.pa || 0) + vuelve;
@@ -2933,7 +2937,7 @@ function reactivarPaseo(paseos, pid, devolver, mDogs) {
     let ps = (paseos || []).map(x => {
         if (!x || x.id !== pid)
             return x;
-        const { desc, cobraCxl, cxlPlata } = x, rest = __rest(x, ["desc", "cobraCxl", "cxlPlata"]);
+        const { desc, cobraCxl, cxlPlata, semCobra: _sc } = x, rest = __rest(x, ["desc", "cobraCxl", "cxlPlata", "semCobra"]);
         const out = Object.assign(Object.assign({}, rest), { status: "programado", cancelBy: null });
         if (cobraCxl) {
             out.paid = false;
@@ -3030,14 +3034,26 @@ function planCxlAbono({ paseos, mDogs, clients, pid, monto }) {
     const prox = (paseos || []).filter(x => x && x.dogId === p.dogId && isPaseoDeGrupo(x, grp) && x.fecha >= sig.from && x.fecha <= sig.to && x.status === "programado").sort((a, b) => a.fecha.localeCompare(b.fecha))[0] || null;
     return { grp, per, men: per.men, vale, pagado, falta, monto: m, entra: Math.min(m, falta), exceso: Math.max(m - falta, 0), prox: prox ? prox.id : null, proxFecha: prox ? prox.fecha : null };
 }
+// quedaSinPaseosSemana (BUG-148): si cancelar `pid` deja su semana de abono SEMANAL sin ningún paseo (los demás ya están
+// cancelados). Ahí la app pregunta "¿Te paga igual la semana?". Pura.
+function quedaSinPaseosSemana({ paseos, mDogs, pid }) {
+    const p = (paseos || []).find(x => x && x.id === pid);
+    const grp = grupoAbonoDe(mDogs, p);
+    if (!grp || grp.billingType !== "fijo_semanal")
+        return false;
+    const per = periodoAbono(grp, p.fecha);
+    return (paseos || []).filter(x => x && x.id !== pid && x.dogId === p.dogId && isPaseoDeGrupo(x, grp) && x.fecha >= per.from && x.fecha <= per.to).every(x => x.status === "cancelado");
+}
 // cancelarEnAbono: cancela `pid` y reconoce `monto` (ver planCxlAbono). `modo` solo cuenta si hay exceso:
 // "proximo" → ese exceso pasa como pago adelantado al primer paseo del período siguiente (el próximo
 // cobro sale más barato; la caja no se mueve); "devuelvo" → la caja de ESTE período baja (se lo devolviste).
 // En los dos, el período queda valiendo menos (desc) y lo reconocido va a Perdiste. Pura.
 function cancelarEnAbono(paseos, { mDogs, clients, pid, by, monto, modo }) {
     const pl = planCxlAbono({ paseos, mDogs, clients, pid, monto });
+    // BUG-148: si la semana queda sin paseos y no se descuenta entera ("Sí, me la paga"), la semana se cobra (semCobra).
+    const semCobra = !!pl && !pl.men && quedaSinPaseosSemana({ paseos, mDogs, pid }) && pl.vale > 0 && pl.monto < pl.vale;
     let base = (paseos || []).map(x => { if (!x || x.id !== pid)
-        return x; const { cobraCxl: _c, desc: _d, cxlPlata: _p } = x, r = __rest(x, ["cobraCxl", "desc", "cxlPlata"]); return Object.assign(Object.assign({}, r), { status: "cancelado", cancelBy: by }); });
+        return x; const { cobraCxl: _c, desc: _d, cxlPlata: _p, semCobra: _s } = x, r = __rest(x, ["cobraCxl", "desc", "cxlPlata", "semCobra"]); return Object.assign(Object.assign(Object.assign({}, r), { status: "cancelado", cancelBy: by }), (semCobra ? { semCobra: true } : {})); });
     // BUG-091 (08/11/2026): el cobro del período se anota en un paseo (el primero de la semana o del mes). Si
     // se cancelaba JUSTO ese, la plata quedaba en un cancelado y dejaba de contar: la caja bajaba y el período
     // volvía a deber. El pago es del PERÍODO, no del día: pasa al próximo paseo vivo del período (si queda).
@@ -3447,7 +3463,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-24e";
+const APP_VER = "2026-12-24i";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -5897,11 +5913,13 @@ function editarEstadiaEn(gs, id, cambio, op, T) {
         return { aFavor: af };
     return { guarderias: (gs || []).map(x => x && x.id === id ? Object.assign(Object.assign({}, (o.usar === "si" ? usarAFavor : (y => y))(resolverPagoDeMas(moveEstadia(x, cambio), o.decision, T), af)), (o.traer ? { traer: o.traer, traerEditado: true } : {})) : x) };
 }
-// estadiaPendiente: lo que FALTA cobrar de una estadía para los totales (restante/deuda/listas).
-// PROGRAMADA → total completo: la seña es "en mano" y no descuenta hasta confirmar.
-// REALIZADA → saldo (total − pagos): ahí los pagos ya son cobrado. (Asume estadía ya normalizada.)
+// estadiaPendiente: lo que FALTA cobrar de una estadía para los totales (restante/deuda/listas) = su saldo
+// (total + recargo − descuento − pagos), esté programada o ya confirmada.
+// BUG-145 (24/12/2026, Matías: "una estadía paga figura paga"): antes, en una PROGRAMADA la seña quedaba
+// "en mano": "Te deben" seguía con el total y "Cobrado" en 0 hasta tocar "Confirmar que vino", aunque la
+// tarjeta dijera "Pagó todo". Ahora lo pagado cuenta apenas se cobra. (Asume estadía ya normalizada.)
 function estadiaPendiente(e) {
-    return (e && e.estado === "programada") ? Math.max(estadiaTotal(e) + estadiaRecargo(e) - estadiaDescuento(e), 0) : estadiaSaldo(e);
+    return estadiaSaldo(e);
 }
 // fechaEstadia: la fecha que ubica una estadía en una semana/mes. Regla de Matías
 // (21/10/2026, reemplaza la del check-out): la estadía es del período donde EMPIEZA
@@ -5925,16 +5943,14 @@ function buildEstadiaPeriodo(guarderias, from, to) {
         const tot = estadiaTotal(e) + estadiaRecargo(e), pag = estadiaPagado(e), sal = estadiaSaldo(e), des = estadiaDescuento(e);
         potencial += tot;
         perdida += des;
+        // BUG-145: lo pagado es cobrado y el pendiente es el saldo, esté programada o realizada (antes la
+        // seña de una programada no contaba hasta "Confirmar que vino"). Facturado y count siguen siendo solo
+        // las realizadas: es el trabajo ya hecho.
+        cobrado += pag;
+        pendiente += sal;
         if (e.estado === "realizada") {
-            cobrado += pag;
-            pendiente += sal;
             facturado += tot;
             count++;
-        }
-        // programada: la seña es "en mano" (NO es cobrado todavía) y el pendiente es el total completo
-        // hasta que se confirme (realizada). Recién ahí la seña pasa a cobrado y el pendiente baja al saldo.
-        else {
-            pendiente += Math.max(tot - des, 0);
         }
     });
     // Seña retenida de estadías canceladas: ingreso que te quedás, atribuido a la semana de la
@@ -5949,15 +5965,15 @@ function buildEstadiaPeriodo(guarderias, from, to) {
 function estPendientePeriodo(guarderias, from, to) {
     return buildEstadiaPeriodo(guarderias, from, to).pendiente;
 }
-// senasRecibidas: señas/adelantos cobrados sobre estadías TODAVÍA programadas (ni realizadas ni
-// canceladas), con fecha de pago dentro del período. INFORMATIVO: plata en mano por estadías por
-// venir. NO alimenta ningún total (cobrado/potencial/restante): cuando la estadía se realiza, su
-// seña pasa a contar en el cobro normal (semana del check-out). Solo para mostrar "Señas recibidas".
+// senasRecibidas: señas/adelantos cobrados en el período sobre estadías programadas que EMPIEZAN DESPUÉS
+// del período. INFORMATIVO: plata que ya tenés de estadías que vienen. No suma a los totales del período
+// porque esa plata cuenta en el período donde empieza la estadía (fechaEstadia). BUG-145: las del mismo
+// período ya no van acá: su seña cuenta como cobrado (antes iba acá y no contaba hasta confirmar).
 // senasRecibidasDetalle: lista por estadía programada con seña cobrada en el período.
 // Devuelve {dogId,desde,hasta,monto} por estadía con seña > 0. Misma regla que senasRecibidas.
 function senasRecibidasDetalle(guarderias, from, to) {
     return (guarderias || []).map(ensureEstadia)
-        .filter(e => e.estado === "programada")
+        .filter(e => e.estado === "programada" && fechaEstadia(e) > to)
         .map(e => ({ dogId: e.dogId, desde: e.desde, hasta: e.hasta, monto: pagosDe(e).filter(p => { if (!p)
             return false; const f = p.fecha || ""; return f >= from && f <= to; }).reduce((a, p) => a + (p.monto || 0), 0) }))
         .filter(x => x.monto > 0);
@@ -7806,6 +7822,10 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-24i", fecha: "24/12/2026", items: ["🎓 En \"Te deben\", debajo de lo que debe un cliente de clases ahora dice \"falta del paquete\": es lo que queda de todo el paquete, no lo que debe hoy.", "❓ Si cancelás un paseo y el perro se queda sin paseos esa semana, la app te pregunta si te paga igual la semana: \"Sí\" la deja para cobrar, \"No\" la descuenta entera.", "📅 El que te paga por mes aparece en \"Te deben\" la semana en que te paga: la primera del mes si es a principio, la última si es a fin de mes. Recién si pasa esa semana sin pagar dice \"atrasado\"."] },
+    { ver: "2026-12-24h", fecha: "24/12/2026", items: ["🏠 Una estadía que ya te pagaron figura paga: sale de \"Te deben\" y suma a \"Cobrado\" apenas la cobrás, sin esperar a \"Confirmar que vino\". Si dejó una seña, \"Te deben\" muestra lo que falta.", "📲 La ficha de Cobros suma también las clases sin pagar (antes podía decir \"Al día\" con una clase debida), y \"Mandarle lo que debe por WhatsApp\" trae paseos, estadías y clases con el mismo total que la ficha."] },
+    { ver: "2026-12-24g", fecha: "24/12/2026", items: ["🔧 Tres arreglos: \"Crear y usar\" (un grupo nuevo desde un paseo de una vez) no hacía nada; \"Pago parcial\" con más de lo que debe decía un monto y anotaba otro (ahora avisa y cobra lo que debe, como \"Otro monto\"); y \"Crear cliente\" avisa si el teléfono no parece un celular."] },
+    { ver: "2026-12-24f", fecha: "24/12/2026", items: ["💸 Al cobrar lo atrasado a un cliente con más de un perro (o con un perro que tiene paseos a distinto precio), la app podía anotar menos de lo que te pagó y dejarle una deuda que no tenía. Ahora anota justo lo que te pagó y, si pagó todo, queda al día."] },
     { ver: "2026-12-24e", fecha: "24/12/2026", items: ["🤖 Tu IA ahora también pasa un perro de por paseo a abono (o al revés, o de semana a mes) con su precio nuevo y la misma pregunta de desde cuándo; cambia el nombre del negocio, tu dirección y el link de reseña; muestra o esconde estadías, clases y ventas; prende o apaga los mensajes armados y las rutas; cambia cuántos meses se anotan por adelantado y qué hace si te pagan de más; y responde las preguntas de tus acuerdos, crea otro, le cambia el nombre o lo borra.", "💸 Si a un perro que todavía no tenía paseos hechos le cambiabas el precio por paseo o la forma de cobro, sus paseos quedaban con el precio viejo: cuando pasaba la semana sin cobrar, lo que te debía bajaba solo (de abono a por paseo, quedaba en $0). Ahora toman el precio nuevo. Y si tenía días que pasaron sin confirmar, pregunta desde cuándo cambia."] },
     { ver: "2026-12-24d", fecha: "24/12/2026", items: ["🤖 Tu IA ahora también maneja tus artículos (agregar, cambiar o borrar), saca un descuento o recargo, marca un recordatorio como hecho o lo pasa a mañana, cambia una ausencia, anota que el cliente aceptó el acuerdo, crea un tipo de vacuna, toma tus vacaciones también de estadías y clases, y cambia el alias, el ritmo, la ciudad para Maps y lo que pedís que traigan. También carga piso/depto y otras direcciones, la fecha en que empezó un perro, tus campos propios y el nombre de unos días fijos. Borrar una venta o una ausencia, deshacer que alguien deja el servicio y eliminar una serie de clases esperan que toques Aplicar.", "↩️ Si deshacías \"Deja el servicio\" de alguien a quien no le cobrabas lo que debía, los paseos sin confirmar que habías marcado como hechos quedaban hechos y debiéndose. Ahora vuelven a como estaban."] },
     { ver: "2026-12-24c", fecha: "24/12/2026", items: ["🤖 Tu IA ahora también cambia o corta una estadía fija, anota qué trae a una estadía y los remedios que le diste, cambia una serie de clases de ahora en más (días, horario, precio, qué quiere trabajar y notas), la cancela o la reactiva, suma o quita clases y anota el seguimiento después del curso. Cortar una estadía fija, cancelar clases y quitar las que faltan esperan que toques Aplicar.", "🏠 Si a una estadía fija de N semanas que ya empezó le cambiabas los días, la app armaba jornadas en días que ya habían pasado (quedaban por confirmar y sumaban en lo que falta cobrar). Ya no pasa."] },
@@ -8606,57 +8626,64 @@ function applyFifoPayment(deudas, monto) {
     });
     const applied = [], updates = {}; // paseoId → pa acumulado
     let r = monto;
+    // BUG-141 (24/12/2026, revisión del mes simulado): la semana se repartía en partes IGUALES entre los perros
+    // (pagoSem / nPerros) con tope en lo que debía cada uno, y lo que no entraba en uno NO pasaba al otro: se
+    // perdía (Toto $16.000 + Nina $10.000, "Todo" → anotaba $23.000). Lo mismo con un perro y un paseo de una
+    // vez (otro plan) a otro precio. Y en por paseo, un paseo a medio pagar recibía su precio entero (no lo que
+    // le faltaba): sobrepagado ese y quedaba debiendo el siguiente. Ahora: cada perro recibe su parte según lo
+    // que debe, cada paseo hasta lo que le FALTA (adj.falta; si no está, adj.price), y lo que no entró pasa al
+    // siguiente perro que todavía debe. Sale de la semana solo lo que se anotó de verdad.
+    const faltaPaseo = (perro, pid) => {
+        const a = (perro.adj || []).find(x => String(x.id) === String(pid));
+        if (!a)
+            return 0;
+        const f = a.falta != null ? a.falta : a.price;
+        return Math.max((Number(f) || 0) - ((updates[pid] && updates[pid].pa) || 0), 0);
+    };
+    const aPerro = (sem, perro, quiere) => {
+        let rP = Math.max(quiere, 0);
+        (perro.ids || []).forEach(pid => {
+            if (rP <= 0)
+                return;
+            const ap = Math.min(rP, faltaPaseo(perro, pid));
+            if (ap <= 0)
+                return;
+            rP -= ap;
+            const ya = (updates[pid] && updates[pid].pa) || 0;
+            updates[pid] = { pa: ya + ap };
+            applied.push({ deudaId: sem.id, dogId: perro.dogId, dogName: perro.dogName, paseoId: pid, amount: ap, beforeRemaining: ya, afterRemaining: ya + ap });
+        });
+        return Math.max(quiere, 0) - rP;
+    };
     for (const sem of deudas) {
         if (r <= 0)
             break;
         if (sem.remaining <= 0)
             continue;
-        const nPerros = sem.perros.filter(p => p.debe > 0).length;
-        if (nPerros === 0)
+        const perros = (sem.perros || []).filter(p => p.debe > 0);
+        const totalDebe = perros.reduce((s, p) => s + p.debe, 0);
+        if (!perros.length || totalDebe <= 0)
             continue;
         const pagoSem = Math.min(r, sem.remaining);
         let rSem = pagoSem;
-        // Distribución proporcional entre perros. El último perro activo absorbe
-        // el remanente para evitar pérdidas por redondeo o por perros con debe < propMax.
-        let perrosProcesados = 0;
-        sem.perros.forEach(perro => {
-            if (rSem <= 0 || perro.debe <= 0)
+        const puesto = perros.map(() => 0);
+        const cabe = i => Math.max(perros[i].debe - puesto[i], 0);
+        // 1) a cada perro, su parte según lo que debe (el último se lleva el redondeo)
+        perros.forEach((perro, i) => {
+            if (rSem <= 0)
                 return;
-            perrosProcesados++;
-            const esUltimo = perrosProcesados === nPerros;
-            const propMax = esUltimo ? rSem : (nPerros > 1 ? Math.round(pagoSem / nPerros) : pagoSem);
-            const pagoPerro = Math.min(rSem, propMax, perro.debe);
-            if (pagoPerro <= 0)
+            const parte = i === perros.length - 1 ? rSem : Math.round(pagoSem * perro.debe / totalDebe);
+            const ap = aPerro(sem, perro, Math.min(parte, rSem, cabe(i)));
+            puesto[i] += ap;
+            rSem -= ap;
+        });
+        // 2) lo que no entró en uno (tope o redondeo) pasa al siguiente que todavía debe
+        perros.forEach((perro, i) => {
+            if (rSem <= 0)
                 return;
-            rSem -= pagoPerro;
-            // Distribuir pagoPerro en paseos del perro (primer paseo recibe todo)
-            let rP = pagoPerro;
-            perro.ids.forEach(pid => {
-                var _b, _e;
-                if (rP <= 0)
-                    return;
-                const priceAdj = ((_b = perro.adj.find(a => String(a.id) === String(pid))) === null || _b === void 0 ? void 0 : _b.price) || 0;
-                if (priceAdj <= 0)
-                    return;
-                const ya = ((_e = updates[pid]) === null || _e === void 0 ? void 0 : _e.pa) || 0;
-                const disponible = Math.max(priceAdj - ya, 0);
-                const ap = Math.min(rP, disponible);
-                if (ap <= 0)
-                    return;
-                rP -= ap;
-                const beforePa = ya;
-                const afterPa = ya + ap;
-                updates[pid] = { pa: afterPa };
-                applied.push({
-                    deudaId: sem.id,
-                    dogId: perro.dogId,
-                    dogName: perro.dogName,
-                    paseoId: pid,
-                    amount: ap,
-                    beforeRemaining: beforePa,
-                    afterRemaining: afterPa
-                });
-            });
+            const ap = aPerro(sem, perro, Math.min(rSem, cabe(i)));
+            puesto[i] += ap;
+            rSem -= ap;
         });
         r -= pagoSem - rSem; // descontar solo lo realmente aplicado
     }
@@ -8714,8 +8741,9 @@ function calcCobro(ps, grp) {
     // ps.length, no r), no multiplica por cantidad de paseos.
     if (grp.billingType === "fijo_mensual")
         return { modo: "fijo_mensual", r, cc, cy, cobro: ps.length > 0 ? grp.fixedAmount || 0 : 0 };
+    // BUG-148: una semana toda cancelada que "se cobra igual" (semCobra) vale el abono como si hubiera un paseo hecho.
     if (grp.billingType === "fijo_semanal")
-        return { modo: "fijo_semanal", r, cc, cy, cobro: r > 0 ? grp.fixedAmount || 0 : 0 };
+        return { modo: "fijo_semanal", r, cc, cy, cobro: (r > 0 || ps.some(cxlCobrable)) ? grp.fixedAmount || 0 : 0 };
     // Por paseo: los hechos a su precio + los cancelados que igual se cobran (cobraCxl).
     if (grp.unitPrice > 0) {
         const cxlC = ps.filter(cxlCobrable).reduce((s, p) => s + precioCobrable(p), 0);
@@ -8746,7 +8774,7 @@ function calcCobro(ps, grp) {
 // a propósito al cobrar no se ve afectado: doCollect marca la semana entera como paga.
 // Las semanas PACK congeladas (histórico viejo) mantienen la regla de antes.
 function debeSemanaVieja(sp, grp, sf, descCli, cobroCong) {
-    const ab = sp.filter(p => p.status === "completado").reduce((s, p) => s + (p.pa || 0), 0);
+    const ab = sp.filter(p => p.status === "completado" || cxlCobrable(p)).reduce((s, p) => s + (p.pa || 0), 0); // BUG-148: el cancelado que se cobra igual
     if (cobroCong != null) {
         const cc = descCli > 0 ? Math.round(cobroCong * (1 - descCli / 100)) : cobroCong;
         const ref = ab > 0 ? ab : cc;
@@ -8959,7 +8987,7 @@ function explicaDeudaVieja({ sp, grp, wkFrom, descCli, cobroCong, debe, mensual,
     const c = calcCobro(sp, grpEff(grp, wkFrom)).cobro;
     if (!(c > 0))
         return null;
-    const ev = partesEventosSemana(sp, grp), ab = (sp || []).filter(p => p.status === "completado").reduce((a, p) => a + (p.pa || 0), 0);
+    const ev = partesEventosSemana(sp, grp), ab = (sp || []).filter(p => p.status === "completado" || cxlCobrable(p)).reduce((a, p) => a + (p.pa || 0), 0);
     if (Math.max(Math.max(conPct(c) - ev.cxlDesc - ev.aus + ev.extra, 0) - ab, 0) !== debe)
         return null;
     const resta = (pct ? [pct + "%"] : []).concat(_restasEventos(ev));
@@ -9075,12 +9103,50 @@ function cobroCongelado(congeladas, dogId, grp, from, to, variante, n) {
 // destino que usa Cobros (targetIds) → la plata y el abono caen en la misma semana.
 // Regla de Matías (21/10/2026): en la vista Semana el mensual figura SOLO en la semana
 // en que se cobra; el Mes lo sigue mostrando entero (el ancla siempre cae en su mes).
+// BUG-146 (24/12/2026, revisión): el VENCIDO ("a fin de mes") se anclaba igual que el adelantado, en el primer paseo del mes.
+// Stats y la lista lo pedían en la primera semana (y en la semana que cruza de mes, los dos meses: $240.000), mientras la
+// ficha lo pedía todas las semanas: desde la segunda semana la lista lo daba por "atrasado". Ahora el vencido se ancla en
+// el ÚLTIMO paseo no cancelado del mes: la semana en que se cobra (Matías: "Dale"). Si ya entró plata, manda el paseo donde
+// cayó (manda el día del cobro, como anclaSemana): la plata nueva del vencido se anota en ese último paseo (targetIds), así que
+// solo los meses viejos cobrados en otro paseo quedan donde estaban. El adelantado queda igual.
 function anclaMensual(paseos, dogId, grp, mk) {
     const mp = (paseos || []).filter(p => p.dogId === dogId && isPaseoDeGrupo(p, grp) && moKey(p.fecha) === mk);
     if (!mp.length)
         return "";
     const t = mp.filter(p => p.status !== "cancelado");
-    return (t.length ? t : mp).map(p => p.fecha).sort()[0];
+    const fs = (t.length ? t : mp).map(p => p.fecha).sort();
+    if (grp && grp.billingTiming === "adelantado")
+        return fs[0];
+    const pag = mp.filter(p => (p.pa || 0) > 0).map(p => p.fecha).sort();
+    return pag.length ? pag[0] : fs[fs.length - 1];
+}
+// mesesDelMensual (BUG-146): qué meses de un abono mensual se cobran en el período (act) y cuáles ya pasaron (deuda, si
+// quedó algo sin pagar). En la vista Semana manda la semana del cobro (anclaMensual), la misma que usa Stats: así la lista
+// de Cobros, la ficha y Stats dicen lo mismo. En un mes o un rango largo: los meses calendario del rango cuya semana de cobro
+// ya llegó (venceHasta = fin de la semana de hoy), igual que una semana futura del semanal no se pre-cobra; así la deuda total
+// es la misma mirando la Semana o el Mes (I5). Pura.
+function mesesDelMensual(mp, grp, dogId, from, to, esSemana, venceHasta) {
+    const ms = [...new Set((mp || []).map(p => moKey(p.fecha)))].sort();
+    if (esSemana) {
+        const act = [], deuda = [];
+        ms.forEach(mk => { const a = anclaMensual(mp, dogId, grp, mk); if (!a)
+            return; if (a >= from && a <= to)
+            act.push(mk);
+        else if (a < from)
+            deuda.push(mk); });
+        return { act, deuda };
+    }
+    const r = [];
+    let mk = moKey(from);
+    const last = moKey(to);
+    r.push(mk);
+    while (mk < last) {
+        mk = addMos(mk, 1);
+        r.push(mk);
+    }
+    const vence = mk => { if (!venceHasta)
+        return true; const a = anclaMensual(mp, dogId, grp, mk); return !a || a <= venceHasta; };
+    return { act: r.filter(vence), deuda: ms.filter(k => k < r[0]) };
 }
 // notasAbonoMensual: líneas del desglose por perro (Stats Semana) para un abono mensual.
 // La plata del mes figura solo en la semana del cobro; en las otras se aclara que el
@@ -9154,32 +9220,8 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             mesesAct.push(mk);
         }
     }
-    // fijo_mensual NO se ancla en semanas: su "mes corriente" es el/los mes(es)
-    // calendario del PERÍODO que mirás [wk.from,wk.to], no el del miércoles de una
-    // semana (que adelantaba la deuda en la última semana del mes). En la vista
-    // mensual el período es un mes limpio → ese mes. En la vista SEMANAL una
-    // semana straddle toca dos meses calendario, pero un cliente mensual debe ver
-    // UN solo abono: se desempata por el mes de HOY (si hoy cae en el período) o
-    // por el mes del cierre del período (wk.to). Deuda mensual = abonos de meses
-    // calendario ANTERIORES al primer mes corriente, impagos. (Solo fijo_mensual.)
-    const mesesActMensual = (() => {
-        const r = [];
-        let mk = moKey(wk.from);
-        const last = moKey(wk.to);
-        r.push(mk);
-        while (mk < last) {
-            mk = addMos(mk, 1);
-            r.push(mk);
-        }
-        if (r.length > 1 && esSemana) {
-            // semana que cruza meses: un único mes corriente
-            const hoyEf2 = hoy != null ? hoy : td();
-            const mh = moKey(hoyEf2);
-            return [r.includes(mh) ? mh : moKey(wk.to)];
-        }
-        return r;
-    })();
-    const mesCorteMensual = mesesActMensual[0];
+    // fijo_mensual: qué mes se cobra en el período y qué meses son deuda lo decide mesesDelMensual (BUG-146, 24/12/2026).
+    // Antes acá estaba el "mes corriente" (el mes de hoy en una semana que cruza de mes): no coincidía con Stats.
     // hoy: ancla de valuación SOLO para rangos multi-semana. Semana pasada →
     // valuación estilo historial (pago parcial = saldada, sin revaluar: regla
     // anti-fantasma → I5: la deuda total del cliente es idéntica a la de la
@@ -9306,21 +9348,20 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             const unpO = all.filter(p => isCompImpago(p) && (p.fecha < wkNG.from || p.fecha > wkNG.to));
             // fijo_mensual: cargo de los MESES del período. No usa calcWCharge
             // (que razona por semana); el abono de cada mes = fixedAmount·(1-desc)
-            // − abonado en ese mes. Mes corriente = mes del período (mesesActMensual);
-            // deuda = meses calendario anteriores al corte, impagos (NO usa calcOldDebt,
+            // − abonado en ese mes. Qué meses: mesesDelMensual (BUG-146);
+            // deuda = meses que ya pasaron, impagos (NO usa calcOldDebt,
             // que bucketea por semana y adelantaba la deuda en la última semana del mes).
             let wCharge, oldDebt;
             if (grp.billingType === "fijo_mensual") {
                 wCharge = 0;
-                const adelM = grp.billingTiming === "adelantado";
-                mesesActMensual.forEach(mk => {
+                // BUG-146: qué mes se cobra en este período lo decide mesesDelMensual (la semana del cobro, igual que Stats). En esa
+                // semana se cobra con que haya un paseo no cancelado en el mes, adelantado o vencido (como el semanal con programados).
+                const mmG = mesesDelMensual(all, grp, dog.id, wk.from, wk.to, esSemana, hoyEf ? wkRange(hoyEf).to : null);
+                mmG.act.forEach(mk => {
                     const mpAct = all.filter(p => moKey(p.fecha) === mk);
                     if (!mpAct.length)
                         return;
-                    // timing (espeja calcWCharge del semanal): adelantado cobra con que haya
-                    // un paseo activo en el mes; vencido recién cuando hay un completado
-                    // impago (servicio prestado).
-                    const debeMes = adelM ? mpAct.some(p => p.status !== "cancelado") : mpAct.some(isCompImpago);
+                    const debeMes = mpAct.some(p => p.status !== "cancelado");
                     if (!debeMes)
                         return;
                     const cobroMes = descCli > 0 ? Math.round(precioFijo(grp, mk + "-01") * (1 - descCli / 100)) : precioFijo(grp, mk + "-01");
@@ -9330,8 +9371,9 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
                 // deuda: meses calendario estrictamente anteriores al primer mes corriente,
                 // solo si hubo servicio prestado impago (espeja calcOldDebt del semanal: el
                 // flag de timing NO interviene en el pasado, un mes sin completados no es deuda).
+                const deudaSet = new Set(mmG.deuda);
                 const bm = {};
-                all.forEach(p => { const k = moKey(p.fecha); if (k >= mesCorteMensual)
+                all.forEach(p => { const k = moKey(p.fecha); if (!deudaSet.has(k))
                     return; if (!bm[k])
                     bm[k] = []; bm[k].push(p); });
                 oldDebt = 0;
@@ -9401,17 +9443,25 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             const bm = {};
             dpAll.forEach(p => { const k = moKey(p.fecha); if (!bm[k])
                 bm[k] = []; bm[k].push(p); });
-            const targetIds = mp => { const t = mp.filter(p => p.status !== "cancelado").sort((a, b) => a.fecha.localeCompare(b.fecha)); return (t.length ? t : mp).map(p => p.id); };
+            // La plata del mes va al paseo del ancla (BUG-146: en el vencido, el último del mes), así plata y abono caen en la misma semana.
+            const targetIds = mp => {
+                const t = mp.filter(p => p.status !== "cancelado").sort((a, b) => a.fecha.localeCompare(b.fecha));
+                const l = (t.length ? t : mp).slice();
+                const a = anclaMensual(mp, s.dog.id, s.grp, moKey(mp[0].fecha));
+                const i = l.findIndex(p => p.fecha === a);
+                if (i > 0)
+                    l.unshift(l.splice(i, 1)[0]);
+                return l.map(p => p.id);
+            };
+            const mmS = mesesDelMensual(dpAll, s.grp, s.dog.id, wk.from, wk.to, esSemana, hoyEf ? wkRange(hoyEf).to : null);
             const cobroMesDe = mk => { const base = precioFijo(s.grp, mk + "-01"); return descM > 0 ? Math.round(base * (1 - descM / 100)) : base; };
             // Meses del período (corriente = mes del período, no del miércoles)
-            const adelM = s.grp.billingTiming === "adelantado";
-            mesesActMensual.forEach(mk => {
+            mmS.act.forEach(mk => {
                 const mpAct = bm[mk] || [];
                 if (!mpAct.length)
                     return;
-                // mismo gate que el cargo (wCharge): si el mes no debe cobrarse todavía
-                // (vencido sin completados), no entra al set pagable.
-                const debeCargar = adelM ? mpAct.some(p => p.status !== "cancelado") : mpAct.some(isCompImpago);
+                // mismo gate que el cargo (wCharge): con un paseo no cancelado en el mes.
+                const debeCargar = mpAct.some(p => p.status !== "cancelado");
                 if (!debeCargar)
                     return;
                 const cobroMes = Math.max(cobroMesDe(mk) - ausDescSum(mpAct), 0); // neto de ausencias
@@ -9423,7 +9473,7 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             });
             // Meses ANTERIORES al primer mes corriente → historial (mismo total que oldDebt mensual)
             Object.keys(bm).forEach(mk => {
-                if (mk >= mesCorteMensual)
+                if (!mmS.deuda.includes(mk))
                     return;
                 const mp = bm[mk];
                 if (!mp.some(isCompImpago))
@@ -9522,7 +9572,7 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
                 // por_paseo: cada paseo tiene su propio price; debe = suma de (price - pa) de no pagados
                 const sinPagar = sp.filter(p => isCompImpago(p));
                 debe = sinPagar.reduce((acc, p) => acc + Math.max(precioCobrable(p) - (p.pa || 0), 0), 0);
-                adjHist = sinPagar.map(p => ({ id: p.id, price: precioCobrable(p) }));
+                adjHist = sinPagar.map(p => ({ id: p.id, price: precioCobrable(p), falta: Math.max(precioCobrable(p) - (p.pa || 0), 0) })); // BUG-141: falta = lo que de verdad debe ese paseo
             }
             else {
                 // fijo_semanal: cobro AGREGADO por semana, valuado al precio de ESA semana
@@ -11179,7 +11229,7 @@ function mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg,
         }
     }
     if (tienePaseo)
-        add("general", "fin", "📄", "Estado de cuenta", "Informe financiero de la semana", () => buildReporteFinanciero(c, mDogs, paseos, wk));
+        add("general", "fin", "📄", "Estado de cuenta", "Informe financiero de la semana", () => { const o = deudaOtrosCliente(new Set((mDogs || []).filter(d => d.cid === c.id).map(d => d.id)), guarderias, adiestramiento, wk.from, wk.to); return buildReporteFinanciero(c, mDogs, paseos, wk, undefined, { estadias: o.estadias + o.estadiasAntes, clases: o.clases + o.clasesAntes }); });
     // Mensajes tuyos: en su sección (Cobros y Clientes van en General), para todos los clientes.
     // 29/10/2026 (Matías: "¿por qué tengo 2 'Estoy con atraso'?" — un cliente de clases lo veía también en
     // Paseos): en Paseos/Estadías/Clases solo si el cliente usa ese servicio. Si no usa ninguno de los
@@ -11696,15 +11746,20 @@ function PreviaWa({ msg, phone, onClose, onAbrirAcuerdos, onPideExtra, onAcuerdo
             onHecho && msg.inst && React.createElement("button", { className: "pc-wa-previa-hecho", onClick: () => { onHecho(msg, !msg.hecho); onClose(); }, style: { background: "transparent", border: "none", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 4 } }, msg.hecho ? "Desmarcar avisado" : "✓ Ya lo avisé (sin mandar)"),
             onArch && msg.id !== "chat" && React.createElement("button", { className: "pc-wa-previa-arch", onClick: () => onArch(msg), style: { background: "transparent", border: "none", color: C.mut, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 4 } }, "📦 Archivar"))));
 }
-function buildReporteFinanciero(cl, mDogs, paseos, wk, periodoLbl) {
+// otros (24/12/2026, revisión: "con $63.000 en la ficha, el mensaje decía $23.000"): {estadias, clases} que debe, y desde la
+// ficha de Cobros los paseos tal como los muestra ella (paseosPend: lo del período con ajustes; deudaAnt: lo de antes).
+// Así el Pendiente del mensaje es el mismo número que "Te debe".
+function buildReporteFinanciero(cl, mDogs, paseos, wk, periodoLbl, otros) {
+    const o = otros || {};
+    const est = Math.max(Number(o.estadias) || 0, 0), cla = Math.max(Number(o.clases) || 0, 0);
     const lbl = periodoLbl || (wk.from.slice(8, 10) + "/" + wk.from.slice(5, 7) + " al " + wk.to.slice(8, 10) + "/" + wk.to.slice(5, 7));
     let texto = "💰 Estado de cuenta — " + cl.name + "\n";
     texto += lbl + "\n\n";
     const fin = buildClientFinancials([cl], mDogs, paseos, wk);
     if (fin.length > 0) {
         const data = fin[0];
-        const wCharge = data.items.reduce((s, x) => s + x.wCharge, 0);
-        const deudaAnt = data.totalHistorico || 0;
+        const wCharge = o.paseosPend != null ? Math.max(Number(o.paseosPend) || 0, 0) : data.items.reduce((s, x) => s + x.wCharge, 0);
+        const deudaAnt = o.deudaAnt != null ? Math.max(Number(o.deudaAnt) || 0, 0) : (data.totalHistorico || 0);
         const desc = cl.descuento || 0;
         // NETO de descuentos (fuente unica cobradoNetoDePaseo): el mensaje refleja lo
         // efectivamente cobrado, no el abono bruto. Filtro propio: pa>0 de los perros del cliente.
@@ -11721,11 +11776,22 @@ function buildReporteFinanciero(cl, mDogs, paseos, wk, periodoLbl) {
         }
         if (deudaAnt > 0)
             texto += "⚠️ Deuda anterior: $" + deudaAnt.toLocaleString("es-AR") + "\n";
-        const totalPendiente = wCharge + deudaAnt;
+        if (est > 0)
+            texto += "🏠 Estadías: $" + est.toLocaleString("es-AR") + "\n";
+        if (cla > 0)
+            texto += "🎓 Clases: $" + cla.toLocaleString("es-AR") + "\n";
+        const totalPendiente = wCharge + deudaAnt + est + cla;
         if (totalPendiente > 0)
             texto += "📌 Pendiente: $" + totalPendiente.toLocaleString("es-AR") + "\n";
         else
             texto += "✓ Al día\n";
+    }
+    else if (est + cla > 0) {
+        if (est > 0)
+            texto += "🏠 Estadías: $" + est.toLocaleString("es-AR") + "\n";
+        if (cla > 0)
+            texto += "🎓 Clases: $" + cla.toLocaleString("es-AR") + "\n";
+        texto += "📌 Pendiente: $" + (est + cla).toLocaleString("es-AR") + "\n";
     }
     texto += "\n¡Gracias!";
     return texto;
@@ -11914,9 +11980,10 @@ function aplicarPagoDeuda(paseos, { historialOrdenado, parcial }) {
         const u = result.updates.find(x => String(x.paseoId) === String(p.id));
         if (!u)
             return p;
-        const adjPrice = (adjs.find(a => String(a.id) === String(p.id)) || {}).price || 0;
+        const a = adjs.find(a => String(a.id) === String(p.id)) || {};
+        const falta = a.falta != null ? a.falta : (a.price || 0); // BUG-141: lo que le faltaba a ESE paseo (por paseo: precio - lo ya cobrado)
         const newPa = (p.pa || 0) + u.pa;
-        const paid = adjPrice > 0 && u.pa >= adjPrice;
+        const paid = falta > 0 && u.pa >= falta;
         return Object.assign(Object.assign({}, p), { pa: newPa, paid });
     });
 }
@@ -11970,6 +12037,11 @@ function opcionesPago(fin, hist) {
     o.push({ id: "otro", lbl: "Otro monto", monto: null });
     return o;
 }
+// BUG-143 (24/12/2026, revisión del mes simulado): "Pago parcial" con más de lo que debe decía "Cobrar $150.000" y anotaba
+// $120.000 (los $30.000 no quedaban en ningún lado). Una sola regla para lo que se cobra y el aviso de lo que sobra: la usan
+// "Pago parcial" y "Otro monto" de "¿Cuánto te pagó?".
+function montoACobrar(escrito, tope) { const m = Math.max(Number(escrito) || 0, 0), t = Math.max(Number(tope) || 0, 0); const cobra = Math.min(m, t); return { cobra, deMas: Math.max(m - t, 0), queda: Math.max(t - cobra, 0) }; }
+function avisoDeMas(escrito, tope) { return montoACobrar(escrito, tope).deMas > 0 ? "Es más de lo que debe: se cobran " + $(Math.max(Number(tope) || 0, 0)) + ". Lo que sobre, cargalo como adelanto." : null; }
 function aplicarCobro(paseos, { ids, adj, amount, base, apPend }) {
     const { extra, recargo, descuento } = extraDeCobro(amount, base, apPend);
     const { fw, destino } = repartirExtraCobro(adj, extra);
@@ -12178,7 +12250,10 @@ function destinosAjuste({ tienePaseos, pasPend, pasAplicado, paseosOwed, ests, s
     (ests || []).map(ensureEstadia).filter(e => e.estado !== "cancelada").forEach(e => {
         const l = "Estadía de " + nom(e.dogId) + " (" + dm(e.desde) + (e.hasta && e.hasta !== e.desde ? " al " + dm(e.hasta) : "") + ")";
         const des = estadiaDescuento(e), rec = estadiaRecargo(e), pag = estadiaPagado(e), tope = Math.max(0, estadiaTotal(e) - pag);
-        if (estadiaPendiente(e) > 0)
+        // BUG-145: una programada sigue siendo destino aunque ya esté paga (caso Roque de Amalia, 31/10: recargo
+        // de $5.000 sobre una estadía por venir pagada entera). Antes entraba porque su "pendiente" era el total.
+        const enJuego = e.estado === "programada" ? (estadiaTotal(e) + rec - des > 0) : (estadiaPendiente(e) > 0);
+        if (enJuego)
             out.push({ k: "est:" + e.id, tipo: "est", id: e.id, l, valor: rec - des, max: tope, pagado: pag, soloDesc: false });
         else if (des > 0 || rec > 0)
             aplicados.push({ l, m: rec - des });
@@ -12793,6 +12868,16 @@ function guardarAjuste({ ajPeriodo, guarderias, adiestramiento }, { x, v, clave,
 //                   deuda vieja de clases o estadías no desaparece de la lista.
 // Σ(paseosPeriodo+estadias+clases) = "Falta cobrar" de arriba (salvo perros sin cliente → "Otros").
 function diaAnterior(f) { const d = new Date(f + "T12:00:00"); d.setDate(d.getDate() - 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+// deudaOtrosCliente (24/12/2026, revisión: la ficha y el WhatsApp de "lo que debe" dejaban afuera clases y estadías):
+// lo que un cliente debe de estadías y clases, del período y de antes. Misma cuenta que la lista "Te deben". Pura.
+function deudaOtrosCliente(ids, guarderias, adiestramiento, from, to) {
+    const gs = (guarderias || []).filter(g => g && ids.has(g.dogId)), as = (adiestramiento || []).filter(a => a && ids.has(a.dogId));
+    const estadias = buildEstadiaPeriodo(gs, from, to).pendiente || 0;
+    const clases = buildAdiestraPeriodo(as, from, to).pendiente || 0;
+    const clasesAntes = buildAdiestraPeriodo(as, "1900-01-01", diaAnterior(from)).pendiente || 0;
+    const estadiasAntes = gs.map(ensureEstadia).filter(g => g.estado === "realizada" && fechaEstadia(g) && fechaEstadia(g) < from).reduce((x, g) => x + estadiaSaldo(g), 0);
+    return { estadias, clases, clasesAntes, estadiasAntes };
+}
 function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from, to, ajustes, congeladas, ajPeriodo }) {
     const wk = { from, to };
     const bc = {};
@@ -12811,12 +12896,8 @@ function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from,
         const t = e ? totalTarjetaCobro(e, ajustes, ajPeriodo, wk, paseos, mDogs) : null;
         const paseosT = Math.max(t && t.total > 0 ? t.total : 0, paseosPeriodo);
         const anterior = paseosT - paseosPeriodo;
-        const estadias = buildEstadiaPeriodo((guarderias || []).filter(g => g && ids.has(g.dogId)), from, to).pendiente || 0;
-        const clases = buildAdiestraPeriodo((adiestramiento || []).filter(a => a && ids.has(a.dogId)), from, to).pendiente || 0;
+        const { estadias, clases, clasesAntes, estadiasAntes } = deudaOtrosCliente(ids, guarderias, adiestramiento, from, to);
         const paquete = seriesConSaldo(adiestramiento, mDogs, cl.id).reduce((x, a) => x + adiestraSaldo(a), 0);
-        const antesDe = diaAnterior(from);
-        const clasesAntes = buildAdiestraPeriodo((adiestramiento || []).filter(a => a && ids.has(a.dogId)), "1900-01-01", antesDe).pendiente || 0;
-        const estadiasAntes = (guarderias || []).map(ensureEstadia).filter(g => g && ids.has(g.dogId) && g.estado === "realizada" && fechaEstadia(g) && fechaEstadia(g) < from).reduce((x, g) => x + estadiaSaldo(g), 0);
         const anteriorT = anterior + clasesAntes + estadiasAntes;
         const total = paseosT + estadias + clases + clasesAntes + estadiasAntes, periodo = paseosPeriodo + estadias + clases;
         // 03/12/2026 (el porqué en palabras): qué semanas/meses son "de antes" y, si todo es por paseo al mismo
@@ -13360,7 +13441,7 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
             // lo real es lo efectivamente cobrado, no el fijo completo. Sin esto,
             // "Restante al cierre" nunca bajaba para fijo_semanal/mensual, aunque la
             // ficha del cliente sí lo reconociera bien (via buildClientFinancials).
-            const complSem = wpFull.filter(p => p.status === "completado");
+            const complSem = wpFull.filter(p => p.status === "completado" || cxlCobrable(p)); // BUG-148: el cancelado que se cobra igual cuenta como hecho
             const saldadaSem = complSem.length > 0 && complSem.every(p => p.paid) && complSem.some(p => (p.pa || 0) > 0 || p.perdon); // ver nota en saldadaMes: marcada sin plata = impago, no descuento total
             // Adelantado con TODOS los paseos cancelados y ninguno programado: no hay
             // servicio que prestar, así que el abono no se cobra (coherente con
@@ -13369,12 +13450,17 @@ function buildPeriodoFinanciero(paseos, mDogs, clients, from, to, ajustes, conge
             // lo correcto: podías facturar y no pudiste. Sin esto, Stats contaba el abono
             // como PENDIENTE mientras Cobros lo daba al día → desync (caso Skye/Ezequiel
             // 02/08: $27.000 fantasma en "Restante al cierre").
-            const adelTodoCxl = grp.billingType === "fijo_semanal" && grp.billingTiming === "adelantado"
-                && !wpFull.some(p => p.status === "programado") && !wpFull.some(p => p.status === "completado")
+            // BUG-148 (24/12/2026): lo mismo para el VENCIDO. Una semana con todo cancelado no se cobra salvo que el usuario haya
+            // dicho "Sí, me la paga" (semCobra, que cuenta como hecho y la saca de acá). Antes el vencido la contaba como
+            // pendiente en la semana viva mientras Cobros la daba al día. Los descuentos de esos cancelados los resta la pasada 3d:
+            // se suman acá para que no cuenten dos veces (la pérdida es el abono, no abono + descuento).
+            const adelTodoCxl = grp.billingType === "fijo_semanal"
+                && !wpFull.some(p => p.status === "programado") && !wpFull.some(p => p.status === "completado" || cxlCobrable(p))
                 && wpFull.some(p => p.status === "cancelado");
             const real0 = real;
             if (adelTodoCxl) {
-                // no suma al real → cae en pérdida
+                // no suma al real → cae en pérdida (menos los descuentos, que resta la pasada 3d)
+                real += wpFull.reduce((s, p) => s + (p.status === "cancelado" ? (p.desc || 0) : 0), 0);
             }
             else if (saldadaSem) {
                 real += complSem.reduce((s, p) => s + (p.pa || 0), 0);
@@ -13834,11 +13920,11 @@ function perroDelMismoCliente(base, vacio) {
     const grupos = ((base && base.groups) || []).map(g => (Object.assign(Object.assign({}, g), { id: "ng" + uid(), schedule: (g.schedule || []).slice() })));
     return Object.assign(Object.assign({}, (vacio || {})), { groups: grupos, inicioManual: (base && base.inicioManual) || "" });
 }
-function WaInput({ value, onChange, placeholder }) {
+function WaInput({ value, onChange, placeholder, id }) {
     const n = normalizarWa(value);
     return (React.createElement("div", null,
         React.createElement("div", { style: { display: "flex", gap: 6 } },
-            React.createElement("input", { value: value || "", onChange: e => onChange(e.target.value), inputMode: "tel", placeholder: placeholder || "11 1234-5678", style: Object.assign(Object.assign({}, INP), { flex: 1, minWidth: 0 }) }),
+            React.createElement("input", { id: id, value: value || "", onChange: e => onChange(e.target.value), inputMode: "tel", placeholder: placeholder || "11 1234-5678", style: Object.assign(Object.assign({}, INP), { flex: 1, minWidth: 0 }) }),
             n.ok && React.createElement("button", { type: "button", onClick: () => window.open("https://wa.me/" + n.wa, "_blank", "noopener,noreferrer"), style: BR("secundario", false, { padding: "8px 12px", fontSize: 12.5, flexShrink: 0 }) }, "Probar")),
         !n.vacio && React.createElement("div", { id: "pc-wa-preview", style: { fontSize: 12, color: n.ok ? C.mut : C.amb, marginTop: 4, lineHeight: 1.4 } }, n.ok ? ("WhatsApp: " + n.lindo) : "No parece un celular. Escribilo con la característica, por ejemplo 11 1234-5678.")));
 }
@@ -15672,6 +15758,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
     const [cxlDesc, setCxlDesc] = useState(""); // descuento manual, paso 2
     const [cxlCobra, setCxlCobra] = useState(""); // por paseo: cuánto se cobra igual (07/11/2026)
     const [cxlModo, setCxlModo] = useState(""); // abono ya cobrado: "proximo" | "devuelvo" (08/11/2026)
+    const [cxlSem, setCxlSem] = useState(""); // BUG-148: la semana queda sin paseos → "si" (me la paga) | "no"
     const [reactPend, setReactPend] = useState(null); // reactivar un cancelado que ya se cobró: {p,dname}
     const [moveMode, setMoveMode] = useState(false);
     const [moveData, setMoveData] = useState({ fecha: "", gid: "" });
@@ -16011,6 +16098,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
         setMoveMode(false);
         setCxlDesc("");
         setCxlCobra("");
+        setCxlSem("");
         if (cola.length) {
             const x = cola[0];
             setCxlM({ pid: x.p.id, dname: x.dog.name, cola: cola.slice(1), n: cxlM.n, i: (cxlM.i || 1) + 1 });
@@ -16085,7 +16173,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
         }));
         setConfRevert(null);
     };
-    const closeModal = () => { setCxlM(null); setMoveMode(false); setMoveSiempre(false); setMoveData({ fecha: "", gid: "" }); setCxlQuien(null); setCxlDesc(""); setCxlCobra(""); setCxlModo(""); };
+    const closeModal = () => { setCxlM(null); setMoveMode(false); setMoveSiempre(false); setMoveData({ fecha: "", gid: "" }); setCxlQuien(null); setCxlDesc(""); setCxlCobra(""); setCxlModo(""); setCxlSem(""); };
     // p.metrics se persiste como snapshot histórico (NO cache). Ver buildPaseoSnapshot en S8.
     const completeGrp = gid => { setPaseos(ps => ps.map(p => { if (p.fecha !== sel || recKey(p) !== gid || p.status !== "programado")
         return p; const dog = mDogs.find(d => d.id === p.dogId); const upd = Object.assign(Object.assign({}, p), { status: "completado" }); if (dog) {
@@ -17442,6 +17530,8 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
             const porPaseoG = cobraPorPaseo(cxlGrp);
             const cxlCtx = contextoCancelacion({ paseos, mDogs, clients, cfg, pid: cxlM.pid, by: cxlQuien, grp: cxlGrp });
             const plCxl = !porPaseoG && cxlQuien ? planCxlAbono({ paseos, mDogs, clients, pid: cxlM.pid, monto: cxlDesc }) : null;
+            // BUG-148: con esta cancelación la semana queda sin paseos → la pregunta "¿Te paga igual la semana?"
+            const semUlt = !!plCxl && !plCxl.men && plCxl.vale > 0 && quedaSinPaseosSemana({ paseos, mDogs, pid: cxlM.pid });
             // 23/12/2026: por paseo que ya te pagó → qué se hace con esa plata (ver cancelarPaseoEn).
             const plPP = porPaseoG && cxlQuien ? planCxlPorPaseo({ paseos, mDogs, pid: cxlM.pid }) : null;
             const modoPP = plPP ? (cxlModo === "devuelvo" ? "devuelvo" : (cxlModo === "queda" || !plPP.prox) ? "queda" : "proximo") : "";
@@ -17495,16 +17585,16 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                         React.createElement("div", { style: { fontSize: 14, color: C.mut, textAlign: "center", marginBottom: cxlCtx ? 6 : 16 } }, cxlM.dname + (cxlM.n > 1 ? " (" + cxlM.i + " de " + cxlM.n + ")" : "")),
                         cxlCtx && React.createElement("div", { id: "pc-cxl-cuenta", style: { fontSize: 12.5, color: cxlCtx.total >= 2 ? C.amb : C.mut, textAlign: "center", marginBottom: 14, lineHeight: 1.45 } }, cxlCtx.cuenta),
                         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 } },
-                            React.createElement("button", { onClick: () => { setCxlQuien("client"); setCxlDesc(""); setCxlModo(""); }, style: Object.assign(Object.assign({}, BR("peligro", false)), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "client" ? "1.5px solid #fca5a5" : "1.5px solid transparent" }) },
+                            React.createElement("button", { onClick: () => { setCxlQuien("client"); setCxlDesc(""); setCxlModo(""); setCxlSem(""); }, style: Object.assign(Object.assign({}, BR("peligro", false)), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "client" ? "1.5px solid #fca5a5" : "1.5px solid transparent" }) },
                                 React.createElement("div", null, "Canceló el cliente"),
                                 React.createElement("div", { style: { fontSize: 12, opacity: .7, marginTop: 2, fontWeight: 400 } }, "Queda en su historial de cancelaciones")),
-                            React.createElement("button", { onClick: () => { setCxlQuien("me"); setCxlDesc(""); setCxlModo(""); }, style: Object.assign(Object.assign({}, Btn("#0f1a2a", "#93c5fd")), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "me" ? "1.5px solid #93c5fd" : "1.5px solid transparent" }) },
+                            React.createElement("button", { onClick: () => { setCxlQuien("me"); setCxlDesc(""); setCxlModo(""); setCxlSem(""); }, style: Object.assign(Object.assign({}, Btn("#0f1a2a", "#93c5fd")), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "me" ? "1.5px solid #93c5fd" : "1.5px solid transparent" }) },
                                 React.createElement("div", null, "Cancelé yo"),
                                 React.createElement("div", { style: { fontSize: 12, opacity: .7, marginTop: 2, fontWeight: 400 } }, "Baja tu cumplimiento del mes")),
-                            React.createElement("button", { onClick: () => { setCxlQuien("feriado"); setCxlDesc(""); setCxlModo(""); }, style: Object.assign(Object.assign({}, Btn("#2a1f0a", "#fcd34d")), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "feriado" ? "1.5px solid #fcd34d" : "1.5px solid transparent" }) },
+                            React.createElement("button", { onClick: () => { setCxlQuien("feriado"); setCxlDesc(""); setCxlModo(""); setCxlSem(""); }, style: Object.assign(Object.assign({}, Btn("#2a1f0a", "#fcd34d")), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "feriado" ? "1.5px solid #fcd34d" : "1.5px solid transparent" }) },
                                 React.createElement("div", null, "Feriado"),
                                 React.createElement("div", { style: { fontSize: 12, opacity: .7, marginTop: 2, fontWeight: 400 } }, "No es culpa de nadie, va al informe")),
-                            React.createElement("button", { onClick: () => { setCxlQuien("clima"); setCxlDesc(""); setCxlModo(""); }, style: Object.assign(Object.assign({}, Btn("#0a2028", "#7dd3fc")), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "clima" ? "1.5px solid #7dd3fc" : "1.5px solid transparent" }) },
+                            React.createElement("button", { onClick: () => { setCxlQuien("clima"); setCxlDesc(""); setCxlModo(""); setCxlSem(""); }, style: Object.assign(Object.assign({}, Btn("#0a2028", "#7dd3fc")), { textAlign: "left", padding: "12px 14px", border: cxlQuien === "clima" ? "1.5px solid #7dd3fc" : "1.5px solid transparent" }) },
                                 React.createElement("div", null, "Clima"),
                                 React.createElement("div", { style: { fontSize: 12, opacity: .7, marginTop: 2, fontWeight: 400 } }, "Lluvia, calor o tormenta. Va al informe")),
                             cxlQuien && (React.createElement("div", { style: { borderTop: `1px dashed ${C.bdr}`, paddingTop: 12, marginTop: 2 } },
@@ -17523,8 +17613,15 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                                                 React.createElement("div", { style: { fontWeight: 800, fontSize: 13.5, color: on ? C.grn : C.txt } }, (on ? "✓ " : "") + t),
                                                 React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, sub)));
                                         }))))) : plCxl ? (React.createElement("div", { id: "pc-cxl-abono", style: { marginBottom: 12 } },
-                                    React.createElement("label", { style: LBL }, "¿Le descontás algo?"),
-                                    React.createElement("input", { id: "pc-cxl-desc-monto", type: "number", inputMode: "numeric", value: cxlDesc, placeholder: "0", onChange: e => setCxlDesc(e.target.value), style: Object.assign(Object.assign({}, INP), { textAlign: "right", fontWeight: 800, fontSize: 18 }) }),
+                                    semUlt && React.createElement("div", { id: "pc-cxl-semana", style: { marginBottom: 12 } },
+                                        React.createElement("label", { style: LBL }, "Con esta cancelación, " + (cxlDog ? cxlDog.name : "el perro") + " se queda sin paseos esta semana. ¿Te paga igual la semana?"),
+                                        React.createElement("div", { style: { display: "flex", gap: 6 } }, [["si", "Sí, me la paga"], ["no", "No, no me la paga"]].map(([k, t]) => {
+                                            const on = cxlSem === k;
+                                            return (React.createElement("button", { key: k, className: "pc-cxl-sem", "data-k": k, "data-on": on ? "1" : "0", onClick: () => { setCxlSem(k); setCxlDesc(k === "no" ? String(plCxl.vale) : ""); setCxlModo(""); }, style: { flex: 1, padding: "9px 6px", borderRadius: 10, border: "1.5px solid " + (on ? C.grn : C.bdr), background: on ? C.grn + "22" : C.cl, color: on ? C.grn : C.txt, fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" } }, (on ? "✓ " : "") + t));
+                                        })),
+                                        cxlSem && React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginTop: 6, lineHeight: 1.45 } }, cxlSem === "si" ? "La semana se cobra igual. Si querés, descontale una parte abajo." : "Se descuenta la semana entera (" + $(plCxl.vale) + "): va a No cobraste.")),
+                                    (!semUlt || cxlSem === "si") && React.createElement("label", { style: LBL }, "¿Le descontás algo?"),
+                                    (!semUlt || cxlSem === "si") && React.createElement("input", { id: "pc-cxl-desc-monto", type: "number", inputMode: "numeric", value: cxlDesc, placeholder: "0", onChange: e => setCxlDesc(e.target.value), style: Object.assign(Object.assign({}, INP), { textAlign: "right", fontWeight: 800, fontSize: 18 }) }),
                                     React.createElement("div", { style: { background: C.cl, borderRadius: 10, padding: "10px 12px", marginTop: 10, fontSize: 12.5 } },
                                         React.createElement("div", { style: { display: "flex", justifyContent: "space-between", padding: "3px 0" } },
                                             React.createElement("span", { style: { color: C.mut } }, plCxl.men ? "Vale el mes" : "Vale la semana"),
@@ -17562,7 +17659,7 @@ function Agenda({ abrirSumar, onAbrirSumarUsado, onCrearCliente, pistaEmpezar, p
                                             React.createElement("span", null, "Queda"),
                                             React.createElement("span", { style: { color: C.grn } }, $(Math.max(baseSem - descNum, 0)))))),
                                     React.createElement("div", { style: { fontSize: 12.5, color: C.mut, opacity: .75, marginTop: 8, lineHeight: 1.5 } }, "Arranca en 0: si no tocás nada se cobra completo. Lo que descuentes va a Pérdida."))),
-                                React.createElement("button", { id: "pc-cxl-confirmar", disabled: !!(plCxl && plCxl.exceso > 0 && !(cxlModo === "devuelvo" || (cxlModo === "proximo" && plCxl.prox))), onClick: () => doCxl(cxlM.pid, cxlQuien, plCxl ? plCxl.monto : (porPaseoG ? 0 : descNum), porPaseoG ? cobraNum : 0, plPP ? modoPP : cxlModo), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 12, opacity: (plCxl && plCxl.exceso > 0 && !(cxlModo === "devuelvo" || (cxlModo === "proximo" && plCxl.prox))) ? .5 : 1 }) }, "Confirmar cancelación"))),
+                                React.createElement("button", { id: "pc-cxl-confirmar", disabled: !!((plCxl && plCxl.exceso > 0 && !(cxlModo === "devuelvo" || (cxlModo === "proximo" && plCxl.prox))) || (semUlt && !cxlSem)), onClick: () => doCxl(cxlM.pid, cxlQuien, plCxl ? plCxl.monto : (porPaseoG ? 0 : descNum), porPaseoG ? cobraNum : 0, plPP ? modoPP : cxlModo), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 12, opacity: (plCxl && plCxl.exceso > 0 && !(cxlModo === "devuelvo" || (cxlModo === "proximo" && plCxl.prox))) ? .5 : 1 }) }, "Confirmar cancelación"))),
                             fechasValidas.length > 0 ? (React.createElement("button", { onClick: () => { setMoveData({ fecha: (fechasValidas.indexOf(cxlPaseo.fecha) >= 0 ? cxlPaseo.fecha : (fechasValidas[0] || cxlPaseo.fecha)), gid: cxlPaseo.gid }); setMoveMode(true); }, style: Object.assign(Object.assign({}, Btn("#1a2a0a", "#86efac")), { textAlign: "left", padding: "12px 14px" }) },
                                 React.createElement("div", null, "Mover a otro día o grupo"),
                                 React.createElement("div", { style: { fontSize: 12, opacity: .7, marginTop: 2, fontWeight: 400 } }, "Cambia la fecha y/o el grupo, no afecta cobros"))) : (React.createElement("div", { style: Object.assign(Object.assign({}, Btn("#1a1a1a", "#666")), { textAlign: "left", padding: "12px 14px", opacity: .5, cursor: "not-allowed" }) },
@@ -18568,7 +18665,7 @@ function AjusteUnico({ cl, wk, paseos, mDogs, ajPeriodo, setAjPeriodo, tienePase
             return React.createElement(Confirm, { title: titulo, sub: sub, onOk: () => { guardar(x, conf.quitar ? 0 : sumarAjuste(x, d)); setConf(null); setMonto(""); }, onCancel: () => setConf(null) });
         })()));
 }
-function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobrar, onAutoCobrarUsado, estPend = 0, estSenas = 0, showHistorial, setShowHistorial, mDogs, ajPeriodo, setAjPeriodo, periodoLbl, ajEsts = [], ajSeries = [], setGuarderias, setAdiestramiento }) {
+function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobrar, onAutoCobrarUsado, estPend = 0, claPend = 0, estSenas = 0, showHistorial, setShowHistorial, mDogs, ajPeriodo, setAjPeriodo, periodoLbl, ajEsts = [], ajSeries = [], setGuarderias, setAdiestramiento }) {
     const waOk = svcVe(useSvc(), "wa");
     const { cl, items, ids, adj, wIds, wAdj, historialOrdenado, totalHistorico } = data;
     const wBase = items.reduce((s, x) => s + x.wCharge, 0);
@@ -18576,11 +18673,10 @@ function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobra
     const descuento = cl.descuento || 0;
     const cobroBrutoItem = (x) => {
         if (x.grp.billingType === "fijo_mensual") {
-            const moAct = moKey(wk.from) === moKey(wk.to) ? moKey(wk.from) : (() => { const h = td(); return (h >= wk.from && h <= wk.to) ? moKey(h) : moKey(wk.to); })();
-            const mp = paseos.filter(p => p.dogId === x.dog.id && (isPaseoDeGrupo(p, x.grp)) && moKey(p.fecha) === moAct);
-            const adelM = x.grp.billingTiming === "adelantado";
-            const debeMes = adelM ? mp.some(p => p.status !== "cancelado") : mp.some(isCompImpago);
-            return (mp.length && debeMes) ? (x.grp.fixedAmount || 0) : 0;
+            // BUG-146: los mismos meses que la tarjeta (mesesDelMensual), no "el mes de hoy".
+            const mpG = paseos.filter(p => p.dogId === x.dog.id && isPaseoDeGrupo(p, x.grp));
+            const esSem = esRangoSemana(wk.from, wk.to);
+            return mesesDelMensual(mpG, x.grp, x.dog.id, wk.from, wk.to, esSem, esSem ? null : wkRange(td()).to).act.reduce((s0, mk) => { const mp = mpG.filter(p => moKey(p.fecha) === mk); return s0 + (mp.some(p => p.status !== "cancelado") ? precioFijo(x.grp, mk + "-01") : 0); }, 0);
         }
         // Mismo criterio que calcWCharge: adelantado y vencido muestran el abono con programados.
         if (x.grp.billingType === "fijo_semanal" && x.unpW.length === 0) {
@@ -18652,6 +18748,9 @@ function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobra
             return calc.r + " paseo" + (calc.r !== 1 ? "s" : "") + " · " + $(calc.precio) + " c/u";
         if (calc.modo === "fijo_semanal") {
             const nSem = (paseos || []).filter(p => p.dogId === dogId && isPaseoDeGrupo(p, grp) && p.fecha >= wk.from && p.fecha <= wk.to && p.status !== "cancelado").length;
+            // BUG-148: semana toda cancelada que se cobra igual ("Sí, me la paga")
+            if (!calc.r && !nSem && (paseos || []).some(p => p.dogId === dogId && isPaseoDeGrupo(p, grp) && p.fecha >= wk.from && p.fecha <= wk.to && p.semCobra && p.status === "cancelado"))
+                return "Por semana, " + (grp.billingTiming === "adelantado" ? "al principio" : "al final") + " · se cancelaron todos los paseos y la semana se cobra igual";
             return "Por semana, " + (grp.billingTiming === "adelantado" ? "al principio" : "al final") + " · " + calc.r + " de " + Math.max(nSem, calc.r) + " paseos hechos";
         }
         return "Sin precio cargado - " + calc.r + " paseo" + (calc.r !== 1 ? "s" : "");
@@ -18760,15 +18859,15 @@ function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobra
                 }),
                 nVacias > 0 && (React.createElement("button", { onClick: () => setVerVacias(v => !v), style: Object.assign(Object.assign({}, BR("secundario", false)), { width: "100%", fontSize: 12, fontWeight: 700, padding: "7px", border: `1px solid ${C.bdr}`, marginTop: 8 }) }, verVacias ? "Ocultar semanas sin paseos" : ("Mostrar " + nVacias + " semana" + (nVacias !== 1 ? "s" : "") + " sin paseos"))))))),
         (() => {
-            const totalConEst = totalDeuda + (estPend || 0);
+            const totalConEst = totalDeuda + (estPend || 0) + (claPend || 0); // revisión 24/12: las clases también (= lista Te deben)
             const tieneAlgo = totalConEst > 0;
             const hayLineas = tieneDeuda && (descuento > 0 || abonadoSemana > 0 || dif !== 0 || tieneDeudaAnt);
             const cardCol = tieneAlgo ? (tieneDeudaAnt ? C.red : C.amb) : C.grn;
             return (React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { background: cardCol + "11", border: `1px solid ${cardCol}44`, marginBottom: 10 }) },
                 React.createElement("div", { style: { textAlign: "center" } },
                     React.createElement("div", { style: { fontSize: 12, color: C.mut, marginBottom: 4 } }, tieneAlgo ? "Te debe" : "Estado"),
-                    tieneAlgo ? (React.createElement("div", { style: { fontSize: (hayLineas || estPend > 0) ? 26 : 32, fontWeight: 800, color: cardCol } }, $(totalConEst))) : (React.createElement("div", { style: { fontSize: 20, fontWeight: 800, color: C.grn } }, "Al día \u2713")),
-                    estPend > 0 && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 4 } }, "Paseos " + $(totalDeuda) + "  ·  Estadías " + $(estPend))),
+                    tieneAlgo ? (React.createElement("div", { style: { fontSize: (hayLineas || estPend > 0 || claPend > 0) ? 26 : 32, fontWeight: 800, color: cardCol } }, $(totalConEst))) : (React.createElement("div", { style: { fontSize: 20, fontWeight: 800, color: C.grn } }, "Al día \u2713")),
+                    (estPend > 0 || claPend > 0) && React.createElement("div", { id: "pc-ficha-partes", style: { fontSize: 12, color: C.mut, marginTop: 4 } }, ["Paseos " + $(totalDeuda), estPend > 0 ? "Estadías " + $(estPend) : null, claPend > 0 ? "Clases " + $(claPend) : null].filter(Boolean).join("  ·  "))),
                 estSenas > 0 && (React.createElement("div", { style: { marginTop: 10, background: C.cl, border: `1px dashed ${C.grn}66`, borderRadius: 10, padding: "7px 11px", display: "flex", justifyContent: "space-between", alignItems: "center" } },
                     React.createElement("div", null,
                         React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.grn } }, "💵 Seña recibida"),
@@ -18805,7 +18904,7 @@ function CobrosFicha({ data, paseos, wk, adjTotal, onVolver, onCobrar, autoCobra
         })(),
         React.createElement(AjusteUnico, { cl: cl, wk: wk, paseos: paseos, mDogs: mDogs, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, tienePaseos: items.length > 0, wBase: wBase, periodoLbl: periodoLbl, ajEsts: ajEsts, ajSeries: ajSeries, setGuarderias: setGuarderias, setAdiestramiento: setAdiestramiento }),
         React.createElement("button", { id: "pc-cobrar", onClick: () => onCobrar(infoCobro()), style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontWeight: 800, fontSize: 16, padding: "15px" }) }, "Cobrar"),
-        waOk && cl.phone && React.createElement("button", { id: "pc-wa-debe", onClick: () => { const txt = buildReporteFinanciero(cl, mDogs, paseos, wk, (periodoLbl === "mes" ? "Este mes" : "Semana del " + Number(wk.from.slice(8, 10)) + "/" + Number(wk.from.slice(5, 7)) + " al " + Number(wk.to.slice(8, 10)) + "/" + Number(wk.to.slice(5, 7)))); abrirWa(cl.phone, txt, "Lo que debe", "💰"); }, style: { width: "100%", marginTop: 12, background: "transparent", border: `1.5px solid ${C.grn}88`, color: C.grn, borderRadius: 12, padding: "11px", fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle lo que debe por WhatsApp")));
+        waOk && cl.phone && React.createElement("button", { id: "pc-wa-debe", onClick: () => { const txt = buildReporteFinanciero(cl, mDogs, paseos, wk, (periodoLbl === "mes" ? "Este mes" : "Semana del " + Number(wk.from.slice(8, 10)) + "/" + Number(wk.from.slice(5, 7)) + " al " + Number(wk.to.slice(8, 10)) + "/" + Number(wk.to.slice(5, 7))), { paseosPend: fin, deudaAnt: totalHistorico, estadias: estPend, clases: claPend }); abrirWa(cl.phone, txt, "Lo que debe", "💰"); }, style: { width: "100%", marginTop: 12, background: "transparent", border: `1.5px solid ${C.grn}88`, color: C.grn, borderRadius: 12, padding: "11px", fontWeight: 800, fontSize: 14, cursor: "pointer" } }, "📲 Mandarle lo que debe por WhatsApp")));
 }
 // Tarjeta de cobro de UNA estadía. Estado local del input (monto/tipo). Se re-keya por
 // `pagado` en el padre, asi tras cada cobro el input se resetea al saldo nuevo.
@@ -18826,8 +18925,8 @@ function EstadiaCobroCard({ e, dog, setGuarderias, T }) {
                 React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: C.txt } }, (dog.name || "Perro")),
                 React.createElement("div", { style: { fontSize: 12, color: col, marginTop: 2, fontWeight: 600 } }, pago)),
             React.createElement("div", { style: { textAlign: "right" } },
-                React.createElement("div", { style: { fontWeight: 800, fontSize: 15, color: saldo <= 0 ? C.grn : C.amb } }, saldo <= 0 ? "Cobrado" : (e.estado === "programada" ? ("Total " + $(Math.max(total + estadiaRecargo(e) - estadiaDescuento(e), 0))) : ("Saldo " + $(saldo)))),
-                React.createElement("div", { style: { fontSize: 12, color: C.mut } }, (e.estado === "programada" ? (pagado > 0 ? ("Seña " + $(pagado) + " en mano · falta " + $(saldo)) : "sin seña aún") : ("Total " + $(total) + (pagado > 0 ? (" · cobrado " + $(pagado)) : ""))) + (estadiaDescuento(e) > 0 ? (" · descuento " + $(estadiaDescuento(e))) : "") + (estadiaRecargo(e) > 0 ? (" · recargo " + $(estadiaRecargo(e))) : "")))),
+                React.createElement("div", { style: { fontWeight: 800, fontSize: 15, color: saldo <= 0 ? C.grn : C.amb } }, saldo <= 0 ? "Cobrado" : ("Saldo " + $(saldo))),
+                React.createElement("div", { style: { fontSize: 12, color: C.mut } }, "Total " + $(total) + (pagado > 0 ? (" · cobrado " + $(pagado)) : "") + (estadiaDescuento(e) > 0 ? (" · descuento " + $(estadiaDescuento(e))) : "") + (estadiaRecargo(e) > 0 ? (" · recargo " + $(estadiaRecargo(e))) : "")))),
         pagos.length > 0 && (React.createElement("div", { style: { marginTop: 8, display: "flex", flexWrap: "wrap", gap: 6 } }, pagos.map((p, i) => (React.createElement("span", { key: p.id || i, style: { fontSize: 12, fontWeight: 700, color: C.grn, background: C.grn + "18", padding: "2px 8px", borderRadius: 20 } }, (p.tipo === "devolucion" ? "Devolución −" + $(-(p.monto || 0)) : ((p.tipo === "adelanto" ? (e.estado === "programada" ? "Seña " : "Adelanto ") : "Saldo ") + $(p.monto || 0)))))))),
         saldo > 0 && (React.createElement("div", { style: { marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.bdr}` } },
             React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 } }, [["adelanto", "Adelanto"], ["saldo", "Saldo"]].map(([v, l]) => (React.createElement("button", { key: v, onClick: () => setTipo(v), style: Object.assign(Object.assign({}, BR("selector", tipo === v, { col })), { flex: 1, padding: "7px", fontSize: 12, fontWeight: tipo === v ? 800 : 600, borderRadius: 8, border: `1px solid ${tipo === v ? col : C.bdr}` }) }, l)))),
@@ -19031,7 +19130,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
             return;
         const apPend = ajPeriodoPendiente(ajPeriodo, sh.cid, wk.from, wk.to, paseos, mDogs);
         const pay = sh.payParams ? { ids: sh.payParams.ids, adj: sh.payParams.adj, amount: sh.fin, base: sh.payParams.base, apPend } : null;
-        const montoOk = Math.min(Number(sh.monto) || 0, (sh.fin || 0) + (sh.hist || 0));
+        const montoOk = montoACobrar(sh.monto, (sh.fin || 0) + (sh.hist || 0)).cobra;
         {
             const mT = sh.opcion === "otro" ? montoOk : ((opcionesPago(sh.fin, sh.hist).find(o => o.id === sh.opcion) || {}).monto || 0);
             if (mT > 0)
@@ -19201,7 +19300,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                 React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
                     React.createElement("div", null,
                         React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.grn } }, "💵 Señas recibidas"),
-                        React.createElement("div", { style: { fontSize: 12, color: C.mut, opacity: .8, marginTop: 1 } }, "adelantos de estadías por venir · no suma a lo de arriba")),
+                        React.createElement("div", { style: { fontSize: 12, color: C.mut, opacity: .8, marginTop: 1 } }, "de estadías que empiezan más adelante · cuentan en esa semana")),
                     React.createElement("div", { style: { fontSize: 18, fontWeight: 800, color: C.grn } }, $(sr))),
                 sd.length > 0 && (React.createElement("div", { style: { marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.grn}22` } }, sd.map((x, i) => {
                     const dog = (mDogs || []).find(d => d.id === x.dogId);
@@ -19214,7 +19313,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
         byClient.length === 0 && (!(clients || []).some(c => c && !c.archivado) ? React.createElement(EmptyTip, { titulo: "Acá vas a ver quién te debe", mensaje: "Cuando cargues tus clientes con su precio y hagas los paseos, la app calcula sola cuánto te debe cada uno y te deja cobrarle en un toque." })
             : React.createElement(EmptyTip, { titulo: "Sin cobros pendientes", mensaje: "Cuando completes paseos, los cobros aparecen acá solos." }))));
     const cobFicha = (React.createElement(React.Fragment, null,
-        expandido && byClient.find(x => x.cl.id === expandido) && React.createElement(CobrosFicha, { data: byClient.find(x => x.cl.id === expandido), paseos: paseos, wk: wk, adjTotal: adjTotalLocal, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, periodoLbl: modoPeriodo === "mes" ? "mes" : "semana", ajEsts: estadiasDeCliente(expandido), ajSeries: seriesDeClienteTodas(expandido), setGuarderias: setGuarderias, setAdiestramiento: setAdiestramiento, onVolver: () => setExpandido(null), onCobrar: onCobrarDispatch, autoCobrar: !!cobrarFoco && cobrarFoco === expandido, onAutoCobrarUsado: onCobrarFocoUsado, estPend: deudaEstadiaCliente(expandido), estSenas: senasCliente(expandido), showHistorial: showHistorial, setShowHistorial: setShowHistorial, mDogs: mDogs }),
+        expandido && byClient.find(x => x.cl.id === expandido) && React.createElement(CobrosFicha, { data: byClient.find(x => x.cl.id === expandido), paseos: paseos, wk: wk, adjTotal: adjTotalLocal, ajPeriodo: ajPeriodo, setAjPeriodo: setAjPeriodo, periodoLbl: modoPeriodo === "mes" ? "mes" : "semana", ajEsts: estadiasDeCliente(expandido), ajSeries: seriesDeClienteTodas(expandido), setGuarderias: setGuarderias, setAdiestramiento: setAdiestramiento, onVolver: () => setExpandido(null), onCobrar: onCobrarDispatch, autoCobrar: !!cobrarFoco && cobrarFoco === expandido, onAutoCobrarUsado: onCobrarFocoUsado, estPend: deudaEstadiaCliente(expandido), claPend: (() => { const f = qtd.porCid[expandido]; return f ? (f.clases || 0) + (f.clasesAntes || 0) : 0; })(), estSenas: senasCliente(expandido), showHistorial: showHistorial, setShowHistorial: setShowHistorial, mDogs: mDogs }),
         expandido && !byClient.find(x => x.cl.id === expandido) && (() => {
             const cl = clients.find(c => c.id === expandido);
             // 26/10/2026: misma cuenta que la lista (quienTeDebe): lo del período + lo de antes; el
@@ -19259,9 +19358,9 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                     React.createElement("div", { style: { flex: 1 } },
                         React.createElement("div", { style: { fontWeight: 700, fontSize: 14, color: C.txt } }, dog.name || "Perro"),
                         React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 1 } }, desc),
-                        prog && pagado > 0 && React.createElement("div", { style: { fontSize: 12, color: C.grn, marginTop: 2, fontWeight: 600 } }, "💵 Seña " + $(pagado) + " en mano · falta " + $(saldo)),
+                        prog && pagado > 0 && saldo > 0 && React.createElement("div", { style: { fontSize: 12, color: C.grn, marginTop: 2, fontWeight: 600 } }, "💵 Dejó " + $(pagado) + " de seña"),
                         (estadiaDescuento(e) > 0 || estadiaRecargo(e) > 0) && React.createElement("div", { className: "pc-est-desc", style: { fontSize: 12, color: C.amb, marginTop: 2, fontWeight: 600 } }, estadiaDescuento(e) > 0 ? ("Descuento " + $(estadiaDescuento(e))) : ("Recargo " + $(estadiaRecargo(e))))),
-                    React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: saldo > 0 ? C.amb : C.grn } }, saldo <= 0 ? "Cobrado \u2713" : (prog ? ("Total " + $(total)) : ("Saldo " + $(saldo))))));
+                    React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: saldo > 0 ? C.amb : C.grn } }, saldo <= 0 ? "Cobrado \u2713" : ("Saldo " + $(saldo)))));
             };
             return (React.createElement("div", { style: { marginTop: 14 } },
                 React.createElement("div", { style: { fontSize: 13, fontWeight: 800, color: C.amb, marginBottom: 8 } }, "🏠 Estadías"),
@@ -19349,7 +19448,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                         React.createElement("div", { style: { fontSize: 12.5, color: C.mut, marginTop: 2, lineHeight: 1.35 } }, ico(f) + " " + f.perros.join(", ") + " · " + det(f))),
                     React.createElement("div", { style: { textAlign: "right", flexShrink: 0 } },
                         React.createElement("div", { className: "pc-debe-monto", style: { fontWeight: 800, fontSize: 15, color: col } }, $(f.total)),
-                        f.paquete > f.clases + f.clasesAntes + 0.5 && (f.clases + f.clasesAntes) > 0 && React.createElement("div", { style: { fontSize: 11, color: C.mut, fontWeight: 600 } }, "paquete " + $(f.paquete)))));
+                        f.paquete > f.clases + f.clasesAntes + 0.5 && (f.clases + f.clasesAntes) > 0 && React.createElement("div", { className: "pc-debe-paquete", style: { fontSize: 11, color: C.mut, fontWeight: 600 } }, "falta del paquete: " + $(f.paquete)))));
             }),
             otros >= 1 && React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { display: "flex", justifyContent: "space-between", padding: "10px 12px", color: C.mut, fontWeight: 700 }) },
                 React.createElement("span", null, "Otros (perros sin cliente)"),
@@ -19493,7 +19592,7 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                             React.createElement("span", null, o.monto != null ? $(o.monto) : "✏️")));
                     }),
                     sh.opcion === "otro" && React.createElement("input", { type: "number", inputMode: "numeric", autoFocus: true, value: sh.monto, placeholder: "¿Cuánto?", onChange: e => setPagoSheet(x => (Object.assign(Object.assign({}, x), { monto: e.target.value }))), style: Object.assign(Object.assign({}, INP), { marginTop: 8, fontSize: 20, fontWeight: 800, textAlign: "right" }) }),
-                    sh.opcion === "otro" && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6, lineHeight: 1.4 } }, (Number(sh.monto) || 0) > tope ? ("Es más de lo que debe: se cobran " + $(tope) + ". Lo que sobre, cargalo como adelanto.") : "Se aplica primero a lo atrasado (lo más viejo) y el resto a esta semana."),
+                    sh.opcion === "otro" && React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6, lineHeight: 1.4 } }, avisoDeMas(sh.monto, tope) || "Se aplica primero a lo atrasado (lo más viejo) y el resto a esta semana."),
                     m > 0 && React.createElement("div", { style: { fontSize: 13, marginTop: 10, fontWeight: 700, color: queda > 0 ? C.amb : C.grn } }, queda > 0 ? ("Queda debiendo " + $(queda)) : "Queda al día ✓"),
                     React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 14 } },
                         React.createElement("button", { onClick: () => setPagoSheet(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar"),
@@ -19505,7 +19604,9 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
             // corregirlo está el "Ajuste de semana/mes" en la ficha del cliente.
             const totalReal = confPay.amount;
             const parcialOpen = confPay.parcialOpen === true;
-            const montoPagar = parcialOpen ? (confPay.parcial !== undefined ? confPay.parcial : 0) : totalReal;
+            const escrito = parcialOpen ? (confPay.parcial !== undefined ? confPay.parcial : 0) : totalReal;
+            const montoPagar = montoACobrar(escrito, totalReal).cobra; // BUG-143: nunca más que el total
+            const deMasTxt = parcialOpen ? avisoDeMas(escrito, totalReal) : null;
             const esParcial = parcialOpen && montoPagar > 0 && montoPagar < totalReal;
             const pctPaid = totalReal > 0 ? Math.min(Math.round(montoPagar / totalReal * 100), 100) : 0;
             return (React.createElement("div", { style: { position: "fixed", inset: 0, overflowY: "auto", background: "rgba(0,0,0,.8)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } },
@@ -19524,7 +19625,8 @@ function Cobros({ onPantalla, svc, paseos, setPaseos, clients, clienteFoco, cobr
                             React.createElement("div", { style: { height: "100%", background: "#ef444466", width: (100 - pctPaid) + "%" } })),
                         React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 14 } },
                             React.createElement("span", { style: { color: C.grn, fontWeight: 700 } }, "Cobras " + $(montoPagar)),
-                            esParcial ? React.createElement("span", { style: { color: C.red, fontWeight: 700 } }, "Queda debiendo " + $(totalReal - montoPagar)) : React.createElement("span", { style: { color: C.grn } }, "Queda al día \u2713")))),
+                            esParcial ? React.createElement("span", { style: { color: C.red, fontWeight: 700 } }, "Queda debiendo " + $(totalReal - montoPagar)) : React.createElement("span", { style: { color: C.grn } }, "Queda al día \u2713")),
+                        deMasTxt && React.createElement("div", { id: "pc-parcial-demas", style: { fontSize: 12, color: C.amb, lineHeight: 1.4, margin: "-6px 0 12px" } }, deMasTxt))),
                     parcialOpen && !(confPay.parcial > 0) && (React.createElement("div", { style: { fontSize: 12, color: C.mut, margin: "4px 0 14px" } }, "Escribi cuanto te paga ahora")),
                     parcialOpen && (React.createElement("button", { onClick: () => setConfPay(p => (Object.assign(Object.assign({}, p), { parcialOpen: false, parcial: undefined }))), style: { width: "100%", background: "none", border: "none", color: C.mut, fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "6px 0 12px" } }, "\u2190 Cobrar el total")),
                     React.createElement("div", { style: { display: "flex", gap: 8 } },
@@ -20891,7 +20993,7 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
                                 else {
                                     setInfoMo(addMos(infoMo, 1));
                                 } }, disabled: infoPer === "dia" && !nextD, style: Object.assign(Object.assign({}, Btn(C.bg, (infoPer === "dia" && !nextD) ? C.bdr : C.grn)), { padding: "4px 12px", fontSize: 14, border: `1px solid ${C.bdr}` }) }, ">")),
-                        infoPer !== "dia" && React.createElement("button", { onClick: () => { const txt = buildReporteFinanciero(c, mDogs, paseos, iwk, perLbl); abrirWa(c.phone, txt, "Informe financiero", "📄"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 13, fontWeight: 700, padding: "11px 6px", marginBottom: 8 }) }, "Enviar informe financiero"),
+                        infoPer !== "dia" && React.createElement("button", { onClick: () => { const o = deudaOtrosCliente(new Set((mDogs || []).filter(d => d.cid === c.id).map(d => d.id)), guarderias, adiestramiento, iwk.from, iwk.to); const txt = buildReporteFinanciero(c, mDogs, paseos, iwk, perLbl, { estadias: o.estadias + o.estadiasAntes, clases: o.clases + o.clasesAntes }); abrirWa(c.phone, txt, "Informe financiero", "📄"); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", fontSize: 13, fontWeight: 700, padding: "11px 6px", marginBottom: 8 }) }, "Enviar informe financiero"),
                         tienePaseo && svcVe(svc, "rut") && routes && gg && mDogs && React.createElement("button", { onClick: () => { marcarUltUso("rut"); const r = msgInformeRuta([c, mDogs, paseos, iwk, routes, gg, edgeMemory, perLbl, cfgLugares(cfg), (cfg && cfg.minPorKm) || 15, partes, incidentesCfg(cfg), parteItemsCfg(cfg)], cfg); abrirWa(c.phone, r.texto, "Informe de ruta", "🐕", undefined, r.incluye ? { incluye: r.incluye } : undefined); }, style: Object.assign(Object.assign({}, Btn(C.blu, "white")), { width: "100%", fontSize: 13, fontWeight: 700, padding: "11px 6px" }) }, "Enviar informe de ruta"))),
                 (() => {
                     const dogIdsCli = new Set(mDogs.filter(d => d.cid === c.id).map(d => d.id));
@@ -21737,7 +21839,7 @@ function StatTabs({ tab, onTab, tabs }) {
 function StatEstadiaPanel({ est, mDogs, senas, senasDet }) {
     const md = f => f ? (f.slice(8, 10) + "/" + f.slice(5, 7)) : "--";
     const prog = (est.detalle || []).filter(e => (e.estado || "realizada") === "programada");
-    const progMonto = prog.reduce((s, e) => s + estadiaTotal(e), 0);
+    const progMonto = prog.reduce((s, e) => s + estadiaSaldo(ensureEstadia(e)), 0); // BUG-145: lo que falta cobrar de ellas
     return (React.createElement("div", { style: CARD },
         React.createElement("div", { style: { fontSize: 13, fontWeight: 800, color: C.txt, marginBottom: 12 } },
             "🏠 Estadías ",
@@ -21745,13 +21847,13 @@ function StatEstadiaPanel({ est, mDogs, senas, senasDet }) {
         prog.length > 0 && (React.createElement("div", { style: { background: C.cl, border: `1px solid ${C.amb}55`, borderRadius: 12, padding: "10px 12px", marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" } },
             React.createElement("div", null,
                 React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.amb } }, "📅 " + prog.length + (prog.length === 1 ? " estadía por venir" : " estadías por venir")),
-                React.createElement("div", { style: { fontSize: 12, color: C.mut, opacity: .8, marginTop: 1 } }, "programadas, aún sin cobrar")),
+                React.createElement("div", { style: { fontSize: 12, color: C.mut, opacity: .8, marginTop: 1 } }, progMonto > 0 ? "falta cobrar" : "ya pagadas")),
             React.createElement("div", { style: { fontSize: 18, fontWeight: 800, color: C.amb } }, $(progMonto)))),
         senas > 0 && (React.createElement("div", { style: { background: C.cl, border: `1px dashed ${C.grn}66`, borderRadius: 12, padding: "8px 12px", marginBottom: 12 } },
             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
                 React.createElement("div", null,
-                    React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.grn } }, "💵 Señas en mano"),
-                    React.createElement("div", { style: { fontSize: 12, color: C.mut, opacity: .8, marginTop: 1 } }, "informativo · no suma a las cuentas")),
+                    React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.grn } }, "💵 Señas de estadías que vienen"),
+                    React.createElement("div", { style: { fontSize: 12, color: C.mut, opacity: .8, marginTop: 1 } }, "cuentan en la semana o el mes en que empiezan")),
                 React.createElement("div", { style: { fontSize: 18, fontWeight: 800, color: C.grn } }, $(senas))),
             (senasDet || []).length > 0 && (React.createElement("div", { style: { marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.grn}22` } }, (senasDet || []).map((x, i) => {
                 const dog = (mDogs || []).find(d => d.id === x.dogId);
@@ -23884,7 +23986,11 @@ function CrearClienteRapido({ onGuardar, onCerrar, cliente }) {
                 React.createElement("button", { id: "pc-cc-otro", onClick: () => setSuyo(false), style: { background: "transparent", border: "none", color: "#93c5fd", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", padding: 0 } }, "Es otro cliente"))
                 : campo("pc-cc-cli", "cli", "Cliente", false, "Ej: Laura"),
             campo("pc-cc-perro", "perro", de ? "Su perro" : "Su perro", false, "Ej: Toby"),
-            !de && campo("pc-cc-tel", "tel", "Teléfono", true, "11 1234-5678", { type: "tel", inputMode: "tel" }),
+            !de && React.createElement("div", { style: { marginTop: 12 } },
+                React.createElement("label", { style: LBL },
+                    "Teléfono",
+                    React.createElement("span", { style: { fontWeight: 400, color: C.mut, textTransform: "none", letterSpacing: 0 } }, " (opcional)")),
+                React.createElement(WaInput, { id: "pc-cc-tel", value: f.tel, onChange: v => set("tel", v), placeholder: "11 1234-5678" })),
             !de && campo("pc-cc-dir", "dir", "Dirección", true, "Ej: Av. Corrientes 1234"),
             aviso && React.createElement("div", { id: "pc-cc-aviso", style: { color: C.amb, fontWeight: 700, fontSize: 13, marginTop: 10 } }, aviso),
             React.createElement("button", { id: "pc-cc-ok", onClick: guardar, disabled: !ok, style: Object.assign(Object.assign({}, (ok ? BR("primario", false) : BR("secundario", false))), { width: "100%", marginTop: 16, fontSize: 16, padding: 13 }) }, "Siguiente"),
@@ -24602,6 +24708,12 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
                     const pl = planCxlAbono({ paseos, mDogs, clients, pid: p.id, monto: 0 });
                     if (pl)
                         o.falta_cobrar_periodo = Math.round(pl.falta);
+                    // BUG-148 (24/12/2026): abono semanal → los otros paseos vivos de esa semana y lo que vale. Si todos esos también se
+                    // cancelan (o este es el último), la IA pregunta lo mismo que la app: "¿Te paga igual la semana?" (semana: si | no).
+                    if (pl && !pl.men) {
+                        o.semana_otros_vivos = (paseos || []).filter(x => x && x.id !== p.id && x.dogId === p.dogId && isPaseoDeGrupo(x, pl.grp) && x.fecha >= pl.per.from && x.fecha <= pl.per.to && x.status !== "cancelado").map(x => x.fecha).sort();
+                        o.vale_semana = Math.round(pl.vale);
+                    }
                 }
                 catch (e) { }
                 // 23/12/2026: por paseo que ya te pagó: si se cancela, la app pregunta qué se hace con esa plata (planCxlPorPaseo).
@@ -24939,6 +25051,9 @@ function iaCxlPaseo(est, p, dog, d) {
     const pl = planCxlAbono({ paseos: est.paseos, mDogs: mD, clients: cls, pid: p.id, monto: Number(d.descuento) || 0 });
     if (pl) {
         desc = Math.round(Number(d.descuento) || 0);
+        // BUG-148: la semana queda sin paseos y "No, no me la paga" (semana: no) → se descuenta lo que vale la semana.
+        if (d.semana === "no" && !pl.men && quedaSinPaseosSemana({ paseos: est.paseos, mDogs: mD, pid: p.id }))
+            desc = Math.round(pl.vale);
         if (desc < 0)
             return no("Cancelar a " + dog.name + ": el descuento no puede ser negativo.");
         if (desc > pl.vale)
@@ -24951,6 +25066,8 @@ function iaCxlPaseo(est, p, dog, d) {
                 return no("Cancelar a " + dog.name + " el " + dm + ": no tiene paseos agendados después para descontarlo del próximo cobro.");
         }
         extra = desc > 0 ? "; descontás " + $(desc) + (pl.exceso > 0 ? (modo === "proximo" ? " (del próximo cobro)" : " (se los devolviste)") : "") : "; sin descuento";
+        if (!pl.men && quedaSinPaseosSemana({ paseos: est.paseos, mDogs: mD, pid: p.id }))
+            extra += desc >= pl.vale ? "; la semana no se cobra" : "; se queda sin paseos esta semana y la semana se cobra igual";
     }
     else {
         const dog2 = mD.find(x => x.id === p.dogId);
@@ -27831,7 +27948,7 @@ function iaEspera(ult, ahora) { if (!ult)
 // APP con su propio código (respuestas rápidas + los tutoriales de ☰ > Aprender a usarla, resueltos con los servicios que
 // usa) y la sube a ia_manual (RLS: cada uno la suya) cuando cambia la versión o los servicios. El conector la lee en la
 // herramienta manual. Así la IA siempre explica la app que tiene cada uno, sin tocar el conector.
-const IA_MANUAL_RAPIDAS = "CÓMO SE USA LA APP (para cuando te pregunten \"¿cómo hago tal cosa en PaseoCan?\")\nUsá esta guía para explicarle los pasos en la app, con los nombres de botones tal cual. Si algo no está acá, decí que no estás seguro y que lo consulte en ☰ > Escribime (ayuda por WhatsApp). No inventes botones.\nLa app tiene 4 solapas abajo: Agenda, Clientes, Cobros y Stats. Arriba a la izquierda está el menú ☰.\n\nRESPUESTAS RÁPIDAS\n- Cargar un cliente nuevo: Agenda > 'Crear cliente': primero el cliente y su perro; con 'Siguiente', qué días sale y cuánto te paga. También Clientes > '+ Añadir' (puede elegirlo de los contactos): al tocar 'Crear' sigue con su perro: días, precio, cómo paga y con qué grupo sale.\n- Armar el recorrido de un grupo (hora, de dónde sale, la plaza, adónde vuelve y los minutos entre punto y punto): Agenda > 'Grupos' > '🧭 Armar recorrido' del grupo. Si no para en una plaza: en Plaza, '🚫 No paro en una plaza'. Si Google Maps no encuentra las direcciones: escribir la ciudad en '📍 Ciudad (para Google Maps)'. Los lugares guardados se ven y se borran en 'Mis lugares guardados'.\n- Crear un grupo: Agenda > 'Grupos' > '+ Nuevo grupo' (la misma pantalla: nombre, hora y puntos) > 'Crear grupo'; después elige sus perros.\n- Qué perros salen con un grupo: Agenda > 'Grupos' > '🐾 Perros' del grupo, y tilda o destilda. Si el perro ya sale con otro grupo, pregunta: 'Pasarlo a este grupo (todos sus días)', 'Solo algunos días con este grupo' o 'Sumarle otro paseo con este grupo'.\n- Un perro que sale con dos grupos (mañana y tarde): ficha del perro > '+ Agregar otro paseo (otros días u otro horario)', o desde '🐾 Perros' del grupo con 'Sumarle otro paseo con este grupo'. Cada paseo tiene sus días y su precio.\n- Cobrar: Cobros > tocar el cliente > 'Cobrar'. Si debe de antes pregunta cuánto pagó (todo, solo esta semana, solo lo atrasado u otro monto). 'Pago parcial' para una parte. También desde la ficha del cliente con '💰 Cobrar'.\n- Mandarle a un cliente lo que debe: Cobros > el cliente > '📲 Mandarle lo que debe por WhatsApp'.\n- Descuento o recargo puntual: Cobros > el cliente > '＋ Descuento o recargo'. Para sacar uno cargado: la ✕ al lado. Descuento fijo en % del cliente: ficha del cliente > '✏️ Editar'.\n- Cancelar un paseo: Agenda > abrir el grupo del día > en la línea del perro tocar ⋯ > '📅 Cancelar o mover' > 'Canceló el cliente' o 'Cancelé yo' > 'Confirmar cancelación'. Si cobra por paseo, ese paseo no se cobra (o elige cobrarlo igual); si ya se lo había pagado, pregunta qué hace con esa plata: 'Queda para el próximo paseo' o 'Se la devolví' (sin otro paseo agendado, 'Me la quedo'). Con abono, la app muestra qué pasa con lo cobrado.\n- Mover un paseo: mismo ⋯ > '📅 Cancelar o mover' > 'Mover a otro día o grupo' (solo esa vez o de ahora en más).\n- Marcar paseos como hechos: Agenda > el grupo > '✓ Completar paseo' (marca todos los pendientes del grupo).\n- Ausencia o vacaciones de un perro con abono: ficha del cliente > '🌴 Ausencia / vacaciones' (pregunta si esos días se cobran). Si cobra por paseo, se cancelan los paseos de esos días.\n- Vacaciones del paseador: ☰ > Mis vacaciones (días libres y a quién se le cobra).\n- Cambiar el precio o los días: ficha del perro > renglón de sus días fijos (el del ✏️). La app pregunta desde cuándo cambia, así lo ya cobrado no se toca. Si arranca a mitad de semana o mes, pregunta cómo se cobra ese primer período (completo, proporcional u otro monto).\n- Un cliente deja de venir: ficha del cliente > '✏️ Editar' > '👋 Deja el servicio' (último día y cómo se cobra ese período). Se puede deshacer.\n- Mensajes de WhatsApp a clientes (aviso de llegada, lluvia, cobro...): ☰ > Mensajes de WhatsApp. Desde la ficha del cliente, 'Mensajes'.\n- Recordatorios: Agenda > '⏰ Recordatorios' (o ☰ > Mis recordatorios) > '+ Nuevo recordatorio': 'Qué', 'De quién' (un perro o un cliente, opcional), 'Se repite' (Una vez, Semanal, Mensual, Anual) y 'Hora' (opcional). Desde la ficha del cliente, '⏰ Recordame'.\n- Comida y remedios de un perro: en el perro '✏️ Editar' > 'Comida y remedios': el alimento y '+ Agregar remedio' (cuánto, a qué hora, hasta cuándo). Valen para todas sus estadías.\n- Vacunas: en el perro '✏️ Editar' > 'Vacunas' > '+ Dosis' en la que le pusieron (la próxima dosis se calcula sola). Un tipo que no está: '+ Otro tipo'.\n- Mover o cambiar una estadía ya cargada (fechas, horario, precio, qué trae): Agenda > la estadía > ⋯ > '📅 Mover / editar esta estadía' (o 'esta jornada' si es de un día). Si ya pagó y queda más corta, pregunta qué hacés con lo de más.\n- Estadía fija todas las semanas (guardería): Agenda > '🏠 Estadía' > 'Todas las semanas' > los días, el horario y el precio ('Sin fin' o 'N semanas'). Para cambiarla: la estadía > ⋯ > '🔁 Editar toda la serie' (si cambia el precio, pregunta desde cuándo).\n- Que deje de venir a la estadía fija: la estadía > ⋯ > '📅 Mover / editar esta jornada' > 'Borrar' > 'Esta y las siguientes' (si ya te pagó alguna, pregunta qué hacés con esa plata). Lo que ya vino no cambia.\n- Qué trae a una estadía: la estadía > ⋯ > '📅 Mover / editar esta estadía' > '🎒 Qué le pedís que traiga'.\n- Tildar un remedio que le diste en la estadía: Agenda > la estadía del día > tocás la toma (queda la hora en que la marcaste).\n- Cambiar una serie de clases de ahora en más (días, horario, cantidad, precio, qué quiere trabajar, notas): Agenda > la clase > ⋯ > '✏️ Editar o cancelar la serie' > 'Editar'. Las dictadas quedan como estaban; si cambia el precio, pregunta desde cuándo.\n- Cancelar o reactivar una serie de clases: la clase > ⋯ > '✏️ Editar o cancelar la serie' > 'Cancelar serie' (si ya pagó: retener o devolver lo cobrado) o 'Reactivar serie'. '✂️ Quitar las que faltan' saca las que no se dieron.\n- Sumar clases a una serie: la última clase > ⋯ > '➕ Sumar clases'.\n- Seguimiento después del curso: al marcar la última clase como dictada pregunta '¿querés hacer un seguimiento más adelante?' (en una semana, en 14 días o en un mes); después, en la última clase, '🔔 Hacer un seguimiento más adelante'.\n- Abono al principio o al final (de la semana o del mes): en el perro, renglón de sus días fijos > cómo te paga: 'por semana · al principio', 'por semana · al final', 'por mes · al principio' o 'por mes · al final'. Si ya cobraste así, al guardar pregunta '📅 ¿Desde cuándo cambia?' (lo de antes queda como se cobró).\n- Que salga individual o grupal: en el perro '✏️ Editar' > renglón de sus días fijos > 'Grupal' o 'Individual' (con 'Lo busco a las' y 'Dura (min)').\n- Sumar o sacar días fijos: en el perro '✏️ Editar' > renglón de sus días fijos > tocás los días. Si tiene paseos agendados pregunta '📅 ¿Desde cuándo cambian los días?'. Para cortarlos: '⋯' del renglón > 'Terminar estos días fijos' (lo hecho, lo cobrado y lo que debe quedan).\n- Informe del paseo (lo que hizo y si pasó algo): Agenda > el grupo del día > '← Vuelta' > '📝 Informe' al lado del perro > marcás y '📲 Mandarle el informe a …'.\n- Orden de los perros de un grupo: Agenda > el grupo del día > '✏️ Editar' > las flechas de cada perro (ida y vuelta) > '✓ Listo'. Queda para ese día de la semana.\n- Borrar un grupo: Agenda > 'Grupos' > '🗑️ Eliminar'. Sus perros quedan sin grupo (lo que pagan no cambia).\n- Reactivar un cliente archivado: Clientes > abajo de todo 'Archivados' > 'Reactivar'. Si había dejado el servicio pregunta: '↩️ Que quede todo como estaba' o '🔄 Vuelve después de un tiempo'.\n- Eliminar un cliente o un perro: '✏️ Editar' > '🗑️ Eliminar cliente' (o en el perro 'Eliminar perro'). Si tiene historial pregunta '¿Querés que quede el historial?': lo mejor casi siempre es que quede (archivar o 'Deja el servicio'); '🗑️ No, borrar todo' borra también su plata de Cobros y Stats.\n- Artículos que vendés: Agenda > solapa Ventas > 'Artículos' (abajo): agregás uno con su precio, tocás el nombre o el precio para cambiarlo, o lo borrás (las ventas ya hechas no cambian). Una venta mal cargada: en 'Ventas de este día', la × de la venta > '¿Borrar?'.\n- Un recordatorio del día: en el aviso de la Agenda '✓ Hecho' o 'Mañana'; para borrarlo, tocalo > 'Borrar'.\n- Cambiar o borrar una ausencia: ficha del cliente > '🌴 Ausencia / vacaciones' > 'editar' (fechas, motivo y si se cobra) o la × ('¿Borrar la ausencia?': los días vuelven a como estaban; lo cobrado queda).\n- Que el cliente aceptó el acuerdo: ficha del cliente > 'Acuerdo de servicio' > '✓ Aceptó' (si tenés más de un acuerdo, ahí elegís cuál le toca).\n- Deshacer 'Deja el servicio': '✏️ Editar' > 'Deshacer (sigue con el servicio)'; en el perro, 'Deshacer (sigue viniendo)'.\n- Eliminar una serie de clases: la clase > ⋯ > '✏️ Editar o cancelar la serie' > 'Eliminar' (si ya pagó: cancelarla y quedarte la plata, o borrarla porque se la devolviste).\n- Mis vacaciones también de estadías y clases: ☰ > Mis vacaciones > '¿De qué te tomás vacaciones?' (🏠 Estadías, 🎓 Clases) y qué hacés con cada una (cancelarla, correrlas después, quitarlas o dejarlas).\n- Pasar un perro de por paseo a abono (o al revés, o de semana a mes): en el perro '✏️ Editar' > el renglón de sus días fijos > cómo te paga ('por paseo', 'por semana · …' o 'por mes · …') y el precio nuevo > 'Guardar'. Si ya tiene paseos hechos pregunta '📅 ¿Desde cuándo cambia?' (lo de antes queda como se cobró; si es un error de carga: 'Fue un error de carga: cambiar también lo anterior').\n- Nombre del negocio, tu dirección (va en la confirmación de estadía) y el link para dejarte una reseña: ☰ > Configuración > 🏢 Tu negocio.\n- Qué servicios se ven (estadías, clases, ventas): ☰ > Configuración > 🧩 Servicios que das (esconder no borra nada). Mensajes de WhatsApp armados y Rutas y km: ☰ > Configuración > 📶 Cuánto de la app usás. Cuántos meses de paseos se anotan por adelantado: ☰ > Configuración > 🐾 Paseos.\n- El acuerdo con tus clientes: ☰ > Configuración > 📜 Acuerdos con clientes > 'Responder' o 'Ver' (tocás una pregunta para cambiarla; 'No lo incluyo en el acuerdo'). '＋ Crear otro acuerdo' arranca con las respuestas del General; en uno que no es el General, arriba se le cambia el nombre o 'Borrar' (sus clientes vuelven al General).\n- Qué hace tu IA si te pagan de más: ☰ > Configuración > 🤖 Tu IA > 'Si te pagan de más' (Preguntarme, Adelanto o Cobrado de más).\n- Alias para que te paguen: ☰ > Configuración > 💰 Cobros. Ritmo de caminata: ☰ > Configuración > 🐾 Paseos. Lo que pedís que traigan a las estadías: ☰ > Configuración > 🏠 Estadías. La ciudad para Google Maps: '🧭 Armar recorrido' > '📍 Ciudad (para Google Maps)'.\n- Piso/depto y otras direcciones de un cliente: '✏️ Editar' > '📍 Direcciones' (etiqueta, calle y número, piso/depto; 'Marcar principal').\n- 'Empezó con vos el' y tus campos propios de un perro: en el perro '✏️ Editar'. El nombre de unos días fijos: renglón de sus días fijos > ⋯ > 'Nombre (opcional)'.\n- Datos que faltan de clientes y perros: ☰ > Completar datos.\n- Botones propios en la Agenda: '⭐ Mis atajos'.\n- No perder los datos: guardarlos en la nube (con el mail) y/o ☰ > Backup y restaurar.\n- Conectar o desconectar una IA: ☰ > Configuración > Tu IA. 'Conectala con tu IA' guía paso a paso; en 'IA conectadas' cada una tiene 'Desconectar'.\n- Primeros pasos: en la Agenda aparecen preguntas cuando hacen falta ('¿Cómo marco un paseo como hecho?', '¿Cómo cargo un cobro?') y 'Mostrame' le señala los botones.\n- Aprender: ☰ > Aprender a usarla (tutoriales). Novedades: ☰ > Novedades.";
+const IA_MANUAL_RAPIDAS = "CÓMO SE USA LA APP (para cuando te pregunten \"¿cómo hago tal cosa en PaseoCan?\")\nUsá esta guía para explicarle los pasos en la app, con los nombres de botones tal cual. Si algo no está acá, decí que no estás seguro y que lo consulte en ☰ > Escribime (ayuda por WhatsApp). No inventes botones.\nLa app tiene 4 solapas abajo: Agenda, Clientes, Cobros y Stats. Arriba a la izquierda está el menú ☰.\n\nRESPUESTAS RÁPIDAS\n- Cargar un cliente nuevo: Agenda > 'Crear cliente': primero el cliente y su perro; con 'Siguiente', qué días sale y cuánto te paga. También Clientes > '+ Añadir' (puede elegirlo de los contactos): al tocar 'Crear' sigue con su perro: días, precio, cómo paga y con qué grupo sale.\n- Armar el recorrido de un grupo (hora, de dónde sale, la plaza, adónde vuelve y los minutos entre punto y punto): Agenda > 'Grupos' > '🧭 Armar recorrido' del grupo. Si no para en una plaza: en Plaza, '🚫 No paro en una plaza'. Si Google Maps no encuentra las direcciones: escribir la ciudad en '📍 Ciudad (para Google Maps)'. Los lugares guardados se ven y se borran en 'Mis lugares guardados'.\n- Crear un grupo: Agenda > 'Grupos' > '+ Nuevo grupo' (la misma pantalla: nombre, hora y puntos) > 'Crear grupo'; después elige sus perros.\n- Qué perros salen con un grupo: Agenda > 'Grupos' > '🐾 Perros' del grupo, y tilda o destilda. Si el perro ya sale con otro grupo, pregunta: 'Pasarlo a este grupo (todos sus días)', 'Solo algunos días con este grupo' o 'Sumarle otro paseo con este grupo'.\n- Un perro que sale con dos grupos (mañana y tarde): ficha del perro > '+ Agregar otro paseo (otros días u otro horario)', o desde '🐾 Perros' del grupo con 'Sumarle otro paseo con este grupo'. Cada paseo tiene sus días y su precio.\n- Cobrar: Cobros > tocar el cliente > 'Cobrar'. Si debe de antes pregunta cuánto pagó (todo, solo esta semana, solo lo atrasado u otro monto). 'Pago parcial' para una parte. También desde la ficha del cliente con '💰 Cobrar'.\n- Mandarle a un cliente lo que debe: Cobros > el cliente > '📲 Mandarle lo que debe por WhatsApp'.\n- Descuento o recargo puntual: Cobros > el cliente > '＋ Descuento o recargo'. Para sacar uno cargado: la ✕ al lado. Descuento fijo en % del cliente: ficha del cliente > '✏️ Editar'.\n- Cancelar un paseo: Agenda > abrir el grupo del día > en la línea del perro tocar ⋯ > '📅 Cancelar o mover' > 'Canceló el cliente' o 'Cancelé yo' > 'Confirmar cancelación'. Si cobra por paseo, ese paseo no se cobra (o elige cobrarlo igual); si ya se lo había pagado, pregunta qué hace con esa plata: 'Queda para el próximo paseo' o 'Se la devolví' (sin otro paseo agendado, 'Me la quedo'). Con abono, la app muestra qué pasa con lo cobrado; si con esa cancelación el perro se queda sin paseos en la semana, pregunta '¿Te paga igual la semana?' ('Sí, me la paga' la deja para cobrar; 'No, no me la paga' la descuenta entera).\n- Mover un paseo: mismo ⋯ > '📅 Cancelar o mover' > 'Mover a otro día o grupo' (solo esa vez o de ahora en más).\n- Marcar paseos como hechos: Agenda > el grupo > '✓ Completar paseo' (marca todos los pendientes del grupo).\n- Ausencia o vacaciones de un perro con abono: ficha del cliente > '🌴 Ausencia / vacaciones' (pregunta si esos días se cobran). Si cobra por paseo, se cancelan los paseos de esos días.\n- Vacaciones del paseador: ☰ > Mis vacaciones (días libres y a quién se le cobra).\n- Cambiar el precio o los días: ficha del perro > renglón de sus días fijos (el del ✏️). La app pregunta desde cuándo cambia, así lo ya cobrado no se toca. Si arranca a mitad de semana o mes, pregunta cómo se cobra ese primer período (completo, proporcional u otro monto).\n- Un cliente deja de venir: ficha del cliente > '✏️ Editar' > '👋 Deja el servicio' (último día y cómo se cobra ese período). Se puede deshacer.\n- Mensajes de WhatsApp a clientes (aviso de llegada, lluvia, cobro...): ☰ > Mensajes de WhatsApp. Desde la ficha del cliente, 'Mensajes'.\n- Recordatorios: Agenda > '⏰ Recordatorios' (o ☰ > Mis recordatorios) > '+ Nuevo recordatorio': 'Qué', 'De quién' (un perro o un cliente, opcional), 'Se repite' (Una vez, Semanal, Mensual, Anual) y 'Hora' (opcional). Desde la ficha del cliente, '⏰ Recordame'.\n- Comida y remedios de un perro: en el perro '✏️ Editar' > 'Comida y remedios': el alimento y '+ Agregar remedio' (cuánto, a qué hora, hasta cuándo). Valen para todas sus estadías.\n- Vacunas: en el perro '✏️ Editar' > 'Vacunas' > '+ Dosis' en la que le pusieron (la próxima dosis se calcula sola). Un tipo que no está: '+ Otro tipo'.\n- Mover o cambiar una estadía ya cargada (fechas, horario, precio, qué trae): Agenda > la estadía > ⋯ > '📅 Mover / editar esta estadía' (o 'esta jornada' si es de un día). Si ya pagó y queda más corta, pregunta qué hacés con lo de más.\n- Estadía fija todas las semanas (guardería): Agenda > '🏠 Estadía' > 'Todas las semanas' > los días, el horario y el precio ('Sin fin' o 'N semanas'). Para cambiarla: la estadía > ⋯ > '🔁 Editar toda la serie' (si cambia el precio, pregunta desde cuándo).\n- Que deje de venir a la estadía fija: la estadía > ⋯ > '📅 Mover / editar esta jornada' > 'Borrar' > 'Esta y las siguientes' (si ya te pagó alguna, pregunta qué hacés con esa plata). Lo que ya vino no cambia.\n- Qué trae a una estadía: la estadía > ⋯ > '📅 Mover / editar esta estadía' > '🎒 Qué le pedís que traiga'.\n- Tildar un remedio que le diste en la estadía: Agenda > la estadía del día > tocás la toma (queda la hora en que la marcaste).\n- Cambiar una serie de clases de ahora en más (días, horario, cantidad, precio, qué quiere trabajar, notas): Agenda > la clase > ⋯ > '✏️ Editar o cancelar la serie' > 'Editar'. Las dictadas quedan como estaban; si cambia el precio, pregunta desde cuándo.\n- Cancelar o reactivar una serie de clases: la clase > ⋯ > '✏️ Editar o cancelar la serie' > 'Cancelar serie' (si ya pagó: retener o devolver lo cobrado) o 'Reactivar serie'. '✂️ Quitar las que faltan' saca las que no se dieron.\n- Sumar clases a una serie: la última clase > ⋯ > '➕ Sumar clases'.\n- Seguimiento después del curso: al marcar la última clase como dictada pregunta '¿querés hacer un seguimiento más adelante?' (en una semana, en 14 días o en un mes); después, en la última clase, '🔔 Hacer un seguimiento más adelante'.\n- Abono al principio o al final (de la semana o del mes): en el perro, renglón de sus días fijos > cómo te paga: 'por semana · al principio', 'por semana · al final', 'por mes · al principio' o 'por mes · al final'. Si ya cobraste así, al guardar pregunta '📅 ¿Desde cuándo cambia?' (lo de antes queda como se cobró).\n- Que salga individual o grupal: en el perro '✏️ Editar' > renglón de sus días fijos > 'Grupal' o 'Individual' (con 'Lo busco a las' y 'Dura (min)').\n- Sumar o sacar días fijos: en el perro '✏️ Editar' > renglón de sus días fijos > tocás los días. Si tiene paseos agendados pregunta '📅 ¿Desde cuándo cambian los días?'. Para cortarlos: '⋯' del renglón > 'Terminar estos días fijos' (lo hecho, lo cobrado y lo que debe quedan).\n- Informe del paseo (lo que hizo y si pasó algo): Agenda > el grupo del día > '← Vuelta' > '📝 Informe' al lado del perro > marcás y '📲 Mandarle el informe a …'.\n- Orden de los perros de un grupo: Agenda > el grupo del día > '✏️ Editar' > las flechas de cada perro (ida y vuelta) > '✓ Listo'. Queda para ese día de la semana.\n- Borrar un grupo: Agenda > 'Grupos' > '🗑️ Eliminar'. Sus perros quedan sin grupo (lo que pagan no cambia).\n- Reactivar un cliente archivado: Clientes > abajo de todo 'Archivados' > 'Reactivar'. Si había dejado el servicio pregunta: '↩️ Que quede todo como estaba' o '🔄 Vuelve después de un tiempo'.\n- Eliminar un cliente o un perro: '✏️ Editar' > '🗑️ Eliminar cliente' (o en el perro 'Eliminar perro'). Si tiene historial pregunta '¿Querés que quede el historial?': lo mejor casi siempre es que quede (archivar o 'Deja el servicio'); '🗑️ No, borrar todo' borra también su plata de Cobros y Stats.\n- Artículos que vendés: Agenda > solapa Ventas > 'Artículos' (abajo): agregás uno con su precio, tocás el nombre o el precio para cambiarlo, o lo borrás (las ventas ya hechas no cambian). Una venta mal cargada: en 'Ventas de este día', la × de la venta > '¿Borrar?'.\n- Un recordatorio del día: en el aviso de la Agenda '✓ Hecho' o 'Mañana'; para borrarlo, tocalo > 'Borrar'.\n- Cambiar o borrar una ausencia: ficha del cliente > '🌴 Ausencia / vacaciones' > 'editar' (fechas, motivo y si se cobra) o la × ('¿Borrar la ausencia?': los días vuelven a como estaban; lo cobrado queda).\n- Que el cliente aceptó el acuerdo: ficha del cliente > 'Acuerdo de servicio' > '✓ Aceptó' (si tenés más de un acuerdo, ahí elegís cuál le toca).\n- Deshacer 'Deja el servicio': '✏️ Editar' > 'Deshacer (sigue con el servicio)'; en el perro, 'Deshacer (sigue viniendo)'.\n- Eliminar una serie de clases: la clase > ⋯ > '✏️ Editar o cancelar la serie' > 'Eliminar' (si ya pagó: cancelarla y quedarte la plata, o borrarla porque se la devolviste).\n- Mis vacaciones también de estadías y clases: ☰ > Mis vacaciones > '¿De qué te tomás vacaciones?' (🏠 Estadías, 🎓 Clases) y qué hacés con cada una (cancelarla, correrlas después, quitarlas o dejarlas).\n- Pasar un perro de por paseo a abono (o al revés, o de semana a mes): en el perro '✏️ Editar' > el renglón de sus días fijos > cómo te paga ('por paseo', 'por semana · …' o 'por mes · …') y el precio nuevo > 'Guardar'. Si ya tiene paseos hechos pregunta '📅 ¿Desde cuándo cambia?' (lo de antes queda como se cobró; si es un error de carga: 'Fue un error de carga: cambiar también lo anterior').\n- Nombre del negocio, tu dirección (va en la confirmación de estadía) y el link para dejarte una reseña: ☰ > Configuración > 🏢 Tu negocio.\n- Qué servicios se ven (estadías, clases, ventas): ☰ > Configuración > 🧩 Servicios que das (esconder no borra nada). Mensajes de WhatsApp armados y Rutas y km: ☰ > Configuración > 📶 Cuánto de la app usás. Cuántos meses de paseos se anotan por adelantado: ☰ > Configuración > 🐾 Paseos.\n- El acuerdo con tus clientes: ☰ > Configuración > 📜 Acuerdos con clientes > 'Responder' o 'Ver' (tocás una pregunta para cambiarla; 'No lo incluyo en el acuerdo'). '＋ Crear otro acuerdo' arranca con las respuestas del General; en uno que no es el General, arriba se le cambia el nombre o 'Borrar' (sus clientes vuelven al General).\n- Qué hace tu IA si te pagan de más: ☰ > Configuración > 🤖 Tu IA > 'Si te pagan de más' (Preguntarme, Adelanto o Cobrado de más).\n- Alias para que te paguen: ☰ > Configuración > 💰 Cobros. Ritmo de caminata: ☰ > Configuración > 🐾 Paseos. Lo que pedís que traigan a las estadías: ☰ > Configuración > 🏠 Estadías. La ciudad para Google Maps: '🧭 Armar recorrido' > '📍 Ciudad (para Google Maps)'.\n- Piso/depto y otras direcciones de un cliente: '✏️ Editar' > '📍 Direcciones' (etiqueta, calle y número, piso/depto; 'Marcar principal').\n- 'Empezó con vos el' y tus campos propios de un perro: en el perro '✏️ Editar'. El nombre de unos días fijos: renglón de sus días fijos > ⋯ > 'Nombre (opcional)'.\n- Datos que faltan de clientes y perros: ☰ > Completar datos.\n- Botones propios en la Agenda: '⭐ Mis atajos'.\n- No perder los datos: guardarlos en la nube (con el mail) y/o ☰ > Backup y restaurar.\n- Conectar o desconectar una IA: ☰ > Configuración > Tu IA. 'Conectala con tu IA' guía paso a paso; en 'IA conectadas' cada una tiene 'Desconectar'.\n- Primeros pasos: en la Agenda aparecen preguntas cuando hacen falta ('¿Cómo marco un paseo como hecho?', '¿Cómo cargo un cobro?') y 'Mostrame' le señala los botones.\n- Aprender: ☰ > Aprender a usarla (tutoriales). Novedades: ☰ > Novedades.";
 function manualParaIA(svc) {
     const ks = Object.keys(TUTO_PASOS).filter(k => !SVC_DE_TUTO[k] || svcVe(svc, SVC_DE_TUTO[k]));
     let out = IA_MANUAL_RAPIDAS + "\n\nTUTORIALES DE LA APP (los mismos que ve el paseador en ☰ > Aprender a usarla)\n";
@@ -27967,7 +28084,7 @@ const TUTO_PASOS = {
     clientes: { titulo: "Clientes", tab: "clientes", nombre: "Conocé Clientes", desc: "Tus clientes, sus perros y los informes.", pasos: ["La lista muestra cada cliente con sus perros, íconos de lo que usa ahora ({y:🐾 paseo;est=🏠 estadía;cla=🎓 clases}) y lo que te debe. Arriba buscás con 🔍 y filtrás: {est|cla:Todos, }{!est&!cla:Todos o }'💰 Deben' (el globito dice cuántos te deben){est|cla:, o por servicio: {y:🐾 Paseo;est=🏠 Estadía;cla=🎓 Clases}}. Si tenés más de un grupo, abajo aparece 'Grupo' para ver uno solo. El botón de WhatsApp de cada renglón abre el chat.", "'+ Añadir' crea un cliente nuevo: en Chrome podés elegirlo de tus contactos, y el WhatsApp lo escribís como te salga (11 1234-5678, 15…): abajo ves cómo queda y con 'Probar' abrís el chat. Al tocar 'Crear' seguís directo con su perro, y al terminar podés sumar otro perro del mismo cliente con el mismo días fijos y precio.", "Tocá un cliente para abrir su ficha. Arriba, botones rápidos: 💬 WhatsApp, 📞 Llamar y 🗺️ Cómo llegar (abre Google Maps con su dirección). Enseguida sus perros: tocá uno para editarlo, o el renglón de sus días fijos (el del ✏️) para ir directo a ese días fijos. Con '+ Perro' le sumás otro. Después lo que te debe, con '💰 Cobrar'. Abajo, plegados y con la misma forma: Mensajes, Acuerdo de servicio, Enviar informe, Cancelaciones e Historial de aumentos. El descuento permanente (%) se carga con '✏️ Editar' del cliente y se aplica en Cobros.", "Tocá un perro para editarlo, o tocá directo el renglón de sus días fijos (el del ✏️) y se abre ya ahí, con el precio listo para cambiar. Cada parte es un renglón con su resumen que se abre tocándolo: Paseos (sus días fijos: días, precio, cómo te paga y con qué grupo sale; en ⋯ le ponés nombre o lo terminás; con '+ Agregar otro paseo (otros días u otro horario)' le sumás otro, por ejemplo con el grupo de la tarde){est:, Estadías}{cla:, Clases}, Comida y remedios, Ausencias largas, Incidentes (si hubo) y Datos del perro (primer paseo, raza, veterinario, vacunas). En Datos del perro, con '+ Agregar dato' sumás tus propios datos (ej. 'Pretal o collar'): aparecen en todos los perros y, si tildás pedírselo al cliente, van en los mensajes de 'Solicitar datos' cuando están vacíos. 'Eliminar perro' está al final.", "En la ficha, 'Enviar informe' arma un resumen {rut:(día, semana o mes) para mandar por WhatsApp, financiero o de ruta}{!rut:(semana o mes) para mandar por WhatsApp}. {est:Si tiene una estadía, 'Confirmación de estadía' arma el mensaje con fechas, horarios y qué llevar. }Al final podés archivar al cliente: sale de la lista pero conserva su historial.", "Si un cliente deja de venir, en '✏️ Editar' del cliente tocá '👋 Deja el servicio': elegís el último día que pasea y cómo le cobrás ese mes o semana ('No se cobra', 'Otro monto' con el proporcional como sugerencia, o 'Entero'). Si ya te había pagado de más{est|cla:, o tiene {o:est=estadías;cla=clases} por delante}, te pregunta qué hacés con eso ('Se la devuelvo' o 'Me la quedo'). Al día siguiente del último se archiva solo, y se puede deshacer desde Editar cliente.", "En '💬 WhatsApp' tocás un cliente y ves todos los mensajes que le tocan, o en 'Por mensaje' elegís uno y a quién mandárselo. Si un mensaje no lo usás, tocá 📦: lo archivás solo para ese cliente o para todos. Queda en '📦 Archivados' y con 'Volver a usar' vuelve. En ☰ > Mensajes de WhatsApp apagás 'Lo uso' en los que nunca mandes, le cambiás el título a cualquiera y con '+ Mensaje nuevo' creás los tuyos. En los pedidos de datos, 'Qué le preguntás' te deja elegir qué preguntar; con '+ Agregar pregunta' sumás las tuyas, con un título corto para la lista y el texto que va en el mensaje (se editan con ✏️)."] },
     cobros: { titulo: "Cobros", tab: "cobros", nombre: "Conocé Cobros", desc: "Quién te debe y cómo registrar los pagos.", pasos: ["Cobros muestra quién te debe. Arriba elegís la semana o el mes y ves dos números: lo cobrado{est|cla|ven: ({y:paseos;est=estadías;cla=clases;ven=ventas de artículos})} y 'Falta cobrar', con lo atrasado debajo si alguien arrastra deuda atrasada. Son los mismos números del encabezado y de Stats. Tocando lo cobrado ves '💰 Lo que entró: quién pagó y cuánto'.", "Abajo está la lista 'Te deben': cada cliente con lo de esta semana o mes y lo atrasado. {est|cla:Con los filtros Todos / 🐾{est: / 🏠}{cla: / 🎓} ves solo {o:paseos;est=estadías;cla=clases}. }Los que no deben nada quedan plegados en '✓ Al día'.", "Tocá un cliente para abrir su ficha de cobro: el recuadro 'Te debe' separa lo de esta semana (o mes) y lo atrasado, y con '📲 Mandarle lo que debe por WhatsApp' le mandás el detalle.", "'Cobrar' registra el pago. Si además arrastra deuda atrasada, te pregunta '¿Cuánto te pagó?': todo, solo esta semana, solo lo atrasado u otro monto (se aplica primero a lo más viejo). Con 'Pago parcial' cobrás solo una parte. El total no se edita acá: si necesitás corregirlo, en la misma ficha tenés '＋ Descuento o recargo': elegís {est|cla:a qué se lo aplicás ({o:los paseos;est=una estadía;cla=unas clases}), }− (descuento, va a No cobraste) o + (recargo), el monto, y tocás 'Aplicar', que pide confirmación. Queda en 'Descuentos y recargos cargados' con ✕ para quitarlo; si cargás otro, se suma.", "'Adelanto de paseos' es para cuando el cliente te paga por adelantado, a cuenta de paseos que todavía no hizo: queda como saldo a favor. Los abonos mensuales{cla: y las clases} que te pagan por adelantado cuentan como cobrados en la semana (y el mes) en que te pagan.", "{est|cla:Las {y:est=estadías;cla=clases} también se cobran acá, aparte de los paseos (o directo desde su ficha en la Agenda, con 'Cobrar'): con el filtro {o:est=🏠;cla=🎓} ves solo esas. Cada una tiene su propio tutorial con el detalle.}"] },
     stats: { titulo: "Stats", tab: "stats", nombre: "Conocé Stats", desc: "Tu negocio en números.", pasos: ["Stats es tu negocio en números. Tiene {rut:4 solapas: Resumen, Plata, Clientes y Rutas}{!rut:3 solapas: Resumen, Plata y Clientes}. En Resumen{rut: y Rutas} elegís la semana o el mes y lo movés con las flechas.", "Arriba del Resumen ves 'Ya cobraste', 'Falta cobrar' (con lo 'atrasado' si alguien arrastra deuda) y 'No cobraste' (cancelaciones, descuentos y lo que decidiste no cobrar): son los mismos números que Cobros. Tocá la pérdida para ver de dónde sale: cancelados, descuentos, ausencias, semanas sin paseos. En el Mes, abajo, la comparación con el mes pasado al mismo día y lo cobrado en los últimos 6 meses.", "{est|cla|ven:'¿De dónde salió la plata?' reparte lo cobrado entre {y:paseos;est=estadías;cla=clases;ven=ventas}: tocá uno para ver su detalle abajo.}{!est&!cla&!ven:'¿De dónde salió la plata?' muestra lo cobrado por paseos: tocalo para ver el detalle abajo.} En paseos, 'Semana a semana' lista las semanas del mes: tocá una para ver su detalle por perro, y con la flecha ← volvés al mes. '👀 Para mirar' te avisa si un cliente dejó de venir o cancela seguido, con un botón para escribirle.", "En Plata ves cuánto cobrás por mes en promedio, {est|cla|ven:cómo se reparte, los promedios de cada servicio, } tus récords y los gráficos de los últimos meses. En Clientes tenés el ranking de clientes y, con el botón Perros, el de asistencia.", "{rut:En Rutas ves los km y el tiempo en la calle, y una línea por perro: tocála para ver el detalle.}"] },
-    estadias: { titulo: "Estadías", tab: "agenda", nombre: "Conocé Estadías", desc: "Guardería: cargar, recurrente, confirmar y cobrar.", pasos: ["Una estadía es guardería: el perro se queda con vos un día (jornada) o varias noches (pensionado). Desde la Agenda, en la solapa 'Estadías', tocás el botón 'Estadía' (arriba a la derecha), elegís 'Una vez', el perro, cuándo Llega y cuándo Se va, el horario y el precio (por jornada si es un día, por noche si son varias). Si ya vino antes, el horario y el precio aparecen como la última vez. Abajo contestás '¿Ya te pagó?' (Sí, todo / Una seña / Todavía no): así el pago queda anotado sin ir a Cobros. Al elegir el perro también podés cargar su comida y medicación: aparecen en la Agenda cada día para tildar lo que ya le diste.", "Si el perro viene fijo (ej. lunes y miércoles), no la cargues una por una: en la solapa 'Estadías' tocá 'Estadía', elegí 'Todas las semanas', marcá los días, el 'Desde (día de inicio)' —puede ser hoy o un día futuro—, el horario, el precio y hasta cuándo (Solo la próxima / N semanas / Sin fin, que se cuentan desde ese inicio). Se genera sola y se va extendiendo. Para cambiarla después, tocá una jornada y 'Editar toda la serie'.", "En la Agenda cada estadía aparece en su día como Programado, Completado o Cancelado. Cuando el perro llega, tocás '✓ Confirmar que vino' (cuenta para el cobro). Con ⋯ podés mover / editar las fechas o cancelar; en una recurrente, al borrar elegís 'Solo esta' o 'Esta y las siguientes'. No deja cargar dos estadías del mismo perro que se pisan. Si la estadía ya tiene plata, al editarla te dice cuánto pagó y cuánto queda; si la acortás y pagó de más, te pregunta si se la devolvés o te la quedás, y si después se alarga, si usás esa plata a favor. Si borrás una que ya tiene plata, también te pregunta qué hacés con esa plata.", "En la ficha del cliente, el bloque 'Confirmación de estadía' arma un mensaje de WhatsApp con fechas, horarios, qué llevar y la plata. Si es recurrente, sale un solo mensaje que le dice los días de la semana y el horario.", "Las estadías se cobran aparte de los paseos. En Cobros, 'Falta cobrar' suma lo que falta de las estadías de la semana o el mes; con el filtro 🏠 ves solo esas, y tocando una registrás el pago (seña o saldo).", "En la ficha de cada estadía ves la barra 'Llegó / día X de Y / se va', el aviso del día que llega o se va, la comida y los remedios para tildar, y la plata: 'Pagó todo' o cuánto falta, con 'Cobrar' ahí mismo (es la misma cuenta que Cobros)."] },
+    estadias: { titulo: "Estadías", tab: "agenda", nombre: "Conocé Estadías", desc: "Guardería: cargar, recurrente, confirmar y cobrar.", pasos: ["Una estadía es guardería: el perro se queda con vos un día (jornada) o varias noches (pensionado). Desde la Agenda, en la solapa 'Estadías', tocás el botón 'Estadía' (arriba a la derecha), elegís 'Una vez', el perro, cuándo Llega y cuándo Se va, el horario y el precio (por jornada si es un día, por noche si son varias). Si ya vino antes, el horario y el precio aparecen como la última vez. Abajo contestás '¿Ya te pagó?' (Sí, todo / Una seña / Todavía no): así el pago queda anotado sin ir a Cobros. Al elegir el perro también podés cargar su comida y medicación: aparecen en la Agenda cada día para tildar lo que ya le diste.", "Si el perro viene fijo (ej. lunes y miércoles), no la cargues una por una: en la solapa 'Estadías' tocá 'Estadía', elegí 'Todas las semanas', marcá los días, el 'Desde (día de inicio)' —puede ser hoy o un día futuro—, el horario, el precio y hasta cuándo (Solo la próxima / N semanas / Sin fin, que se cuentan desde ese inicio). Se genera sola y se va extendiendo. Para cambiarla después, tocá una jornada y 'Editar toda la serie'.", "En la Agenda cada estadía aparece en su día como Programado, Completado o Cancelado. Cuando el perro llega, tocás '✓ Confirmar que vino'. Lo que te pagó cuenta como cobrado desde que lo anotás, aunque todavía no haya venido. Con ⋯ podés mover / editar las fechas o cancelar; en una recurrente, al borrar elegís 'Solo esta' o 'Esta y las siguientes'. No deja cargar dos estadías del mismo perro que se pisan. Si la estadía ya tiene plata, al editarla te dice cuánto pagó y cuánto queda; si la acortás y pagó de más, te pregunta si se la devolvés o te la quedás, y si después se alarga, si usás esa plata a favor. Si borrás una que ya tiene plata, también te pregunta qué hacés con esa plata.", "En la ficha del cliente, el bloque 'Confirmación de estadía' arma un mensaje de WhatsApp con fechas, horarios, qué llevar y la plata. Si es recurrente, sale un solo mensaje que le dice los días de la semana y el horario.", "Las estadías se cobran aparte de los paseos. En Cobros, 'Falta cobrar' suma lo que falta de las estadías de la semana o el mes; con el filtro 🏠 ves solo esas, y tocando una registrás el pago (seña o saldo).", "En la ficha de cada estadía ves la barra 'Llegó / día X de Y / se va', el aviso del día que llega o se va, la comida y los remedios para tildar, y la plata: 'Pagó todo' o cuánto falta, con 'Cobrar' ahí mismo (es la misma cuenta que Cobros)."] },
     adiestramiento: { titulo: "Adiestramiento", tab: "agenda", nombre: "Conocé Adiestramiento", desc: "Clases de adiestramiento: cargar, dictar, progreso y cobrar.", pasos: ["El adiestramiento son clases, aparte de los paseos{est: y la guardería}. Desde la Agenda, debajo de la semana, tocás 🎓 'Clase' y se abre '🎓 Cargar clases'. Elegís el perro (si el cliente no está, tocás '¿No está el cliente? Cargalo acá'); si ya tuvo clases, el día, el horario y el precio aparecen como la última vez. Elegís 'Una clase', o 'Varias, todas las semanas': ahí marcás qué días y 'Cuántas clases' (4, 8, 12 u Otra). Ponés desde cuándo, a qué hora Empieza (Termina se completa sola, una hora después) y el 'Precio por clase'. Abajo contestás '¿Ya te pagó?' y ves el resumen con la última clase. Las fechas de las clases se generan solas.", "En la Agenda, la solapa 'Clases' te muestra las clases del día. Cada una dice 'Clase X de N', el horario, si está dictada y si está paga. En el calendario, los puntitos azules marcan los días con clase.", "Cuando das una clase, en la de hoy o pasada tocás '✓ Marcar como dictada' y en el campo '¿Qué trabajaron hoy?' escribís qué se trabajó (se guarda en el Progreso). Para ver el avance de toda la serie junto, tocá ⋯ y '📈 Progreso': es la bitácora con cada clase, su estado y su nota, y desde ahí completás cualquiera sin ir día por día. Al marcar la última clase del curso, la app te pregunta si querés hacer un seguimiento más adelante (en una semana, en 14 días o en un mes): ese día te aparece '🔔 Seguimiento' en 'Para tener en cuenta' de la Agenda, y ahí elegís si lo repetís.", "Si una clase cambia de día u horario o no se da, en una clase de hoy o futura tocás ⋯ y 'Cambiar día u horario'. Te pregunta si es solo esa clase o esa y las que siguen. 'Solo esta clase' la corre a otro día u horario (no cambia el total). 'Esta y las que siguen' abre la serie: las anteriores quedan como estaban. 'Omitir' te da dos opciones: 'Reprogramar' (se corre al próximo día y mantenés la misma cantidad de clases) o 'Quitar' (una clase menos, baja el total).", "Las clases se cobran en Cobros, aparte de {y:los paseos;est=las estadías}. Con el filtro 🎓 ves las series con saldo; tocás una, en 'Clases a cobrar' elegís cuántas cobrar (una, todas, o las que quieras con los botones − y +) y tocás 'Cobrar'. Lo cobrado cuenta por caja, y 'Falta cobrar' suma lo que todavía falta.", "En la ficha de la clase, abajo, ves cuánto vale esa clase y si ya está paga, y el paquete entero. Con 'Cobrar' registrás el pago ahí mismo (es la misma cuenta que Cobros)."] },
     ventas: { titulo: "Ventas", tab: "agenda", nombre: "Conocé Ventas", desc: "Vendé artículos (collares, snacks...) y que sume a tus ingresos.", pasos: ["Ventas es para lo que vendés aparte de los servicios: collares, correas, pecheras, snacks. En la Agenda, debajo de la semana, tocá 🛍️ 'Venta'. La venta queda en el día que tengas elegido (lo podés cambiar en 'Fecha').", "Primero cargá tus artículos: abajo, en 'Artículos', escribís el nombre y el precio y tocás 'Agregar'. Ahí mismo le cambiás el nombre o el precio a cualquiera. Para sacar uno, 'Borrar' y después '¿Seguro?'. Las ventas ya hechas no cambian: cada una guarda el nombre y el precio de ese momento.", "Para vender, tocá el + de lo que lleva la persona; con + y − ajustás la cantidad. Si tenés muchos artículos, arriba ves los más vendidos, 'Ver todos' y el buscador 🔍. Lo elegido aparece en 'Lleva', donde le podés cambiar el precio de esa vez. Todo lo que lleva una persona queda como una sola venta: tocá 'Registrar venta' y listo.", "Debajo aparecen las 'Ventas de este día', con la × para borrar una si te equivocaste. En el cuadro 'Hoy' de la Agenda aparece un renglón 'Ventas' cuando vendiste algo ese día.", "Lo que vendés suma solo a tus ingresos: al 'Cobrado este mes' de arriba, a lo cobrado en Cobros y a Stats. En Stats, en '¿De dónde salió la plata?' tocás 🛍️ Ventas para ver el detalle, y en la solapa Plata tenés los promedios, el récord y lo que más vendés."] },
 };
@@ -30103,7 +30220,7 @@ function App() {
         else if (k === "grupo") {
             const sg = sugerenciaGrupo(dogs);
             if (sg)
-                setArmarGrupo({ sg, nombre: Number(String(horaGrupoNuevo(gg, cfg)).slice(0, 2)) < 12 ? "Grupo de la mañana" : "Grupo de la tarde", hora: horaGrupoNuevo(gg, cfg) });
+                setJuntarSug({ sg, nombre: Number(String(horaGrupoNuevo(gg, cfg)).slice(0, 2)) < 12 ? "Grupo de la mañana" : "Grupo de la tarde", hora: horaGrupoNuevo(gg, cfg) });
         }
         else if (k === "est") {
             setTab("agenda");
@@ -30151,7 +30268,7 @@ function App() {
     // Tu primer cliente paso a paso (04/12/2026): "+ Añadir" sin ningún cliente (23/12: la bienvenida ya no tiene pantalla de cliente).
     const [primerCli, setPrimerCli] = useState(false);
     const [primerCliN, setPrimerCliN] = useState(0);
-    const [armarGrupo, setArmarGrupo] = useState(null); // 17f: "¿los ponemos en el mismo grupo?"
+    const [juntarSug, setJuntarSug] = useState(null); // 17f: "¿los ponemos en el mismo grupo?" — BUG-142: antes se llamaba armarGrupo y tapaba la función armarGrupo (crear un grupo): "Crear y usar" del paseo de una vez no hacía nada
     useEffect(() => { if (addCl && !(clients || []).length && !enDemo) {
         setAddCl(false);
         setPrimerCli(true);
@@ -31171,17 +31288,17 @@ function App() {
                         setDogs(ds => [...ds, ...ds0]);
                         setPaseos(ps => [...ps, ...ds0.flatMap(d => makePaseos(d, d.groups[0], []))]);
                     }, onCerrar: () => setPrimerCli(false), onVerAgenda: () => { setPrimerCli(false); setTab("agenda"); }, onCompletar: id => { setPrimerCli(false); setDogEditFoco(id); setTab("clientes"); }, onOtro: () => { setTab("clientes"); setPrimerCliN(n => n + 1); setPrimerCli("rapida"); } })),
-                armarGrupo && (React.createElement(Modal, { onClose: () => setArmarGrupo(null), title: "Armar el grupo" },
+                juntarSug && (React.createElement(Modal, { onClose: () => setJuntarSug(null), title: "Armar el grupo" },
                     React.createElement("div", { id: "pc-armar-grupo", style: { display: "grid", gap: 10 } },
-                        React.createElement("div", { style: { fontSize: 14, lineHeight: 1.45 } }, sugerenciaGrupoTxt(armarGrupo.sg)),
+                        React.createElement("div", { style: { fontSize: 14, lineHeight: 1.45 } }, sugerenciaGrupoTxt(juntarSug.sg)),
                         React.createElement("div", { style: { fontSize: 12.5, color: C.mut, lineHeight: 1.4 } }, "El grupo son los perros que sacás juntos a la misma hora. Después sumás más y ordenás a quién buscás primero."),
                         React.createElement("label", { style: LBL }, "Nombre del grupo"),
-                        React.createElement("input", { id: "pc-armar-grupo-nombre", value: armarGrupo.nombre, onChange: e => { const v = e.target.value; setArmarGrupo(a => (Object.assign(Object.assign({}, a), { nombre: v }))); }, style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
+                        React.createElement("input", { id: "pc-armar-grupo-nombre", value: juntarSug.nombre, onChange: e => { const v = e.target.value; setJuntarSug(a => (Object.assign(Object.assign({}, a), { nombre: v }))); }, style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
                         React.createElement("label", { style: LBL }, "Hora de salida"),
-                        React.createElement("input", { id: "pc-armar-grupo-hora", type: "time", value: armarGrupo.hora, onChange: e => { const v = e.target.value; setArmarGrupo(a => (Object.assign(Object.assign({}, a), { hora: v }))); }, style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
+                        React.createElement("input", { id: "pc-armar-grupo-hora", type: "time", value: juntarSug.hora, onChange: e => { const v = e.target.value; setJuntarSug(a => (Object.assign(Object.assign({}, a), { hora: v }))); }, style: Object.assign(Object.assign({}, INP), { width: "100%", boxSizing: "border-box" }) }),
                         React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 4 } },
-                            React.createElement("button", { onClick: () => setArmarGrupo(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Ahora no"),
-                            React.createElement("button", { id: "pc-armar-grupo-ok", onClick: () => { const a = armarGrupo; const r = agruparPlanes({ dogs, paseos, gg }, a.sg.planes, { nombre: a.nombre, hora: a.hora }, T); setDogs(r.dogs); setPaseos(r.paseos); setGG(r.gg); setArmarGrupo(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2 }) }, "Juntarlos"))))),
+                            React.createElement("button", { onClick: () => setJuntarSug(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Ahora no"),
+                            React.createElement("button", { id: "pc-armar-grupo-ok", onClick: () => { const a = juntarSug; const r = agruparPlanes({ dogs, paseos, gg }, a.sg.planes, { nombre: a.nombre, hora: a.hora }, T); setDogs(r.dogs); setPaseos(r.paseos); setGG(r.gg); setJuntarSug(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { flex: 2 }) }, "Juntarlos"))))),
                 addCl && !primerCli && (React.createElement(Modal, { guia: "clienteNuevo", onClose: () => setAddCl(false), title: "Nuevo cliente" },
                     React.createElement("div", { style: { display: "grid", gap: 12 } },
                         !enDemo && React.createElement("button", { type: "button", id: "pc-alta-rapida", onClick: () => { setAddCl(false); setPrimerCliN(n => n + 1); setPrimerCli("rapida"); }, style: { width: "100%", textAlign: "left", background: C.grn + "14", border: `1.5px solid ${C.grn}`, borderRadius: 12, padding: "11px 13px", color: C.txt, cursor: "pointer", fontFamily: "inherit" } },
