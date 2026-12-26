@@ -1970,6 +1970,15 @@ function aplicarTarifaDesde(newDog, prevDog, paseos, cambios, desde0, idNuevo, h
 // isPaseoDeGrupo: predicado de pertenencia paseo->grupo (single source of truth).
 // Cubre paseos viejos que guardaban gid (grupo) sin dgid (perro-grupo).
 const isPaseoDeGrupo = (p, grp) => p.dgid === grp.id || (p.gid === grp.id && !p.dgid);
+// BUG-175 (25/12/2026, Matías: "Mi grupo $0"): un paseo de una vez a otro precio es un plan suelto de un día (membresiaSuelta).
+// En las semanas siguientes ese plan seguía llegando a la ficha de Cobros y dibujaba un renglón "$0 · 0 paseos". Solo al dibujar:
+// un plan suelto sin paseos en el período, en $0 y sin nada por cobrar, no se muestra. No borra el plan ni toca las cuentas
+// (lo atrasado se sigue debiendo). Si no queda ninguno, se dibujan todos (como antes).
+function renglonesFicha(grps, { monto, paseos, dogId, wk }) {
+    const vacio = x => !!(x && x.grp && x.grp.suelto) && (Number(monto(x)) || 0) === 0 && !((Number(x.wCharge) || 0) > 0) && !(paseos || []).some(p => p && p.dogId === dogId && isPaseoDeGrupo(p, x.grp) && p.fecha >= wk.from && p.fecha <= wk.to);
+    const vis = (grps || []).filter(x => !vacio(x));
+    return vis.length ? vis : (grps || []);
+}
 // ── PLAN Y RECORRIDO (25/11/2026, Matías: "grupo confunde… que grupos sea solo una manera de agrupar con su
 // horario de salida, plaza y llegada"; diseño en DISEÑO_plan_recorrido.md) ─────────────────────────────────
 // El PLAN es la membresía de siempre (dog.groups[i]: días, precio, cómo paga). La PLATA une paseo ↔ plan por
@@ -3471,7 +3480,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-25e";
+const APP_VER = "2026-12-25f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -7873,6 +7882,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-25f", fecha: "25/12/2026", items: [{ t: "📅 Cobros por mes: lo de fin de mes ya no se pierde", d: "Si un cliente que paga por paseo te debía los últimos días del mes, en la vista Mes del mes siguiente figuraba al día. Ahora aparece como atrasado, igual que en la vista Semana." }, { t: "📅 La ficha del mes cuenta el mes entero", d: "En Cobros > Mes, la ficha del cliente cuenta todo el mes, también lo que falta pasear (\"4 paseos en el mes (1 hecho y 3 por hacer)\"), igual que la lista. Cobrar desde ahí ofrece el mes entero; para cobrar solo lo hecho, usá Otro monto o la vista Semana." }, { t: "🧾 Ficha de Cobros sin el renglón en $0", d: "Si le cargaste a un perro un paseo de una vez a otro precio, en las semanas siguientes su ficha de Cobros mostraba un renglón de más en $0 (\"0 paseos\"). Ya no aparece. Lo que te debe no cambia." }] },
     { ver: "2026-12-25e", fecha: "25/12/2026", items: [{ t: "💵 Recargo a quien paga por paseo: ya no queda debiendo", d: "Si le cargabas un recargo a un cliente que paga por paseo y le cobrabas todo, la lista de Cobros y Te deben seguían mostrando el recargo hasta que pasaba la semana. Ahora queda en $0 en todos lados." }, { t: "🔒 La Privacidad que elegís en el ejemplo se respeta", d: "Si ponías Privacidad en No dentro del ejemplo, al empezar con lo tuyo volvía a Sí. Ahora queda como la elegiste." }, { t: "❓ La ayuda ya no tapa el Paso 2", d: "En \"Paso 2 de 2\" y en Sumar a un grupo, el ❓ va al lado de la ✕. En la ayuda, los renglones de botones que no están en pantalla se ven como texto." }, { t: "🐾 Arreglos chicos", d: "Un grupo con todos los paseos cancelados dice \"Todos cancelados\". Si cambiás de por mes a por paseo, te pide el monto de nuevo. \"¿No está el cliente?\" abre Crear cliente. Los textos chicos de Cobros se leen mejor." }] },
     { ver: "2026-12-25d", fecha: "25/12/2026", items: [{ t: "❓ Ayuda en cada pantalla", d: "Arriba, al lado de tu cuenta, hay un ❓ chico: lo tocás y te muestra para qué sirve cada botón de esa pantalla. En las ventanas está al lado de la ✕. Nunca se abre solo." }, { t: "👤 Cargar varios clientes de corrido", d: "Cuando terminás de cargar tu primer cliente, el ¡Listo! te ofrece \"Cargar otro\", hasta el tercero." }, { t: "🎓 El asistente de inicio, en 2 pasos", d: "En Aprender a usarla, \"Asistente de inicio\" y \"Crear tu primer cliente y perro\" abren Crear cliente: el cliente con su perro, y después qué días sale y cómo te paga." }, { t: "💵 Cobrar dice de dónde sale el total", d: "La ventana Cobrar aclara que el total se calcula desde los paseos y dónde cambiarlo si no es ese." }] },
     { ver: "2026-12-25c", fecha: "25/12/2026", items: [{ t: "🤖 Tu IA respeta la fecha al cambiar cómo paga", d: "Si le pedís a Tu IA que un perro pase a pagar de otra forma (o cambie el precio por paseo) desde una fecha, y ese perro todavía no tenía paseos hechos (por ejemplo, desde un aumento que dejaste agendado, o un cliente nuevo), ahora rige desde esa fecha. Antes podía arrancar antes." }, { t: "🤖 Tu IA cambia el precio aunque haya un aumento agendado", d: "Si ya habías agendado un aumento, Tu IA decía \"tiene más de un plan\" y no lo podía cambiar. Ahora lo cambia: el precio nuevo rige desde el día del aumento agendado (o desde la fecha que le digas, si es después). Hasta ese día sigue el precio de ahora." }, { t: "📱 Abierta dos veces: se usa en una sola", d: "Si tenés PaseoCan abierta dos veces (dos pestañas, o la app y Chrome), ahora se usa en una sola: la otra queda en pausa con \"Usar acá\". Antes, lo que cargabas en una se podía borrar al usar la otra." }, { t: "🏠 Aviso de estadías sin confirmar", d: "Si una estadía ya terminó y no tocaste \"Confirmar que vino\", aparece en Para tener en cuenta. Lo tocás y te lleva a esa estadía." }, { t: "👀 \"Ver\" te lleva a lo que tocaste", d: "Al tocar un recorrido, una estadía o una clase en la Agenda, la pantalla baja hasta su ficha (antes quedaba más abajo, fuera de la vista). Y al cambiar de pestaña con la barra de abajo, vuelve arriba." }, { t: "📝 El informe de ruta cuenta los días sin confirmar", d: "Los días que pasaron sin confirmar cuentan como hechos, como en el resto de la app. Antes el informe le podía decir al cliente \"Paseos: 0\"." }, { t: "🏠 Estadías con datos que no cierran", d: "Ya no deja guardar una estadía con precio negativo o que se va antes de llegar." }] },
@@ -9399,6 +9409,13 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
     }
     const wkN = { from: sems[0], to: wkRange(sems[sems.length - 1]).to };
     const esSemana = sems.length === 1 && wk.from === sems[0] && wk.to === wkRange(sems[0]).to;
+    // BUG-176 (25/12/2026, Matías: "Dale"): en un rango de varias semanas (vista Mes) lo de ANTES del período se decide con la
+    // misma regla que el período: por paseo, por el mes de cada paseo; abono semanal, por el mes de su semana (mesDeSemana).
+    // Antes el historial cortaba en el domingo de la primera semana (wkN.from): lo sin cobrar de la semana que cruza de mes
+    // (por paseo: el 28 y el 30/12 vistos desde enero; abono al principio: la semana del 29/11 vista desde diciembre) no
+    // estaba ni en el período ni en lo atrasado, y la lista decía "Al día". En la vista Semana no cambia nada.
+    const esAtomico = grp => grp.billingType === "fijo_semanal" || (!grp.unitPrice && grp.billingType !== "fijo_mensual");
+    const antesDelPeriodo = (grp, f) => esSemana ? f < wkN.from : ((esAtomico(grp) ? mesDeSemana(grp, wkRange(f).from) : moKey(f)) < mesesRango[0]);
     // Meses "actuales" del período: del mes del miércoles de la primera semana
     // al de la última. Para una semana es exactamente la regla clásica; para un
     // mes calendario es ese mes y nada más.
@@ -9432,7 +9449,7 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             // semana straddle). En vista semanal hay 1 semana = el período → todas.
             // por_paseo y fijo_mensual no se filtran por semana acá (reparten por mes
             // calendario del paseo más abajo), así que usan todas las semsG también.
-            const atomico = grp.billingType === "fijo_semanal" || (!grp.unitPrice && grp.billingType !== "fijo_mensual");
+            const atomico = esAtomico(grp);
             const semsG = (esSemana || !atomico) ? sems : sems.filter(sf => mesesRango.includes(mesDeSemana(grp, sf)));
             const semsEff = semsG.length ? semsG : sems;
             const wkNG = { from: semsEff[0], to: wkRange(semsEff[semsEff.length - 1]).to };
@@ -9458,8 +9475,10 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
                 if (grp.billingType === "fijo_mensual") {
                     // mensual se cobra por MES (bloque aparte abajo), no por semana
                 }
-                else if (esSemana || (wkHoy && w.from <= hoyEf && hoyEf <= w.to)) {
-                    // semana viva (o rango clásico de 1 semana): camino pre-Capa 2
+                else if (esSemana || (hoyEf && hoyEf <= w.to)) {
+                    // semana viva o que viene (o rango clásico de 1 semana): camino pre-Capa 2.
+                    // BUG-177 (25/12/2026, Matías: "Dale"): en la vista Mes las semanas que vienen se cuentan como la de hoy (lo que falta
+                    // pasear también, como la lista y Stats). Antes contaban solo lo ya hecho: la lista decía $32.000 y la ficha $8.000.
                     wCharge = calcWCharge(grpEff(grp, sf), calc, abW, unpW, descCli, wp);
                     // BUG-021 (21/08/2026): si TODOS los paseos de la semana ya estan pagados
                     // (unpW vacio) pero el cliente tiene un ajuste de periodo POSITIVO pendiente
@@ -9475,7 +9494,7 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
                             anclaId = cand[0].id;
                     }
                 }
-                else if (wkHoy && w.to < wkHoy.from) {
+                else {
                     // semana PASADA dentro del período: misma valuación que historial
                     esPasada = true;
                     if (grp.unitPrice > 0) {
@@ -9496,11 +9515,6 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
                         if (cand.length)
                             anclaId = cand[0].id;
                     }
-                }
-                else {
-                    // semana FUTURA: solo completados reales, sin pre-cargo adelantado
-                    const cobroConDesc = descCli > 0 ? Math.round(calc.cobro * (1 - descCli / 100)) : calc.cobro;
-                    wCharge = unpW.length > 0 ? Math.max(cobroConDesc - abW - ausDescSum(wp), 0) : 0;
                 }
                 // AUSENCIA (20/10/2026): una semana que hay que cobrar (adelantado, todavía no
                 // empezó) y cuyos días son todos de ausencia no tiene ningún completado impago
@@ -9525,9 +9539,9 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
                             return { w, wp, calc: Object.assign(Object.assign({}, calc), { cobro: calc.cobro || precioFijo(grp, sf) }), unpW: [prog[0]], abW, wCharge, esPasada, anclaId };
                     }
                 }
-                // POR PASEO, semana viva: los programados sin cobrar también son destino del cobro
-                // (cada uno con su precio), así Cobrar antes del paseo no cae en paseos viejos.
-                if (calc.modo === "u" && (esSemana || (wkHoy && w.from <= hoyEf && hoyEf <= w.to))) {
+                // POR PASEO, semana viva (o que viene, en la vista Mes: BUG-177): los programados sin cobrar también son destino del
+                // cobro (cada uno con su precio), así Cobrar antes del paseo no cae en paseos viejos.
+                if (calc.modo === "u" && (esSemana || (hoyEf && hoyEf <= w.to))) {
                     const progImp = wp.filter(p => p.status === "programado" && !p.paid).sort((a, b) => a.fecha.localeCompare(b.fecha));
                     if (progImp.length)
                         return { w, wp, calc, unpW: unpW.concat(progImp), abW, wCharge, esPasada, anclaId };
@@ -9537,7 +9551,8 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             // ── agregados del período (en 1 semana: alias EXACTOS de la única) ──
             const calc = sem.length === 1 ? sem[0].calc : { modo: sem[0].calc.modo, r: sem.reduce((s, x) => s + x.calc.r, 0), cc: sem.reduce((s, x) => s + x.calc.cc, 0), cy: sem.reduce((s, x) => s + x.calc.cy, 0), cobro: sem.reduce((s, x) => s + x.calc.cobro, 0) };
             const unpW = sem.length === 1 ? sem[0].unpW : [].concat(...sem.map(x => x.unpW));
-            const unpO = all.filter(p => isCompImpago(p) && (p.fecha < wkNG.from || p.fecha > wkNG.to));
+            // BUG-176: en vista Mes, un paseo por paseo de otro mes dentro de una semana que cruza de mes tampoco es del período.
+            const unpO = all.filter(p => isCompImpago(p) && (p.fecha < wkNG.from || p.fecha > wkNG.to || (esPorPaseoG && !esSemana && !mesesRango.includes(moKey(p.fecha)))));
             // fijo_mensual: cargo de los MESES del período. No usa calcWCharge
             // (que razona por semana); el abono de cada mes = fixedAmount·(1-desc)
             // − abonado en ese mes. Qué meses: mesesDelMensual (BUG-146);
@@ -9612,8 +9627,15 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
             // sem: detalle por semana para consumidores period-aware (P3). SOLO se
             // expone en rangos multi-semana: en rango clásico el shape del item es
             // byte-idéntico al pre-Capa 2 (los snapshots serializan items).
+            // BUG-177: bruto = lo que vale la semana (lo hecho + lo que falta pasear, como cobroBrutoItem de la vista Semana);
+            // nProg = paseos por hacer (de hoy en adelante). Los usa la ficha del Mes.
             if (!esSemana)
-                item.sem = sem.map(x => ({ from: x.w.from, to: x.w.to, cobro: x.calc.cobro, wCharge: x.wCharge, esPasada: x.esPasada }));
+                item.sem = sem.map(x => {
+                    const nProg = x.wp.filter(p => p.status === "programado" && p.fecha >= hoyEf).length;
+                    const bruto = x.calc.modo === "u" ? (x.calc.cobro || 0) + nProg * (x.calc.precio || 0)
+                        : (grp.billingType === "fijo_semanal" && !x.unpW.length && x.wp.some(p => p.status === "programado")) ? precioFijo(grp, x.w.from) : (x.calc.cobro || 0);
+                    return { from: x.w.from, to: x.w.to, cobro: x.calc.cobro, wCharge: x.wCharge, esPasada: x.esPasada, bruto, nProg };
+                });
             semDetalle.set(item, sem);
             return item;
         }));
@@ -9750,7 +9772,7 @@ function buildClientFinancials(clients, mDogs, paseos, wk, hoy, congeladas, ajPe
         m[s.cl.id].ids.push(...s.unpO.map(p => p.id));
         // ── historial: semanas ANTERIORES al período ──
         const descCliHist = s.cl.descuento || 0;
-        const allHist = paseos.filter(p => p.dogId === s.dog.id && (isPaseoDeGrupo(p, s.grp)) && p.fecha < wkN.from); // solo pasado: semanas futuras no son historial
+        const allHist = paseos.filter(p => p.dogId === s.dog.id && (isPaseoDeGrupo(p, s.grp)) && antesDelPeriodo(s.grp, p.fecha)); // solo lo de antes del período (BUG-176)
         const bw = {};
         allHist.forEach(p => { const k = wkRange(p.fecha).from; if (!bw[k])
             bw[k] = []; bw[k].push(p); });
@@ -12272,12 +12294,13 @@ function pagoClienteParams({ cl, mDogs, paseos, wk, ajustes, congeladas, ajPerio
     return { fin, hist, deuda: fin + hist, historialOrdenado: e.historialOrdenado, pay };
 }
 // opcionesPago: las opciones que muestra "¿Cuánto te pagó?" según lo que debe.
-function opcionesPago(fin, hist) {
+// mes (25/12/2026): desde la vista Mes dice "Solo este mes" (antes decía "Solo esta semana" también ahí).
+function opcionesPago(fin, hist, mes) {
     const F = Math.max(fin || 0, 0), H = Math.max(hist || 0, 0), o = [];
     if (F + H > 0)
         o.push({ id: "todo", lbl: "Todo", monto: F + H });
     if (F > 0 && H > 0) {
-        o.push({ id: "semana", lbl: "Solo esta semana", monto: F });
+        o.push({ id: "semana", lbl: mes ? "Solo este mes" : "Solo esta semana", monto: F });
         o.push({ id: "antes", lbl: "Solo lo atrasado", monto: H });
     }
     o.push({ id: "otro", lbl: "Otro monto", monto: null });
@@ -19057,6 +19080,9 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
             const esSem = esRangoSemana(wk.from, wk.to);
             return mesesDelMensual(mpG, x.grp, x.dog.id, wk.from, wk.to, esSem, esSem ? null : wkRange(td()).to).act.reduce((s0, mk) => { const mp = mpG.filter(p => moKey(p.fecha) === mk); return s0 + (mp.some(p => p.status !== "cancelado") ? precioFijo(x.grp, mk + "-01") : 0); }, 0);
         }
+        // BUG-177: vista Mes = lo que vale cada semana del mes (hecho + por hacer), como lo cuenta el motor.
+        if (Array.isArray(x.sem))
+            return x.sem.reduce((s0, w) => s0 + (Number(w.bruto) || 0), 0);
         // Mismo criterio que calcWCharge: adelantado y vencido muestran el abono con programados.
         if (x.grp.billingType === "fijo_semanal" && x.unpW.length === 0) {
             const wp = paseos.filter(p => p.dogId === x.dog.id && (isPaseoDeGrupo(p, x.grp)) && p.fecha >= wk.from && p.fecha <= wk.to);
@@ -19108,21 +19134,22 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
             return s + Math.max(bruto - desc, 0);
         }, 0);
         const abDog = Math.max(abW, 0);
-        return { dog, grps, totDesc, wChg, abDog };
+        return { dog, grps, vis: renglonesFicha(grps, { monto: cobroDescItem, paseos, dogId: dog.id, wk }), totDesc, wChg, abDog };
     });
     const totalDeuda = fin + totalHistorico;
     const tieneDeudaAnt = totalHistorico > 0;
     const tieneDeuda = totalDeuda > 0;
     const masDeUnPerro = Object.keys(byDog).length > 1;
-    const detalleLinea = (calc, grp, mes, dogId) => {
+    const detalleLinea = (calc, grp, mes, dogId, nProg = 0) => {
         if (calc.modo === "fijo_mensual")
             return "Por mes, " + (grp.billingTiming === "adelantado" ? "a principio de mes" : "a fin de mes");
         // En vista MES el calc es el AGREGADO del periodo: solo trae {modo,r,cc,cy,
         // cobro}, NO los campos semanales (pc/pa/precio). "días/sem" es semanal por
         // naturaleza -> en mes se muestra un resumen del periodo con r (realizados),
         // que el agregado SI conserva. El desglose fino vive en "Semana por semana".
+        // BUG-177: con lo que falta pasear del mes, "4 paseos en el mes (1 hecho y 3 por hacer)".
         if (mes)
-            return calc.r + " paseo" + (calc.r !== 1 ? "s" : "") + " en el mes" + (calc.cy > 0 ? " + " + calc.cy + " cancel. mías" : "");
+            return _nPaseos(calc.r + nProg) + " en el mes" + (nProg > 0 ? " (" + calc.r + (calc.r !== 1 ? " hechos" : " hecho") + " y " + nProg + " por hacer)" : "") + (calc.cy > 0 ? " + " + calc.cy + " cancel. mías" : "");
         if (calc.modo === "u")
             return calc.r + " paseo" + (calc.r !== 1 ? "s" : "") + " · " + $(calc.precio) + " c/u";
         if (calc.modo === "fijo_semanal") {
@@ -19148,7 +19175,7 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
         }
         if (x.calc.modo === "sin_precio")
             return _nPaseos(x.calc.r) + ", pero no tiene precio cargado (no suma nada).";
-        return detalleLinea(x.calc, x.grp, esVistaMes, dogId);
+        return detalleLinea(x.calc, x.grp, esVistaMes, dogId, esVistaMes && Array.isArray(x.sem) ? x.sem.reduce((s0, w) => s0 + (w.nProg || 0), 0) : 0);
     };
     // ── P3 Capa B: desglose semana por semana (solo vista Mes) ──────────────────
     // item.sem SOLO existe en rango multi-semana (lo expone buildClientFinancials
@@ -19165,8 +19192,9 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
         items.filter(x => x.grp.billingType !== "fijo_mensual" && Array.isArray(x.sem)).forEach(x => {
             x.sem.forEach(s => {
                 if (!map[s.from])
-                    map[s.from] = { from: s.from, to: s.to, cobro: 0, wCharge: 0, esPasada: s.esPasada };
+                    map[s.from] = { from: s.from, to: s.to, cobro: 0, bruto: 0, wCharge: 0, esPasada: s.esPasada };
                 map[s.from].cobro += s.cobro;
+                map[s.from].bruto += (Number(s.bruto) || 0);
                 map[s.from].wCharge += s.wCharge;
                 if (s.esPasada)
                     map[s.from].esPasada = true;
@@ -19178,7 +19206,7 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
     const mesAb = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
     const fmtCorto = s => { const d = new Date(s + "T12:00:00"); return d.getDate() + " " + mesAb[d.getMonth()]; };
     const hoyTd = td();
-    const semActiva = s => s.cobro > 0 || s.wCharge > 0;
+    const semActiva = s => s.bruto > 0 || s.wCharge > 0;
     const nVacias = semanasMes.filter(s => !semActiva(s)).length;
     const semVisibles = semanasMes.filter(s => verVacias || semActiva(s));
     const cobroNetoSem = c => descuento > 0 ? Math.round(c * (1 - descuento / 100)) : c;
@@ -19197,13 +19225,13 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
                 descuento > 0 && React.createElement("span", { style: { fontSize: 12, background: C.grn + "22", color: C.grn, padding: "1px 6px", borderRadius: 8, fontWeight: 700 } }, "-" + descuento + "%"))),
         React.createElement("div", { style: { fontSize: 12, color: C.mut, fontWeight: 700, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" } }, masDeUnPerro ? "Por perro" : (esVistaMes ? "Detalle del mes" : "Detalle de la semana")),
         masDeUnPerro && abonadoSemana > 0 && (React.createElement("div", { style: { fontSize: 12, color: C.mut, marginBottom: 8, padding: "8px 12px", background: C.cl, borderRadius: 8, fontStyle: "italic" } }, "Los pagos se distribuyen proporcional entre los perros")),
-        dogStats.map(({ dog, grps, totDesc, wChg, abDog }) => (React.createElement("div", { key: dog.id, style: Object.assign(Object.assign({}, CARD), { padding: 14 }) },
+        dogStats.map(({ dog, vis, totDesc, wChg, abDog }) => (React.createElement("div", { key: dog.id, style: Object.assign(Object.assign({}, CARD), { padding: 14 }) },
             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: totDesc > 0 ? 10 : 0 } },
                 React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
                     React.createElement("div", { style: { width: 10, height: 10, borderRadius: "50%", background: dog.color } }),
                     React.createElement("b", { style: { fontSize: 15, color: C.txt } }, dog.name)),
                 totDesc > 0 && React.createElement("b", { style: { fontSize: 14, color: wChg > 0 ? C.amb : C.grn } }, $(totDesc))),
-            totDesc === 0 ? (React.createElement("div", { style: { fontSize: 12, color: C.mut, fontStyle: "italic" } }, esVistaMes ? "Sin paseos este mes" : "Sin paseos esta semana")) : grps.length === 1 ? (React.createElement("div", { className: "pc-cob-porque", style: { fontSize: 12.5, color: C.mut, lineHeight: 1.45 } }, lineaItem(grps[0], dog.id))) : (grps.map(x => (React.createElement("div", { key: x.grp.id, style: { paddingLeft: 14, marginTop: 6, borderLeft: `2px solid ${C.bdr}` } },
+            totDesc === 0 ? (React.createElement("div", { style: { fontSize: 12, color: C.mut, fontStyle: "italic" } }, esVistaMes ? "Sin paseos este mes" : "Sin paseos esta semana")) : vis.length === 1 ? (React.createElement("div", { className: "pc-cob-porque", style: { fontSize: 12.5, color: C.mut, lineHeight: 1.45 } }, lineaItem(vis[0], dog.id))) : (vis.map(x => (React.createElement("div", { key: x.grp.id, style: { paddingLeft: 14, marginTop: 6, borderLeft: `2px solid ${C.bdr}` } },
                 React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 2 } },
                     React.createElement("span", { style: { color: C.mut, fontWeight: 600 } }, x.grp.name),
                     React.createElement("span", { style: { color: x.wCharge > 0 ? C.amb : C.grn } }, $(cobroDescItem(x)))),
@@ -19221,7 +19249,7 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, wk, adjTotal, onVolver,
             verSem && (React.createElement("div", { style: { marginTop: 10 } },
                 semVisibles.map(s => {
                     const activa = semActiva(s);
-                    const cn = cobroNetoSem(s.cobro);
+                    const cn = cobroNetoSem(s.bruto);
                     const viva = s.from <= hoyTd && hoyTd <= s.to;
                     const saldada = activa && s.wCharge === 0;
                     const futura = activa && !viva && !s.esPasada;
@@ -19833,7 +19861,7 @@ function Cobros({ avisoWa, onAvisoWa, onPantalla, svc, paseos, setPaseos, client
                 (!svc || svc.est) && chip("estadia", "🏠 Estadía"),
                 (!svc || svc.cla) && chip("clases", "🎓 Clases")),
             React.createElement("div", { style: { fontSize: 12, fontWeight: 800, color: C.mut, letterSpacing: "0.05em", textTransform: "uppercase", margin: "4px 0 8px" } }, "Te deben · " + filas.length),
-            filas.length === 0 && React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { textAlign: "center", color: C.grn, fontWeight: 800 }) }, filtroC === "todos" ? ("Nadie te debe esta " + perTxt + " ✓") : "Nada pendiente de esto ✓"),
+            filas.length === 0 && React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { textAlign: "center", color: C.grn, fontWeight: 800 }) }, filtroC === "todos" ? ("Nadie te debe " + (perTxt === "mes" ? "este " : "esta ") + perTxt + " ✓") : "Nada pendiente de esto ✓"),
             filas.map(f => {
                 const col = f.deudaVieja ? C.red : ((f.paseos + f.estadias + f.estadiasAntes) > 0 ? C.amb : "#60a5fa");
                 return (React.createElement("div", { key: f.cid, className: "pc-debe-fila", "data-cid": f.cid, "data-sel": enPC && expandido === f.cid ? "1" : undefined, onClick: () => setExpandido(f.cid), style: Object.assign(Object.assign(Object.assign(Object.assign({}, CARD), { cursor: "pointer", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: 10, padding: "10px 12px" }), (enPC && expandido === f.cid ? { border: `1.5px solid ${C.grn}`, background: C.grn + "14" } : {})), { marginBottom: 7 }) },
@@ -19972,14 +20000,14 @@ function Cobros({ avisoWa, onAvisoWa, onPantalla, svc, paseos, setPaseos, client
         pagoSheet && (() => {
             // "¿Cuánto te pagó?" (26/10/2026): un solo Cobrar con semana + deuda de antes.
             const sh = pagoSheet;
-            const ops = opcionesPago(sh.fin, sh.hist);
+            const ops = opcionesPago(sh.fin, sh.hist, modoPeriodo === "mes");
             const tope = sh.fin + sh.hist;
             const m = sh.opcion === "otro" ? Math.min(Number(sh.monto) || 0, tope) : (ops.find(o => o.id === sh.opcion) || {}).monto || 0;
             const queda = Math.max(tope - m, 0);
             return (React.createElement("div", { style: { position: "fixed", inset: 0, overflowY: "auto", background: "rgba(0,0,0,.8)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 } },
                 React.createElement("div", { id: "pc-pago-sheet", "data-guia": "cobrarTodo", style: { margin: "auto", background: C.card, borderRadius: 20, padding: 20, maxWidth: 360, width: "100%", border: `1px solid ${C.bdr}` } },
                     React.createElement("div", { style: { fontWeight: 800, fontSize: 18, color: C.txt, textAlign: "center" } }, "Cobrar a " + sh.cl.name),
-                    React.createElement("div", { style: { fontSize: 13, color: C.mut, textAlign: "center", marginTop: 4, marginBottom: 14 } }, "Te debe " + $(tope) + (sh.fin > 0 ? (" · esta " + (modoPeriodo === "mes" ? "mes " : "semana ") + $(sh.fin)) : "") + " · atrasado " + $(sh.hist)),
+                    React.createElement("div", { style: { fontSize: 13, color: C.mut, textAlign: "center", marginTop: 4, marginBottom: 14 } }, "Te debe " + $(tope) + (sh.fin > 0 ? ((modoPeriodo === "mes" ? " · este mes " : " · esta semana ") + $(sh.fin)) : "") + " · atrasado " + $(sh.hist)),
                     React.createElement(CobrarAyuda, { primeros: cobrosRegistrados({ paseos, mDogs, guarderias, adiestramiento }) < 3 }),
                     React.createElement("div", { style: { fontSize: 12, fontWeight: 800, color: C.mut, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 6 } }, "¿Cuánto te pagó?"),
                     ops.map(o => {
