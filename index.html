@@ -3601,7 +3601,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-29b";
+const APP_VER = "2026-12-29d";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -3841,13 +3841,37 @@ try {
         mandarSesion(); });
 }
 catch (e) { }
-function actividadParaContar({ onboardingDone, clients, dogs, paseos, hoy }) {
+// GRUPOS (29/12/2026, Matías: "Saber cuantos grupos tiene"): cuántos grupos de su lista tienen al menos un perro. Solo el
+// número (tope 99), sin nombres. "Mi grupo" lo crea la app sola al entrar: vacío no cuenta, si no todos tendrían 1 sin haber
+// armado nada. Un perro está en un grupo igual que en la lista de Grupos (plan vigente, no individual, no suelto) o si sale con
+// él algún día de la semana (recorridoDia). Sin perros de baja ni de clientes archivados, como cli y per. null = no se pudo contar.
+function gruposParaContar({ gg, dogs, clients }) {
+    try {
+        const act = new Set((clients || []).filter(c => c && !c.archivado && !c.baja).map(c => c.id)), con = new Set();
+        (dogs || []).forEach(d => {
+            if (!d || d.baja || !act.has(d.cid))
+                return;
+            gruposReales(d).forEach(g => {
+                if (g.hasta || esIndividual(g))
+                    return;
+                [g.gid, ...(g.schedule || []).map(dw => recDow(g, dw))].forEach(x => { if (x)
+                    con.add(String(x)); });
+            });
+        });
+        return Math.min(99, new Set((gg || []).filter(g => g && con.has(String(g.id))).map(g => String(g.id))).size);
+    }
+    catch (e) {
+        return null;
+    }
+}
+function actividadParaContar({ onboardingDone, clients, dogs, paseos, gg, hoy }) {
     const H = hoy || td(), desde = addDays(H, -6);
     const cls = (clients || []).filter(c => c && !c.archivado && !c.baja);
     const ids = new Set(cls.map(c => c.id));
     const per = (dogs || []).filter(d => d && !d.baja && ids.has(d.cid)).length;
     const h7 = (paseos || []).filter(p => p && p.status === "completado" && p.fecha >= desde && p.fecha <= H).length;
-    return { onb: !!onboardingDone, cli: rangoClientes(cls.length), per: rangoClientes(per), h7: rangoHechos7(h7) };
+    const grp = gruposParaContar({ gg, dogs, clients });
+    return Object.assign({ onb: !!onboardingDone, cli: rangoClientes(cls.length), per: rangoClientes(per), h7: rangoHechos7(h7) }, (grp == null ? {} : { grp }));
 }
 // El día del contador es el MISMO que anota la base (UTC). Antes era el de Argentina: después de las 21 h los días
 // se corrían y quien abría a la noche y a la mañana siguiente contaba un solo día.
@@ -3859,13 +3883,14 @@ catch (e) {
 } }
 async function contarApertura(fetchFn, { url, key, inst, ver, uso }) {
     const mandar = async (body) => fetchFn(url + "/rest/v1/aperturas", { method: "POST", headers: { apikey: key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(body) });
-    // 400 = a la tabla le faltan columnas: se prueba con menos (sin lo de Configuración; sin las de actividad; sin idb; solo inst y versión).
+    // 400 = a la tabla le faltan columnas: se prueba con menos (sin grp; sin lo de Configuración; sin las de actividad; sin idb; solo
+    // inst y versión). grp va solo y primero (29c): si falta esa columna no se pierde nada de lo demás.
     // Nunca deja de contar, aunque el alter table no se haya corrido.
     const intentos = [];
     if (uso) {
         let u = Object.assign({}, uso);
         intentos.push(Object.assign({ inst, ver }, u));
-        [["origen", "modo", "hechos", "conf"], ["onb", "cli", "per", "h7"], ["idb"]].forEach(gr => { if (gr.some(k => k in u)) {
+        [["grp"], ["origen", "modo", "hechos", "conf"], ["onb", "cli", "per", "h7"], ["idb"]].forEach(gr => { if (gr.some(k => k in u)) {
             u = Object.assign({}, u);
             gr.forEach(k => { delete u[k]; });
             intentos.push(Object.assign({ inst, ver }, u));
@@ -10424,7 +10449,7 @@ function ccRenglones(E, movs, mDogs, hoy) {
     const dm = f => Number(f.slice(8, 10)) + "/" + Number(f.slice(5, 7));
     const que = u => !u ? "" : u.tipo === "paseo" ? "Paseo del " + dm(u.desde) : u.tipo === "sem" ? "Semana del " + dm(u.desde) + " al " + dm(u.hasta) : u.tipo === "mes" ? "Mes de " + MESES[Number(u.desde.slice(5, 7)) - 1] : "Recargo", r = [];
     (E || []).forEach(u => { if (!(u.valor > 0.5) || (u.vence > hoy && u.desde > hoy && !(u.pagado > 0.5)))
-        return; r.push({ f: u.vence > hoy ? (u.desde > hoy ? hoy : u.desde) : u.vence, o: 0, t: u.tipo === "recargo" ? "recargo" : "cargo", txt: u.tipo === "recargo" ? "Recargo" : que(u) + (nom(u.dogId) ? " · " + nom(u.dogId) : ""), m: u.valor }); });
+        return; r.push(Object.assign(Object.assign({ f: u.vence > hoy ? u.desde : u.vence }, (u.vence > hoy && u.desde > hoy ? { sub: "por venir" } : {})), { o: 0, t: u.tipo === "recargo" ? "recargo" : "cargo", txt: u.tipo === "recargo" ? "Recargo" : que(u) + (nom(u.dogId) ? " · " + nom(u.dogId) : ""), m: u.valor })); });
     // cubre (29/12/2026, Matías: "Sí, arreglalo"): todo lo que tocó un pago o una devolución. Una sola cosa, su nombre; varias, cada una con su
     // monto (lo que da el renglón). Los paseos sueltos del mismo perro van juntos. Lo que sobra del pago quedó en la última cosa (como cajaMovs).
     const varios = new Set((E || []).map(u => u.dogId).filter(Boolean)).size > 1, perro = u => varios && u && nom(u.dogId) ? " · " + nom(u.dogId) : "", lista = x => x.length < 2 ? x.join("") : x.slice(0, -1).join(", ") + " y " + x[x.length - 1];
@@ -14913,6 +14938,10 @@ function cobroTildar(cosas, tildes, k) {
     }
     return o;
 }
+// cobroTope: cuánto entra en una respuesta de la ventana. Lo que todavía no debe (clases o estadías por venir) no dice "debe" (29/12/2026,
+// Matías: "Si arreglalo").
+function cobroTope(f) { if (f.max == null)
+    return ""; const d = (f.cs || []).reduce((t, c) => t + (c.venir ? 0 : c.debe), 0); return d > 0 ? "debe " + $(d) + (f.max - d > 0.5 ? " y vienen " + $(f.max - d) : "") : "son " + $(f.max); }
 const cobroIco = t => t === "paseos" ? "🐾" : t === "clase" ? "🎓" : t === "estadia" ? "🏠" : "";
 // cobroPlan: qué se va a anotar. monto null = lo tildado. rep = {grupo o motivo: monto} contesta la pregunta cuando no da justo.
 // {total, m, modo: "justo"|"menos"|"mas", filas (la pregunta), falta (lo que falta repartir), listo, porque, partes, queda (lo que sigue debiendo)}.
@@ -15038,7 +15067,7 @@ function cobrarPartes(est, { cid, partes, from, to }, T) {
 // cuentaOtros: los renglones de estadías, clases, propinas y otras cosas para "Ver su cuenta" (solo para mostrar).
 function cuentaOtros({ cid, mDogs, guarderias, adiestramiento, ventas, hoy }) {
     const r = [], ds = (mDogs || []).filter(d => d && d.cid === cid), nom = id => ((ds.find(d => d.id === id) || {}).name || ""), mios = new Set(ds.map(d => d.id)), dm = f => Number(f.slice(8, 10)) + "/" + Number(f.slice(5, 7));
-    const pone = (f, o, t, txt, sub, m, sinDia) => r.push(Object.assign({ f: f > hoy ? hoy : f, o, t, txt, sub: sub || "", m }, (sinDia ? { sinDia: true } : {})));
+    const pone = (f, o, t, txt, sub, m, sinDia, viene) => r.push(Object.assign({ f: f > hoy && !viene ? hoy : f, o, t, txt, sub: sub || "", m }, (sinDia ? { sinDia: true } : {})));
     // descuentos y recargos, cada uno en el día que se hizo (ajDias). Sin día guardado: queda donde iba (d / rc) y lo dice, sin inventar una fecha.
     const ajus = (x, des, d, rc, de) => ajDiasFilas(x, des).forEach(a => { const f = a.f || (a.t === "desc" ? d : rc); pone(f, 1, a.t, a.txt, de + (a.f ? "" : " · sin día guardado"), a.m, !a.f); });
     const y = n => n ? " · " + n : "";
@@ -15062,7 +15091,7 @@ function cuentaOtros({ cid, mDogs, guarderias, adiestramiento, ventas, hoy }) {
             return;
         const T = estadiaTotal(e);
         if (T > 0)
-            pone(f, 0, "cargo", "Estadía del " + dm(f) + y(nom(e.dogId)), "", T);
+            pone(f, 0, "cargo", "Estadía del " + dm(f) + y(nom(e.dogId)), f > hoy ? "por venir" : "", T, false, true);
         ajus(e, estadiaDescuento(e), f, f, de);
     });
     (adiestramiento || []).map(ensureAdiestra).filter(a => mios.has(a.dogId)).forEach(a => {
@@ -15074,7 +15103,7 @@ function cuentaOtros({ cid, mDogs, guarderias, adiestramiento, ventas, hoy }) {
         }
         let q = adiestraPagado(a) + adiestraDescuento(a), ult = null;
         fs.forEach(f => { const m = precioAdiestraEn(a, f); if (m > 0 && (f <= hoy || q > 0.5)) {
-            pone(f, 0, "cargo", "Clase del " + dm(f) + y(nom(a.dogId)), "", m);
+            pone(f, 0, "cargo", "Clase del " + dm(f) + y(nom(a.dogId)), f > hoy ? "por venir" : "", m, false, true);
             ult = f;
         } q -= m; });
         const cie = fs[fs.length - 1] || f0;
@@ -21556,7 +21585,7 @@ function CobrarVentana({ nombre, cosas, puedeAde, primeros, onCobrar, onClose })
                     return (React.createElement("div", { key: f.k, className: "pc-cv-resp", "data-k": f.k, "data-on": on ? "1" : "0", style: Object.assign(Object.assign({}, fila(on)), { padding: 0, cursor: "default", gap: 0 }) },
                         React.createElement("button", { onClick: () => elegir(f), style: { flex: 1, minWidth: 0, background: "none", border: "none", color: C.txt, textAlign: "left", padding: "10px 0 10px 12px", cursor: "pointer", fontFamily: "inherit" } },
                             React.createElement("span", { style: { display: "block", fontWeight: 800, fontSize: 14, overflowWrap: "anywhere" } }, (f.ico || cobroIco(f.tipo)) + " " + f.lbl),
-                            React.createElement("span", { style: { display: "block", fontSize: 12, color: C.mut, marginTop: 1 } }, [f.sub, f.max != null ? "debe " + $(f.max) : null].filter(Boolean).join(" · "))),
+                            React.createElement("span", { style: { display: "block", fontSize: 12, color: C.mut, marginTop: 1 } }, [f.sub, cobroTope(f)].filter(Boolean).join(" · "))),
                         on ? React.createElement("input", { className: "pc-cv-parte", "aria-label": "Cuánto va a " + f.lbl, type: "number", inputMode: "numeric", value: rep[f.k], onChange: e => { const x = e.target.value; setRep(r => (Object.assign(Object.assign({}, r), { [f.k]: x === "" ? "" : f.max != null ? Math.min(numInt(x), f.max) : numInt(x) }))); }, style: Object.assign(Object.assign({}, INP), { width: 104, flexShrink: 0, margin: "6px 8px", padding: "8px 10px", fontWeight: 800, textAlign: "right" }) }) : React.createElement("span", { "aria-hidden": "true", style: { padding: "0 14px", color: C.mut, fontSize: 18 } }, "○")));
                 }),
                 val({ k: "otra" }) > 0 && P.modo === "mas" && React.createElement("input", { id: "pc-cv-texto", value: texto, placeholder: "¿Qué fue? Ej: pagó la correa", maxLength: 60, onChange: e => setTexto(e.target.value), style: Object.assign(Object.assign({}, INP), { marginTop: 8 }) }),
@@ -32734,7 +32763,7 @@ function App() {
                     uso = usoParaContar({ usado: storage.tamano(), limite: LIMITE_ESPACIO, hechos: Array.isArray(ps) ? ps.filter(p => p && p.status === "completado").length : 0, nube: !!(nb && nb.ses), idb: PC_RESCATE.n ? ("resc:" + PC_RESCATE.n + (PC_RESCATE.motivo === "vacio" ? "v" : "")) : ESPEJO.resumen() });
                     try {
                         const dm = !!((storage.load("pc_config", {}) || {}).demo);
-                        uso = Object.assign(Object.assign({}, uso), actividadParaContar(dm ? { onboardingDone: false, clients: [], dogs: [], paseos: [], hoy: td() } : { onboardingDone: storage.load("pc_onboarding_done", false), clients: storage.load("pc_clients", []), dogs: storage.load("pc_dogs", []), paseos: Array.isArray(ps) ? ps : [], hoy: td() }));
+                        uso = Object.assign(Object.assign({}, uso), actividadParaContar(dm ? { onboardingDone: false, clients: [], dogs: [], paseos: [], hoy: td() } : { onboardingDone: storage.load("pc_onboarding_done", false), clients: storage.load("pc_clients", []), dogs: storage.load("pc_dogs", []), paseos: Array.isArray(ps) ? ps : [], gg: storage.load("pc_groups", []), hoy: td() }));
                         if (dm)
                             uso.hechos = "0";
                     }
@@ -33812,7 +33841,7 @@ function App() {
                                 React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 6, textAlign: "center" } }, (TEXT_SCALES.find(x => x[0] === normScale(cfg.textScale)) || TEXT_SCALES[0])[1])))),
                         G("privacidad", "🔒", "Privacidad", cfg.contadorOff ? "No avisa que se usa" : "Avisa de forma anónima que se usa", React.createElement(React.Fragment, null,
                             React.createElement("div", { style: { padding: "10px 0" } },
-                                TIT("Contar que se usa la app", "Una vez por día manda un número al azar de este celular, para saber cuánta gente usa PaseoCan, junto con cuánto espacio ocupa la app (en %), más o menos cuántos paseos tenés (por ejemplo, entre 100 y 999), si usás la nube, si terminaste la bienvenida y, siempre más o menos, cuántos clientes y perros tenés (por ejemplo, entre 5 y 9) y cuántos paseos completaste en la última semana (por ejemplo, entre 10 y 29). Además avisa una sola vez cuando llegás a un primer paso (primer cliente, primer perro, primer paseo, primer cobro), qué pantallas abrís, si la abrís instalada o desde el navegador, de qué link llegaste y los errores de la app. Sin nombres, mail, teléfonos, direcciones ni plata. Con No, tampoco se mandan conteos con las encuestas. Al tocar No se manda un único aviso anónimo de que se apagó (solo la versión de la app, sin el número de este celular ni ningún otro dato) y después no se manda nada más."),
+                                TIT("Contar que se usa la app", "Una vez por día manda un número al azar de este celular, para saber cuánta gente usa PaseoCan, junto con cuánto espacio ocupa la app (en %), más o menos cuántos paseos tenés (por ejemplo, entre 100 y 999), si usás la nube, si terminaste la bienvenida y, siempre más o menos, cuántos clientes y perros tenés (por ejemplo, entre 5 y 9) y cuántos paseos completaste en la última semana (por ejemplo, entre 10 y 29). También cuántos grupos con perros tenés: el número solo, sin los nombres. Además avisa una sola vez cuando llegás a un primer paso (primer cliente, primer perro, primer paseo, primer cobro), qué pantallas abrís, si la abrís instalada o desde el navegador, de qué link llegaste y los errores de la app. Sin nombres, mail, teléfonos, direcciones ni plata. Con No, tampoco se mandan conteos con las encuestas. Al tocar No se manda un único aviso anónimo de que se apagó (solo la versión de la app, sin el número de este celular ni ningún otro dato) y después no se manda nada más."),
                                 React.createElement("div", { id: "pc-cfg-contador", style: { display: "flex", gap: 6, marginTop: 8 } },
                                     React.createElement("button", { "data-k": "si", onClick: () => setCfg(c => (Object.assign(Object.assign({}, c), { contadorOff: false }))), style: SEG(!cfg.contadorOff) }, "Sí"),
                                     React.createElement("button", { "data-k": "no", onClick: () => { if (!cfg.contadorOff)
