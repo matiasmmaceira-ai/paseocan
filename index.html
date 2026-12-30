@@ -3601,7 +3601,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-30d";
+const APP_VER = "2026-12-30e";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -6201,6 +6201,10 @@ function estadiaEnPeriodo(e, from, to) { const f = fechaEstadia(e); return !!f &
 // semana sí contaba (desde BUG-145 lo que se debe de una estadía es su saldo, esté programada o realizada). Una regla para la
 // lista de Cobros, la ficha, el encabezado y Tu IA.
 function estadiaDebeAntes(e, from) { const f = fechaEstadia(e); return !!e && e.estado !== "cancelada" && !!f && f < from && estadiaSaldo(e) > 0; }
+// estadiaEnCasa (30e, 30/12/2026, Matías: "Hace todo"): el perro todavía está en la casa. Lo que falta de esa estadía se debe (sigue en
+// "Te deben" y en los totales), pero no está VENCIDO aunque haya empezado la semana anterior: no va al aviso de deuda vencida ni en rojo,
+// ni como atrasado en el recordatorio de pago y Tu IA. Una regla para todos. Pura.
+function estadiaEnCasa(e, hoy) { const H = hoy || td(); return !!e && e.estado !== "cancelada" && (e.desde || "") <= H && (e.hasta || e.desde || "") >= H; }
 // buildEstadiaPeriodo: FUENTE ÚNICA del dinero de estadías en un período [from..to].
 // Toda la plata de una estadía pertenece al período donde EMPIEZA (fechaEstadia). Así
 // cobrado, potencial y pendiente caen SIEMPRE juntos y el restante nunca da negativo aunque
@@ -8159,6 +8163,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-30e", fecha: "30/12/2026", items: [{ t: "🏠 Estadía en curso, sin apuro", d: "Si el perro sigue en tu casa, lo que falta pagar de esa estadía ya no sale como deuda vencida. Sigue sumando en Te deben, como estadía en curso." }, { t: "📅 El detalle del que paga por mes", d: "En Cobros por mes, la ficha del que paga a fin de mes decía Este mes $0 aunque el total estaba bien. Ahora muestra el monto del mes." }] },
     { ver: "2026-12-30d", fecha: "30/12/2026", items: [{ t: "✂️ Quitar una clase ya paga", d: "Si quitás una clase de un paquete que ya te pagaron, o le bajás la cantidad al editar la serie, ahora te pregunta qué hacés con la plata de más: se la devolvés o te la quedás." }] },
     { ver: "2026-12-29e", fecha: "29/12/2026", items: [{ t: "✓ Al día muestra a todos", d: "En Cobros, la lista Al día ahora suma a los que tienen estadía o clases, no solo paseos. Si tocás Estadía o Clases, ves quién está al día de eso." }] },
     { ver: "2026-12-29b", fecha: "29/12/2026", items: [{ t: "💰 Cobrar es una sola ventana", d: "Al tocar Cobrar ves todo lo que ese cliente te debe, cada cosa en su renglón: paseos, clases y estadías. Si te pagó todo, un toque. Si no te pagó algo, lo destildás y queda debiendo." }, { t: "❓ Si no te paga justo, te pregunta", d: "Si te pagó menos, decís a qué va. Si te pagó de más, decís por qué: adelanto, propina u otra cosa. Todo queda anotado." }, { t: "📒 Ver su cuenta tiene todo", d: "Ahora también muestra las estadías, las clases y las propinas." }] },
@@ -8639,9 +8644,9 @@ function avisosAgenda({ paseos, clients, mDogs, cfg, adiestramiento, congeladas,
     // 25/12/2026 (2ª simulación, Te deben igual en todos lados): el aviso sale de quienTeDebe, la misma cuenta que lo atrasado
     // de Cobros (paseos, clases, estadías y ajustes). Antes contaba solo paseos: decía $217.500 y Cobros $287.500.
     const wkT = wkRange(T);
-    const deben = quienTeDebe({ clients: clients || [], mDogs: dogsM, paseos: paseos || [], guarderias, adiestramiento, from: wkT.from, to: wkT.to, ajustes, congeladas, ajPeriodo }).filas.filter(f => f.anterior > 0.5);
+    const deben = quienTeDebe({ clients: clients || [], mDogs: dogsM, paseos: paseos || [], guarderias, adiestramiento, from: wkT.from, to: wkT.to, ajustes, congeladas, ajPeriodo }).filas.filter(f => f.vencido > 0.5);
     if (deben.length) {
-        const tot = deben.reduce((s, f) => s + f.anterior, 0);
+        const tot = deben.reduce((s, f) => s + f.vencido, 0);
         out.push({ k: "deuda", tipo: "deuda", firma: deben.map(f => f.cid || "").sort().join(","), ic: "💰", t: deben.length + (deben.length === 1 ? " cliente con deuda vencida" : " clientes con deuda vencida"), d: "Total " + $(tot) + " · tocá para cobrar", col: C.amb });
     }
     ((cfg && cfg.vacaciones) || []).filter(v => v && v.hasta >= T && v.desde <= addDays(T, 7)).forEach(v => out.push({ k: "vac" + v.id, tipo: "misvac", firma: v.desde + ":" + v.hasta, desde: v.desde, hasta: v.hasta, ic: "🌴", t: "Mis vacaciones", d: v.desde <= T ? ("hasta el " + fdm(v.hasta)) : ("del " + fdm(v.desde) + " al " + fdm(v.hasta)), col: C.amb }));
@@ -14374,7 +14379,7 @@ function destinosAjuste({ tienePaseos, pasPend, pasAplicado, paseosOwed, ests, s
 // libreDescAjuste: cuánto más se puede descontar (lo que falta cobrar menos el descuento ya cargado).
 // sumarAjuste: el total nuevo del destino; un descuento nunca pasa lo que falta cobrar. Puras.
 function libreDescAjuste(x) { return x ? Math.max(0, (Number(x.max) || 0) + Math.min(Number(x.valor) || 0, 0)) : 0; }
-function sumarAjuste(x, delta) { const v = (Number(x && x.valor) || 0) + (Number(delta) || 0); return v < 0 ? -Math.min(-v, Math.max(0, Number(x && x.max) || 0)) : v; }
+function sumarAjuste(x, delta) { const v0 = Number(x && x.valor) || 0, d = Number(delta) || 0; const v = (d > 0 && v0 < 0 ? v0 + Math.min(Number(x.sinDestino) || 0, -v0) : v0) + d; return v < 0 ? -Math.min(-v, Math.max(0, Number(x && x.max) || 0)) : v; }
 // nuevoAjustePaseos: lo que se guarda en ajPeriodo cuando escribís `pend` (lo que falta aplicar) en el
 // cuadro. Lo ya aplicado en cobros anteriores (p.ajCobrado) se conserva; descuento con tope en lo que
 // deben los paseos (no más "Paseos $-10.000"). Pura.
@@ -15191,7 +15196,23 @@ function ajusteDe({ cl, wk, paseos, mDogs, ajPeriodo, congeladas, guarderias, ad
     const apActual = ajPerDe(ajPeriodo, cl.id, wk.from, wk.to);
     const pasPend = (ajustesPendientes(ajPeriodo, cl.id, wk.from, wk.to, paseos, mDogs).find(x => x.desde === wk.from && x.hasta === wk.to) || { monto: 0 }).monto; // solo ESTE ajuste
     const r = destinosAjuste({ tienePaseos, pasPend, pasAplicado: apActual - pasPend, paseosOwed: (wBase || 0) + (conCta ? Math.max(-pasPend, 0) : 0), ests: estadiasAjusteCli(guarderias, mDogs, cl.id, wk), series: seriesAjusteCli(adiestramiento, mDogs, cl.id), mDogs });
-    return Object.assign(Object.assign({}, r), { clave, apActual, pasPend });
+    const sm = conCta && pasPend < 0 ? descSinDestino({ cl: ccTiene(cl) ? cl : ccClienteDe(mDogs, cl.id), mDogs, paseos, k: wk.from + ":" + wk.to, pend: -pasPend, congeladas }) : 0;
+    return Object.assign(Object.assign({}, r), { destinos: sm > 0.5 ? r.destinos.map(x => x.tipo === "paseos" ? Object.assign(Object.assign({}, x), { sinDestino: sm }) : x) : r.destinos, clave, apActual, pasPend });
+}
+// descSinDestino (30e, 30/12/2026): cuánto de un descuento sin usar quedó sobre algo que ya no se cobra (se cancelaron esos paseos). Un
+// recargo cargado después lo anulaba primero: decía "Se suma a lo que te debe" y sumaba $2.000 de $5.000. sumarAjuste no lo descuenta del
+// recargo. El descuento que todavía baja algo que te debe se sigue restando, como siempre. Pura.
+function descSinDestino({ cl, mDogs, paseos, k, pend, congeladas }) {
+    if (!ccTiene(cl) || !(pend > 0.5))
+        return 0;
+    const E = ccDe(cl, mDogs, paseos, undefined, congeladas), suyo = {}, todo = {};
+    let suelto = 0;
+    cl.cuenta.forEach(m => { if (m.t !== "descuento")
+        return; let s = ccN(m.m); (m.imp || []).forEach(i => { todo[i.u] = (todo[i.u] || 0) + i.m; if (m.k === k)
+        suyo[i.u] = (suyo[i.u] || 0) + i.m; s -= i.m; }); if (m.k === k)
+        suelto += s; });
+    const muerto = Object.keys(suyo).reduce((t, u) => { const e = E.find(x => x.k === u); return t + Math.max(0, Math.min(suyo[u], todo[u] - (e ? e.valor : 0))); }, 0) + Math.max(suelto, 0);
+    return Math.min(pend, muerto);
 }
 // guardarAjuste: deja el destino x con el valor TOTAL v (negativo descuento, positivo recargo). Lo que hace "Aplicar" del cuadro. Pura.
 // BUG-187: un descuento ya usado y después un recargo del mismo monto suman 0 pero queda algo por cobrar: el 0 se guarda.
@@ -15233,14 +15254,15 @@ function deudaOtrosCliente(ids, guarderias, adiestramiento, from, to) {
     const clases = buildAdiestraPeriodo(as, from, to).pendiente || 0;
     const clasesAntes = buildAdiestraPeriodo(as, "1900-01-01", diaAnterior(from)).pendiente || 0;
     const estadiasAntes = gs.map(ensureEstadia).filter(g => estadiaDebeAntes(g, from)).reduce((x, g) => x + estadiaSaldo(g), 0);
-    return { estadias, clases, clasesAntes, estadiasAntes };
+    const estadiasEnCasa = gs.map(ensureEstadia).filter(g => estadiaDebeAntes(g, from) && estadiaEnCasa(g)).reduce((x, g) => x + estadiaSaldo(g), 0); // parte de estadiasAntes
+    return { estadias, clases, clasesAntes, estadiasAntes, estadiasEnCasa };
 }
 function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from, to, ajustes, congeladas, ajPeriodo }) {
     const wk = { from, to };
     const bc = {};
     buildClientFinancials(clients, mDogs, paseos, wk, undefined, congeladas, ajPeriodo).forEach(e => { bc[e.cl.id] = e; });
     const filas = [], alDia = [], porCid = {};
-    let totalPeriodo = 0, totalAntes = 0;
+    let totalPeriodo = 0, totalAntes = 0, totalEnCasa = 0;
     (clients || []).forEach(cl => {
         const md = (mDogs || []).filter(d => d.cid === cl.id);
         if (!md.length)
@@ -15254,9 +15276,9 @@ function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from,
         const t = e ? totalTarjetaCobro(e, ajustes, ajPeriodo, wk, paseos, mDogs) : null;
         const paseosT = Math.max(t && t.total > 0 ? t.total : 0, paseosPeriodo);
         const anterior = paseosT - paseosPeriodo;
-        const { estadias, clases, clasesAntes, estadiasAntes } = deudaOtrosCliente(ids, guarderias, adiestramiento, from, to);
+        const { estadias, clases, clasesAntes, estadiasAntes, estadiasEnCasa } = deudaOtrosCliente(ids, guarderias, adiestramiento, from, to);
         const paquete = seriesConSaldo(adiestramiento, mDogs, cl.id).reduce((x, a) => x + adiestraSaldo(a), 0);
-        const anteriorT = anterior + clasesAntes + estadiasAntes;
+        const anteriorT = anterior + clasesAntes + estadiasAntes, vencido = anteriorT - estadiasEnCasa; // vencido: lo de antes sin la estadía en curso
         const total = paseosT + estadias + clases + clasesAntes + estadiasAntes, periodo = paseosPeriodo + estadias + clases;
         // 03/12/2026 (el porqué en palabras): qué semanas/meses son "de antes" y, si todo es por paseo al mismo
         // precio, "3 paseos a $12.000" (solo si la cuenta da justo lo que se muestra).
@@ -15274,12 +15296,13 @@ function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from,
                 return null;
             return _nPaseos(imp.length) + " a " + $(pr[0]);
         })();
-        const f = { cid: cl.id, nombre: cl.name, archivado: !!cl.archivado, perros: md.map(d => d.name), paseos: paseosT, paseosPeriodo, anterior: anteriorT, anteriorPaseos: anterior, antesSem, porquePeriodo, clasesAntes, estadiasAntes, deudaVieja: anteriorT > 0.5, estadias, clases, paquete, total, periodo, tienePaseos: !!e,
+        const f = { cid: cl.id, nombre: cl.name, archivado: !!cl.archivado, perros: md.map(d => d.name), paseos: paseosT, paseosPeriodo, anterior: anteriorT, anteriorPaseos: anterior, antesSem, porquePeriodo, clasesAntes, estadiasAntes, estadiasEnCasa, vencido, deudaVieja: vencido > 0.5, estadias, clases, paquete, total, periodo, tienePaseos: !!e,
             tieneEstadia: (guarderias || []).some(g => g && ids.has(g.dogId) && g.estado !== "cancelada" && estadiaEnPeriodo(ensureEstadia(g), from, to)),
             tieneClases: (adiestramiento || []).some(a => a && ids.has(a.dogId) && a.estado !== "cancelada" && adiestraFechas(a).some(x => x >= from && x <= to)) };
         porCid[cl.id] = f;
         totalPeriodo += periodo;
         totalAntes += anteriorT;
+        totalEnCasa += estadiasEnCasa;
         if (total > 0.5)
             filas.push(f);
         else if ((e || f.tieneEstadia || f.tieneClases) && !cl.archivado)
@@ -15287,7 +15310,7 @@ function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from,
     });
     filas.sort((a, b) => b.total - a.total || compararClientesAZ({ name: a.nombre }, { name: b.nombre }));
     alDia.sort((a, b) => compararClientesAZ({ name: a.nombre }, { name: b.nombre }));
-    return { filas, alDia, porCid, totalPeriodo, totalAntes };
+    return { filas, alDia, porCid, totalPeriodo, totalAntes, totalEnCasa };
 }
 // alDiaCobros (29/12/2026, Matías: "Deberían estar el resto? Estadia y clases?" → "Sí, preparalo"): la lista
 // "Al día" de Cobros según el filtro. "todos" = no debe nada (qtd.alDia). Con un filtro, quien tuvo ESO en el período y no debe nada de eso,
@@ -15307,7 +15330,7 @@ function estadoCobroClientes({ clients, mDogs, paseos, wk, ajustes, congeladas, 
     const out = {};
     (clients || []).forEach(cl => {
         const f = q.porCid[cl.id];
-        out[cl.id] = f ? { paseos: f.tienePaseos || f.paseos > 0 ? { total: f.paseos, deudaVieja: f.anteriorPaseos > 0.5, antes: Math.max(0, f.anteriorPaseos || 0) } : null, clases: f.clases + f.clasesAntes, estadias: f.estadias + f.estadiasAntes, clasesAntes: Math.max(0, f.clasesAntes || 0), estadiasAntes: Math.max(0, f.estadiasAntes || 0), desde: wk.from, paquete: f.paquete, deudaVieja: f.deudaVieja } : { paseos: null, clases: 0, estadias: 0, paquete: 0, deudaVieja: false };
+        out[cl.id] = f ? { paseos: f.tienePaseos || f.paseos > 0 ? { total: f.paseos, deudaVieja: f.anteriorPaseos > 0.5, antes: Math.max(0, f.anteriorPaseos || 0) } : null, clases: f.clases + f.clasesAntes, estadias: f.estadias + f.estadiasAntes, clasesAntes: Math.max(0, f.clasesAntes || 0), estadiasAntes: Math.max(0, (f.estadiasAntes || 0) - (f.estadiasEnCasa || 0)), desde: wk.from, paquete: f.paquete, deudaVieja: f.deudaVieja } : { paseos: null, clases: 0, estadias: 0, paquete: 0, deudaVieja: false };
     });
     return out;
 }
@@ -21152,7 +21175,7 @@ function AjusteUnico({ cl, wk, paseos, setPaseos, mDogs, ajPeriodo, setAjPeriodo
             const x = conf.x;
             const d = conf.v;
             const titulo = conf.quitar ? ("¿Quitar el ajuste de " + $(Math.abs(x.valor)) + "?") : (d < 0 ? ("¿Descontarle " + $(-d) + "?") : ("¿Sumarle un recargo de " + $(d) + "?"));
-            const sub = (cl.name || "") + " · " + nom(x) + (conf.quitar ? "" : (d < 0 ? ". Queda en No cobraste." : ". Se suma a lo que te debe."));
+            const sub = (cl.name || "") + " · " + nom(x) + (conf.quitar ? "" : (d < 0 ? ". Queda en No cobraste." : ". Se suma a lo que te debe." + (x.valor < 0 && x.sinDestino > 0.5 ? " El descuento de " + $(x.sinDestino) + " que tenía se saca: era de paseos que se cancelaron." : "")));
             return React.createElement(Confirm, { title: titulo, sub: sub, onOk: () => { guardar(x, conf.quitar ? 0 : sumarAjuste(x, d)); setConf(null); setMonto(""); }, onCancel: () => setConf(null) });
         })()));
 }
@@ -21195,7 +21218,8 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, setPaseos, wk, setClien
             // BUG-146: los mismos meses que la tarjeta (mesesDelMensual), no "el mes de hoy".
             const mpG = paseos.filter(p => p.dogId === x.dog.id && isPaseoDeGrupo(p, x.grp));
             const esSem = esRangoSemana(wk.from, wk.to);
-            return mesesDelMensual(mpG, x.grp, x.dog.id, wk.from, wk.to, esSem, esSem ? null : wkRange(td()).to).act.reduce((s0, mk) => { const mp = mpG.filter(p => moKey(p.fecha) === mk); return s0 + (mp.some(p => p.status !== "cancelado") ? precioFijo(x.grp, mk + "-01") : 0); }, 0);
+            // 30e: con cuenta corriente el Mes pide el mes entero aunque no haya llegado su semana de cobro (ccToca): el detalle decía "Este mes $0".
+            return mesesDelMensual(mpG, x.grp, x.dog.id, wk.from, wk.to, esSem, esSem || data.cuenta ? null : wkRange(td()).to).act.reduce((s0, mk) => { const mp = mpG.filter(p => moKey(p.fecha) === mk); return s0 + (mp.some(p => p.status !== "cancelado") ? precioFijo(x.grp, mk + "-01") : 0); }, 0);
         }
         // BUG-177: vista Mes = lo que vale cada semana del mes (hecho + por hacer), como lo cuenta el motor.
         if (Array.isArray(x.sem))
@@ -21434,7 +21458,7 @@ function CobrosFicha({ avisoWa, onAvisoWa, data, paseos, setPaseos, wk, setClien
                         React.createElement("span", { style: { color: difCuenta < 0 ? C.grn : C.red } }, (difCuenta > 0 ? "+" : "\u2212") + $(Math.abs(difCuenta))))),
                     tieneDeudaAnt && (React.createElement(React.Fragment, null,
                         React.createElement("div", { onClick: () => setShowHistorial(h => (Object.assign(Object.assign({}, h), { [cl.id]: !h[cl.id] }))), style: { display: "flex", justifyContent: "space-between", padding: "3px 0", fontSize: 12, cursor: "pointer" } },
-                            React.createElement("span", { style: { color: C.red } }, "Atrasado (" + (historialOrdenado || []).length + ((historialOrdenado || []).length === 1 ? " semana) " : " semanas) ") + (showHistorial[cl.id] ? "\u25B2" : "\u25BC")),
+                            React.createElement("span", { style: { color: C.red } }, "Atrasado (" + (historialOrdenado || []).length + ((historialOrdenado || []).every(h => h.esMensual) ? ((historialOrdenado || []).length === 1 ? " mes) " : " meses) ") : ((historialOrdenado || []).length === 1 ? " semana) " : " semanas) ")) + (showHistorial[cl.id] ? "\u25B2" : "\u25BC")),
                             React.createElement("span", { style: { color: C.red } }, "+" + $(totalHistorico))),
                         showHistorial[cl.id] && historialOrdenado.map(h => (React.createElement("div", { key: h.wkFrom, style: { background: "#1a0505", borderRadius: 8, padding: "6px 10px", marginTop: 4, border: `1px solid ${C.red}22` } },
                             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 2 } },
@@ -21844,7 +21868,7 @@ function Cobros({ setClients, avisoWa, onAvisoWa, onPantalla, svc, paseos, setPa
             })()),
             React.createElement("button", { onClick: () => navPeriodo(1), style: { background: "transparent", border: "none", color: C.mut, fontSize: 18, fontWeight: 800, padding: "0 8px" } }, "\u203a"))));
     const cobResumen = (React.createElement(React.Fragment, null,
-        verLista && React.createElement("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginBottom: 12 } }, [{ k: "entro", l: modoPeriodo === "mes" ? "Cobrado este mes" : "Cobrado esta semana", v: totCob + estCobradoSemana + claCobrado + ventasPer, bg: "#14532d", fg: C.grn, tx: "#bbf7d0", sub: modoPeriodo === "mes" ? "pagos recibidos este mes" : "pagos recibidos esta semana" }, { k: "resto", l: "Falta cobrar", v: totPend + estPendiente + adiPeriodo.pendiente, bg: "#451a03", fg: C.amb, tx: "#fde68a", sub: qtd.totalAntes > 0.5 ? ("+ " + $(qtd.totalAntes) + " atrasado") : queIncluye(svc) }].map(s => (React.createElement("div", { key: s.l, id: "pc-tot-" + s.k, onClick: () => s.k === "entro" && s.v !== 0 && setPanelAbierto(panelAbierto === s.k ? null : s.k), style: { background: s.bg, borderRadius: 14, padding: 14, border: `1px solid ${s.fg}${panelAbierto === s.k ? "" : "44"}`, cursor: (s.k === "entro" && s.v !== 0) ? "pointer" : "default", position: "relative" } },
+        verLista && React.createElement("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 8, marginBottom: 12 } }, [{ k: "entro", l: modoPeriodo === "mes" ? "Cobrado este mes" : "Cobrado esta semana", v: totCob + estCobradoSemana + claCobrado + ventasPer, bg: "#14532d", fg: C.grn, tx: "#bbf7d0", sub: modoPeriodo === "mes" ? "pagos recibidos este mes" : "pagos recibidos esta semana" }, { k: "resto", l: "Falta cobrar", v: totPend + estPendiente + adiPeriodo.pendiente, bg: "#451a03", fg: C.amb, tx: "#fde68a", sub: qtd.totalAntes > 0.5 ? ("+ " + $(qtd.totalAntes) + (qtd.totalEnCasa > 0.5 ? " de antes" : " atrasado")) : queIncluye(svc) }].map(s => (React.createElement("div", { key: s.l, id: "pc-tot-" + s.k, onClick: () => s.k === "entro" && s.v !== 0 && setPanelAbierto(panelAbierto === s.k ? null : s.k), style: { background: s.bg, borderRadius: 14, padding: 14, border: `1px solid ${s.fg}${panelAbierto === s.k ? "" : "44"}`, cursor: (s.k === "entro" && s.v !== 0) ? "pointer" : "default", position: "relative" } },
             React.createElement("div", { style: { fontSize: 12, color: s.tx } }, s.l),
             React.createElement("div", { style: { fontSize: 20, fontWeight: 800, color: s.fg, marginTop: 4 } }, $(s.v)),
             React.createElement("div", { style: { fontSize: 12, color: s.tx, opacity: .9, marginTop: 3, lineHeight: 1.2 } }, s.sub),
@@ -21980,7 +22004,8 @@ function Cobros({ setClients, avisoWa, onAvisoWa, onPantalla, svc, paseos, setPa
                     React.createElement("div", { style: { fontSize: 28, fontWeight: 800, color: col } }, pend > 0 ? $(pend) : "Al día \u2713"),
                     (fq.estadias + fq.estadiasAntes + fq.clases + fq.clasesAntes + fq.paquete) > 0 && React.createElement("div", { style: { marginTop: 10, textAlign: "left" } },
                         fq.estadias > 0 && lin(modoPeriodo === "mes" ? "Estadías del mes" : "Estadías de la semana", fq.estadias),
-                        fq.estadiasAntes > 0 && lin("Estadías atrasadas", fq.estadiasAntes, C.red),
+                        fq.estadiasEnCasa > 0 && lin("Estadía en curso (sigue en tu casa)", fq.estadiasEnCasa),
+                        fq.estadiasAntes - (fq.estadiasEnCasa || 0) > 0.5 && lin("Estadías atrasadas", fq.estadiasAntes - (fq.estadiasEnCasa || 0), C.red),
                         fq.clases > 0 && lin(modoPeriodo === "mes" ? "Clases del mes" : "Clases de la semana", fq.clases),
                         fq.clasesAntes > 0 && lin("Clases atrasadas", fq.clasesAntes, C.red),
                         fq.paquete > fq.clases + fq.clasesAntes + 0.5 && lin("Paquete de clases (todo lo que falta)", fq.paquete, C.blu))),
@@ -22064,8 +22089,10 @@ function Cobros({ setClients, avisoWa, onAvisoWa, onPantalla, svc, paseos, setPa
             }
             if (f.estadias > 0)
                 x.push("estadía");
-            if (f.estadiasAntes > 0)
-                x.push("estadía atrasada " + $(f.estadiasAntes));
+            if (f.estadiasEnCasa > 0)
+                x.push("estadía en curso " + $(f.estadiasEnCasa));
+            if (f.estadiasAntes - f.estadiasEnCasa > 0.5)
+                x.push("estadía atrasada " + $(f.estadiasAntes - f.estadiasEnCasa));
             if (f.clases > 0)
                 x.push(f.paseos > 0 || f.estadias > 0 ? ("clases " + $(f.clases)) : "clases");
             if (f.clasesAntes > 0)
@@ -27357,7 +27384,7 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
     (gg || []).forEach(g => { if (g)
         nomRec[g.id] = g.name || ""; });
     const ESTADO = { programado: "por hacer", completado: "hecho", cancelado: "cancelado", ausente: "ausencia" };
-    const filas = ((q && q.filas) || []).map(f => ({ cliente: f.nombre, perros: f.perros, total: Math.round(f.total || 0), esta_semana: Math.round(f.paseosPeriodo || 0), de_antes: Math.round(f.anterior || 0), estadias: Math.round(f.estadias || 0), clases: Math.round(f.clases || 0) }));
+    const filas = ((q && q.filas) || []).map(f => ({ cliente: f.nombre, perros: f.perros, total: Math.round(f.total || 0), esta_semana: Math.round(f.paseosPeriodo || 0), de_antes: Math.round((f.anterior || 0) - (f.estadiasEnCasa || 0)), estadias: Math.round((f.estadias || 0) + (f.estadiasEnCasa || 0)), clases: Math.round(f.clases || 0) }));
     const dias = [];
     for (let i = 0; i < 7; i++) {
         const f = addDays(H, i);
