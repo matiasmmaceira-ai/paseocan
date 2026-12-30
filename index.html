@@ -3601,7 +3601,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-29d";
+const APP_VER = "2026-12-29e";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -8109,6 +8109,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-29e", fecha: "29/12/2026", items: [{ t: "✓ Al día muestra a todos", d: "En Cobros, la lista Al día ahora suma a los que tienen estadía o clases, no solo paseos. Si tocás Estadía o Clases, ves quién está al día de eso." }] },
     { ver: "2026-12-29b", fecha: "29/12/2026", items: [{ t: "💰 Cobrar es una sola ventana", d: "Al tocar Cobrar ves todo lo que ese cliente te debe, cada cosa en su renglón: paseos, clases y estadías. Si te pagó todo, un toque. Si no te pagó algo, lo destildás y queda debiendo." }, { t: "❓ Si no te paga justo, te pregunta", d: "Si te pagó menos, decís a qué va. Si te pagó de más, decís por qué: adelanto, propina u otra cosa. Todo queda anotado." }, { t: "📒 Ver su cuenta tiene todo", d: "Ahora también muestra las estadías, las clases y las propinas." }] },
     { ver: "2026-12-29a", fecha: "29/12/2026", items: [{ t: "💵 Cobrado cuenta el día en que te pagan", d: "Si un cliente te paga tarde, la plata suma en la semana y el mes en que la recibiste, no en la del paseo. Vale también para señas, estadías y clases. Te deben y Falta cobrar siguen igual. Los pagos de paseos que ya tenías anotados quedan en la fecha del paseo." }, { t: "📅 \"Te los pagaron después\"", d: "En Cobros y en Stats, si una semana o un mes te lo pagaron en otro momento, un renglón te lo dice." }] },
     { ver: "2026-12-28a", fecha: "28/12/2026", items: [{ t: "📒 Ver su cuenta", d: "En Cobros, la ficha de cada cliente ahora tiene su cuenta: qué hizo, qué te pagó y qué descuentos o recargos hubo, renglón por renglón." }, { t: "📅 Cobros por mes suma lo atrasado", d: "Si un cliente te debe diciembre y enero, la vista Mes ahora muestra los dos. Antes mostraba uno solo." }] },
@@ -15222,18 +15223,29 @@ function quienTeDebe({ clients, mDogs, paseos, guarderias, adiestramiento, from,
                 return null;
             return _nPaseos(imp.length) + " a " + $(pr[0]);
         })();
-        const f = { cid: cl.id, nombre: cl.name, archivado: !!cl.archivado, perros: md.map(d => d.name), paseos: paseosT, paseosPeriodo, anterior: anteriorT, anteriorPaseos: anterior, antesSem, porquePeriodo, clasesAntes, estadiasAntes, deudaVieja: anteriorT > 0.5, estadias, clases, paquete, total, periodo, tienePaseos: !!e };
+        const f = { cid: cl.id, nombre: cl.name, archivado: !!cl.archivado, perros: md.map(d => d.name), paseos: paseosT, paseosPeriodo, anterior: anteriorT, anteriorPaseos: anterior, antesSem, porquePeriodo, clasesAntes, estadiasAntes, deudaVieja: anteriorT > 0.5, estadias, clases, paquete, total, periodo, tienePaseos: !!e,
+            tieneEstadia: (guarderias || []).some(g => g && ids.has(g.dogId) && g.estado !== "cancelada" && estadiaEnPeriodo(ensureEstadia(g), from, to)),
+            tieneClases: (adiestramiento || []).some(a => a && ids.has(a.dogId) && a.estado !== "cancelada" && adiestraFechas(a).some(x => x >= from && x <= to)) };
         porCid[cl.id] = f;
         totalPeriodo += periodo;
         totalAntes += anteriorT;
         if (total > 0.5)
             filas.push(f);
-        else if (e && !cl.archivado)
+        else if ((e || f.tieneEstadia || f.tieneClases) && !cl.archivado)
             alDia.push(f);
     });
     filas.sort((a, b) => b.total - a.total || compararClientesAZ({ name: a.nombre }, { name: b.nombre }));
     alDia.sort((a, b) => compararClientesAZ({ name: a.nombre }, { name: b.nombre }));
     return { filas, alDia, porCid, totalPeriodo, totalAntes };
+}
+// alDiaCobros (29/12/2026, Matías: "Deberían estar el resto? Estadia y clases?" → "Sí, preparalo"): la lista
+// "Al día" de Cobros según el filtro. "todos" = no debe nada (qtd.alDia). Con un filtro, quien tuvo ESO en el período y no debe nada de eso,
+// aunque deba otra cosa. Una estadía es del período donde empieza (fechaEstadia). ico = de qué tuvo algo, como en "Te deben".
+function alDiaCobros(qtd, filtro) {
+    const S = [["paseo", "🐾", f => f.tienePaseos, f => f.paseos], ["estadia", "🏠", f => f.tieneEstadia, f => f.estadias + f.estadiasAntes], ["clases", "🎓", f => f.tieneClases, f => f.clases + f.clasesAntes]], x = S.find(y => y[0] === filtro);
+    if (!x)
+        return qtd.alDia.map(f => (Object.assign(Object.assign({}, f), { ico: S.filter(y => y[2](f)).map(y => y[1]).join("") })));
+    return Object.values(qtd.porCid).filter(f => !f.archivado && x[2](f) && !(x[3](f) > 0.5)).sort((a, b) => compararClientesAZ({ name: a.nombre }, { name: b.nombre })).map(f => (Object.assign(Object.assign({}, f), { ico: x[1] })));
 }
 // estadoCobroClientes: lo mismo para TODOS los clientes de una vez (la lista de Clientes):
 // buildClientFinancials se calcula una sola vez. {cid: {paseos,clases,estadias}}.
@@ -21957,7 +21969,7 @@ function Cobros({ setClients, avisoWa, onAvisoWa, onPantalla, svc, paseos, setPa
         // paseos, estadías y clases. Mismos números que Clientes (quienTeDebe).
         const perTxt = modoPeriodo === "mes" ? "mes" : "semana";
         const pasa = f => filtroC === "paseo" ? f.paseos > 0 : filtroC === "estadia" ? (f.estadias + f.estadiasAntes) > 0 : filtroC === "clases" ? (f.clases + f.clasesAntes) > 0 : true;
-        const filas = qtd.filas.filter(pasa);
+        const filas = qtd.filas.filter(pasa), alDia = alDiaCobros(qtd, filtroC);
         const otros = Math.round((totPend + estPendiente + adiPeriodo.pendiente) - qtd.totalPeriodo);
         const det = f => {
             const x = [];
@@ -22011,15 +22023,15 @@ function Cobros({ setClients, avisoWa, onAvisoWa, onPantalla, svc, paseos, setPa
             otros >= 1 && React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { display: "flex", justifyContent: "space-between", padding: "10px 12px", color: C.mut, fontWeight: 700 }) },
                 React.createElement("span", null, "Otros (perros sin cliente)"),
                 React.createElement("span", null, $(otros))),
-            qtd.alDia.length > 0 && filtroC === "todos" && (React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { padding: "12px" }) },
+            alDia.length > 0 && (React.createElement("div", { id: "pc-al-dia", style: Object.assign(Object.assign({}, CARD), { padding: "12px" }) },
                 React.createElement("div", { onClick: () => setVerAlDia(v => !v), style: { display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" } },
                     React.createElement("div", null,
-                        React.createElement("div", { style: { color: C.grn, fontWeight: 800, fontSize: 14 } }, "✓ Al día · " + qtd.alDia.length),
-                        React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, qtd.alDia.map(f => f.nombre).join(", "))),
+                        React.createElement("div", { style: { color: C.grn, fontWeight: 800, fontSize: 14 } }, "✓ Al día · " + alDia.length),
+                        React.createElement("div", { style: { fontSize: 12, color: C.mut, marginTop: 2 } }, alDia.map(f => f.nombre).join(", "))),
                     React.createElement("span", { style: { color: C.grn } }, verAlDia ? "▲" : "▼")),
-                verAlDia && qtd.alDia.map(f => (React.createElement("div", { key: f.cid, onClick: () => setExpandido(f.cid), style: { display: "flex", justifyContent: "space-between", padding: "9px 0", borderTop: `1px solid ${C.bdr}`, marginTop: 8, cursor: "pointer" } },
-                    React.createElement("span", { style: { fontWeight: 700, color: C.txt } }, f.nombre),
-                    React.createElement("span", { style: { color: C.mut, fontSize: 13 } }, f.perros.join(", ") + "  ›")))))),
+                verAlDia && alDia.map(f => (React.createElement("div", { key: f.cid, className: "pc-aldia-fila", "data-cid": f.cid, onClick: () => setExpandido(f.cid), style: { display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderTop: `1px solid ${C.bdr}`, marginTop: 8, cursor: "pointer" } },
+                    React.createElement("span", { style: { fontWeight: 700, color: C.txt, minWidth: 0, overflowWrap: "anywhere" } }, f.nombre),
+                    React.createElement("span", { style: { color: C.mut, fontSize: 13, textAlign: "right", minWidth: 0, overflowWrap: "anywhere" } }, f.ico + " " + f.perros.join(", ") + "  ›")))))),
             cobradasEst.length > 0 && (filtroC === "todos" || filtroC === "estadia") && (React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { padding: "12px" }) },
                 React.createElement("div", { onClick: () => setVerCobradas(v => !v), style: { display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" } },
                     React.createElement("div", null,
