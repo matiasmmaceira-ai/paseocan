@@ -3601,7 +3601,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-30e";
+const APP_VER = "2026-12-30f";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -8163,6 +8163,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-30f", fecha: "30/12/2026", items: [{ t: "🤖 Tu IA hace más cosas", d: "Si conectaste tu IA, ahora le podés pedir que anote una propina, que te arme los mensajes de un cliente (informe del paseo, estado de cuenta, aviso de aumento, confirmación de estadía, acuerdo) o un aviso para todo un grupo, y que mire tu agenda hasta un mes adelante. Mandar, mandás siempre vos." }] },
     { ver: "2026-12-30e", fecha: "30/12/2026", items: [{ t: "🏠 Estadía en curso, sin apuro", d: "Si el perro sigue en tu casa, lo que falta pagar de esa estadía ya no sale como deuda vencida. Sigue sumando en Te deben, como estadía en curso." }, { t: "📅 El detalle del que paga por mes", d: "En Cobros por mes, la ficha del que paga a fin de mes decía Este mes $0 aunque el total estaba bien. Ahora muestra el monto del mes." }] },
     { ver: "2026-12-30d", fecha: "30/12/2026", items: [{ t: "✂️ Quitar una clase ya paga", d: "Si quitás una clase de un paquete que ya te pagaron, o le bajás la cantidad al editar la serie, ahora te pregunta qué hacés con la plata de más: se la devolvés o te la quedás." }] },
     { ver: "2026-12-29e", fecha: "29/12/2026", items: [{ t: "✓ Al día muestra a todos", d: "En Cobros, la lista Al día ahora suma a los que tienen estadía o clases, no solo paseos. Si tocás Estadía o Clases, ves quién está al día de eso." }] },
@@ -27036,9 +27037,9 @@ const IA_APPS = [
     { k: "grok", nom: "Grok", ic: "⚫", puede: true, probada: true, link: "https://grok.com/connectors", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Se puede agregar desde la app del celu.",
         pasos: ["Abrir Grok te lleva a Conectores. Bajá hasta el final y en Conector personalizado tocá Agrega tu propio conector personalizado (en inglés: Custom).", "Pegá la dirección y seguí la conexión.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
-    { k: "lechat", nom: "Le Chat", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
+    { k: "lechat", nom: "Vibe (Le Chat)", ic: "🟧", puede: true, probada: true, link: "https://chat.mistral.ai/connections", borrar: "En Conectores, tocá PaseoCan y elegí Eliminar.",
         req: "Gratis, de Mistral (Francia). Se agrega desde chat.mistral.ai en Chrome.",
-        pasos: ["Abrir Le Chat te lleva a Conectores (si no: menú lateral > Inteligencia o Contexto > Conectores). Tocá + Agregar conector y arriba la pestaña Conector MCP personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
+        pasos: ["Vibe es el nombre nuevo de Le Chat. El botón te lleva a Conectores (si no: menú lateral > Inteligencia o Contexto > Conectores). Tocá + Agregar conector y arriba la pestaña Conector MCP personalizado.", "Pegá la dirección. En Título poné paseocan (si te pone Supabase, cambialo). Dejá OAuth2.1 y tocá Añadir conector.", "Te lleva a paseocan.com.ar/conectar: poné tu mail de la nube y el código que te llega."] },
 ];
 // 13d (13/12/2026, Matías: "ya son dos que cambiaron la dirección"): los links, requisitos, pasos y "cómo borrarlo" de
 // cada IA también viven en la nube (tabla ia_apps_conf, la lee cualquiera). Si una IA cambia algo se corrige ahí y le
@@ -27372,7 +27373,7 @@ function IaConectar({ ocultar, sesion }) {
 // resumenParaIA: lo que la IA del usuario puede leer. Lo calcula la APP con su motor (los mismos números que la
 // pantalla: "Te deben" = quienTeDebe del encabezado, cobrado = historialCobrado de Stats) y lo sube a la tabla
 // ia_resumen SOLO si el usuario prendió "Tu IA" (y tiene la nube). Pura.
-function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl, ajustes, congeladas, ajPeriodo, articulos, routes, edgeMemory, ventas }) {
+function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiestramiento, cfg, hoy, ahoraIso, waTpl, ajustes, congeladas, ajPeriodo, articulos, routes, edgeMemory, ventas, partes }) {
     const H = hoy || td();
     const nomCli = {};
     (clients || []).forEach(c => { if (c)
@@ -27489,7 +27490,9 @@ function resumenParaIA({ q, hist, clients, mDogs, paseos, gg, guarderias, adiest
             return Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id && !d.baja).map(d => d.name), descuento: c.descuento || 0 }, (w.ok ? { wa: w.wa } : {})), (dir ? { direccion: dir } : {})), (cts.length ? { contactos: cts.map(x => x.name.trim()) } : {})), dirsIA(c)), acIA(c)), (c.baja ? { deja_el_servicio: c.baja.ultimo } : {}));
         }), 
         // 17/12/2026: los datos de cada perro (para editar_perro). Notas cortadas a 300 letras.
-        perros_datos: (mDogs || []).filter(d => d && !d.baja && nomCli[d.cid] !== undefined && !((clients || []).find(c => c && c.id === d.cid) || {}).archivado).map(d => (Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid] }, (d.breed ? { raza: d.breed } : {})), (d.fechaNacimiento ? { nacimiento: d.fechaNacimiento } : {})), (d.vet ? { veterinario: d.vet } : {})), (d.emg ? { emergencia: d.emg } : {})), (String(d.notes || "").trim() ? { notas: String(d.notes).trim().slice(0, 300) } : {})), cuid(d)), (salud(d).length ? { vacunas: salud(d) } : {})), (d.inicioManual ? { empezo: d.inicioManual } : {})), camposIA(d)))), estadias_por_venir: estVienen, estadias_fijas: fijas, tipos_vacuna: tiposSalud(cfg).map(t => t.nombre), config: Object.assign(Object.assign(Object.assign(Object.assign({}, (String((cfg && cfg.alias) || "").trim() ? { alias: String(cfg.alias).trim() } : {})), (String((cfg && cfg.ciudadMaps) || "").trim() ? { ciudad_maps: String(cfg.ciudadMaps).trim() } : {})), { ritmo_min_por_km: ajustarRitmo(cfg && cfg.minPorKm, 0), traen: traerBaseDeCfg(cfg) }), cfgIA()) }, (cpsIA.length ? { campos_perro: cpsIA.map(c => c.l) } : {})), (listaAcuerdos(cfg).length > 1 ? { acuerdos: listaAcuerdos(cfg).map(a => a.nombre) } : {})), { acuerdos_detalle: acDet(), acuerdo_preguntas: acuerdoPreguntas(), ventas_recientes: (ventas || []).map(ensureVenta).filter(v => v.fecha && v.fecha >= addDays(H, -30) && v.fecha <= H && v.items.length).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 30).map(v => ({ fecha: v.fecha, detalle: detalleVenta(v), total: totalVenta(v) })), archivados: (clients || []).filter(c => c && c.archivado).map(c => (Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id).map(d => d.name) }, (c.baja ? { dejo_el_servicio: c.baja.ultimo } : {})))), mis_vacaciones: ((cfg && cfg.vacaciones) || []).filter(v => v && v.hasta >= H).map(v => ({ desde: v.desde, hasta: v.hasta })), mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) }, perros_cobro: iaCobroPerros(clients, mDogs, H, gg), sin_confirmar: iaSinConfirmar(paseos, mDogs, clients, H), ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => (Object.assign(Object.assign({ id: g.id, nombre: g.name, hora: g.startTime || "", sale_de: g.origin || "" }, (g.sinPlaza ? { sin_plaza: true } : { plaza: g.destination || "" })), { vuelve_a: g.finish || "" }))), lugares: cfgLugares(cfg).map(l => ({ nombre: l.label || l.texto, direccion: l.texto })), 
+        perros_datos: (mDogs || []).filter(d => d && !d.baja && nomCli[d.cid] !== undefined && !((clients || []).find(c => c && c.id === d.cid) || {}).archivado).map(d => (Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ perro: d.name, cliente: nomCli[d.cid] }, (d.breed ? { raza: d.breed } : {})), (d.fechaNacimiento ? { nacimiento: d.fechaNacimiento } : {})), (d.vet ? { veterinario: d.vet } : {})), (d.emg ? { emergencia: d.emg } : {})), (String(d.notes || "").trim() ? { notas: String(d.notes).trim().slice(0, 300) } : {})), cuid(d)), (salud(d).length ? { vacunas: salud(d) } : {})), (d.inicioManual ? { empezo: d.inicioManual } : {})), camposIA(d)))), estadias_por_venir: estVienen, estadias_fijas: fijas, tipos_vacuna: tiposSalud(cfg).map(t => t.nombre), config: Object.assign(Object.assign(Object.assign(Object.assign({}, (String((cfg && cfg.alias) || "").trim() ? { alias: String(cfg.alias).trim() } : {})), (String((cfg && cfg.ciudadMaps) || "").trim() ? { ciudad_maps: String(cfg.ciudadMaps).trim() } : {})), { ritmo_min_por_km: ajustarRitmo(cfg && cfg.minPorKm, 0), traen: traerBaseDeCfg(cfg) }), cfgIA()) }, (cpsIA.length ? { campos_perro: cpsIA.map(c => c.l) } : {})), (listaAcuerdos(cfg).length > 1 ? { acuerdos: listaAcuerdos(cfg).map(a => a.nombre) } : {})), { acuerdos_detalle: acDet(), acuerdo_preguntas: acuerdoPreguntas(), ventas_recientes: (ventas || []).map(ensureVenta).filter(v => v.fecha && v.fecha >= addDays(H, -30) && v.fecha <= H && v.items.length).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 30).map(v => ({ fecha: v.fecha, detalle: detalleVenta(v), total: totalVenta(v) })), archivados: (clients || []).filter(c => c && c.archivado).map(c => (Object.assign({ nombre: c.name, perros: (mDogs || []).filter(d => d && d.cid === c.id).map(d => d.name) }, (c.baja ? { dejo_el_servicio: c.baja.ultimo } : {})))), mis_vacaciones: ((cfg && cfg.vacaciones) || []).filter(v => v && v.hasta >= H).map(v => ({ desde: v.desde, hasta: v.hasta })), mensajes_listos: { pago: iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, H, ajustes, congeladas, ajPeriodo }) }, 
+        // 30f (30/12/2026, Matías: "hacemos todos"): los otros mensajes de cada cliente ya armados y la agenda de los días 8 a 31.
+        mensajes_clientes: iaMsgsClientes({ clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, partes, routes, gg, edgeMemory, H, ajustes, congeladas, ajPeriodo }), agenda_mas_dias: iaAgendaMas({ paseos, mDogs, clients, gg, guarderias, adiestramiento, H }), perros_cobro: iaCobroPerros(clients, mDogs, H, gg), sin_confirmar: iaSinConfirmar(paseos, mDogs, clients, H), ausencias: aus, recordatorios: recs, mensajes: iaMensajes(waTpl), prefs: { sobrante: (cfg && cfg.iaSobrante) || null }, grupos: (gg || []).filter(g => g && g.id && g.name).map(g => (Object.assign(Object.assign({ id: g.id, nombre: g.name, hora: g.startTime || "", sale_de: g.origin || "" }, (g.sinPlaza ? { sin_plaza: true } : { plaza: g.destination || "" })), { vuelve_a: g.finish || "" }))), lugares: cfgLugares(cfg).map(l => ({ nombre: l.label || l.texto, direccion: l.texto })), 
         // 16a: los artículos que vende (activos), para que la IA sepa el precio de una venta.
         articulos: (articulos || []).map(ensureArticulo).filter(a => a.activo && a.nombre.trim()).slice(0, 100).map(a => ({ nombre: a.nombre.trim(), precio: a.precio })), 
         // 16e: su lista de "¿Qué trabajaron hoy?", para que la IA marque los temas de una clase.
@@ -27623,6 +27626,85 @@ function iaMsgsPago({ q, clients, mDogs, paseos, guarderias, adiestramiento, cfg
         catch (e) { }
     });
     return out;
+}
+// iaMsgsClientes (30f): los mensajes que hoy le corresponden a cada cliente en '💬 Mensajes', armados con la MISMA función
+// (mensajesDelCliente), para que Tu IA los pase con su link. Sin el de pago (va aparte), sin "Abrir el chat" y sin los tuyos
+// (esos ya van en mensajes). Con WhatsApp apagado en "Cuánto de la app usás", no va ninguno. Mandar, manda siempre él. Pura.
+function iaMsgsClientes({ clients, mDogs, paseos, guarderias, adiestramiento, cfg, waTpl, partes, routes, gg, edgeMemory, H, ajustes, congeladas, ajPeriodo }) {
+    if (!usoDe(cfg).wa)
+        return [];
+    const out = [];
+    const wk = wkRange(H);
+    let ecs = {};
+    try {
+        ecs = estadoCobroClientes({ clients, mDogs, paseos, wk, ajustes: ajustes || {}, congeladas, ajPeriodo: ajPeriodo || {}, adiestramiento, guarderias }) || {};
+    }
+    catch (e) { }
+    const vivos = (mDogs || []).filter(d => d && !d.baja);
+    (clients || []).forEach(c => {
+        if (!c || c.archivado || !vivos.some(d => d.cid === c.id))
+            return;
+        const ms = [];
+        try {
+            mensajesDelCliente(c, { mDogs: vivos, paseos, guarderias, adiestramiento, cfg, waTpl, partes: partes || {}, routes: routes || [], gg: gg || [], edgeMemory: edgeMemory || {}, ec: ecs[c.id], T: H, saludo: "{saludo}" }).forEach(x => {
+                if (x.id === "pago" || x.id === "chat" || x.propio)
+                    return;
+                let t = "";
+                try {
+                    t = String(x.texto || "").trim();
+                }
+                catch (e) { }
+                if (!t)
+                    return;
+                ms.push(Object.assign(Object.assign({ tipo: tipoWa(x.id), nombre: x.tit, detalle: x.sub || "" }, (x.sec === "hoy" ? { para_hoy: true } : {})), { texto: t.slice(0, 3000) }));
+            });
+        }
+        catch (e) { }
+        if (ms.length)
+            out.push({ cliente: c.name, mensajes: ms });
+    });
+    return out;
+}
+// iaAgendaMas (30f): la agenda de los días 8 a 31, corta: los perros de cada grupo, las estadías y las clases. Solo días con algo. Pura.
+function iaAgendaMas({ paseos, mDogs, clients, gg, guarderias, adiestramiento, H }) {
+    const perro = {};
+    (mDogs || []).forEach(d => { if (d)
+        perro[d.id] = d; });
+    const cli = {}, grupo = {};
+    (clients || []).forEach(c => { if (c)
+        cli[c.id] = c.name || ""; });
+    (gg || []).forEach(g => { if (g)
+        grupo[g.id] = g.name || ""; });
+    const D = addDays(H, 7), Z = addDays(H, 30), dias = {};
+    const en = f => dias[f] = dias[f] || { fecha: f };
+    const q = id => ({ perro: perro[id].name, cliente: cli[perro[id].cid] || "" });
+    (paseos || []).forEach(p => {
+        if (!p || !perro[p.dogId] || p.fecha < D || p.fecha > Z)
+            return;
+        const d = en(p.fecha);
+        (d.paseos = d.paseos || []).push(Object.assign(Object.assign(Object.assign({}, q(p.dogId)), { recorrido: (p.gid && grupo[p.gid]) || null }), (p.status !== "programado" ? { estado: { completado: "hecho", cancelado: "cancelado", ausente: "ausencia" }[p.status] || p.status } : {})));
+    });
+    (guarderias || []).map(ensureEstadia).forEach(e => {
+        if (!e || e.estado === "cancelada" || !perro[e.dogId] || !e.desde)
+            return;
+        const h = e.hasta || e.desde;
+        for (let f = e.desde > D ? e.desde : D; f <= h && f <= Z; f = addDays(f, 1)) {
+            const d = en(f);
+            (d.estadias = d.estadias || []).push(Object.assign(Object.assign({}, q(e.dogId)), { desde: e.desde, hasta: h }));
+        }
+    });
+    (adiestramiento || []).map(ensureAdiestra).forEach(a => {
+        if (!a || a.estado === "cancelada" || !perro[a.dogId])
+            return;
+        let fs = [];
+        try {
+            fs = adiestraFechas(a);
+        }
+        catch (e) { }
+        fs.forEach(f => { if (f < D || f > Z)
+            return; const d = en(f); (d.clases = d.clases || []).push(Object.assign(Object.assign({}, q(a.dogId)), { hora: horaClaseEn(a, f).desde || "" })); });
+    });
+    return Object.keys(dias).sort().map(f => dias[f]);
 }
 // iaCobroPerros (13/12/2026): cómo se cobra cada perro HOY (para que la IA sepa qué preguntar al cancelar).
 // 25/12/2026 (revisión de la 25a 12): los paseos ya pasados (o de hoy) que siguen "por hacer", como los cuenta "Deja el
@@ -29282,6 +29364,28 @@ function aplicarPedidoIA(est, ped, hoy) {
     // mismo formulario) con el precio de esta venta. Sin precio, va el del artículo. Solo días que ya llegaron.
     if (tipo === "venta") {
         const f = iaFecha(d.fecha) ? d.fecha : H;
+        // 30f: una propina u otra cosa que le pagó un cliente, lo mismo que elegirlo en Cobrar (ventaExtra): suma a lo cobrado y no
+        // toca lo que debe. Viaja como "venta" con extra, así una app vieja no la anota mal (dice que falta qué se vendió).
+        if (d.extra != null) {
+            const pr = d.extra === "propina", QUE = pr ? "Propina" : "Otro cobro";
+            if (!pr && d.extra !== "otra")
+                return no("Otro cobro: no entendí qué es.");
+            if (f > H)
+                return no(QUE + " del " + iaDm(f) + ": ese día todavía no llegó.");
+            const m = Math.round(Number(d.monto));
+            if (!(m > 0))
+                return no(QUE + ": falta el monto.");
+            const texto = String(d.texto || "").trim().slice(0, 60);
+            if (!pr && !texto)
+                return no("Otro cobro: falta qué fue.");
+            const cs = (est.clients || []).filter(c => c && !c.archivado && iaNorm(c.name) === iaNorm(d.cliente));
+            if (!cs.length)
+                return no(QUE + " de " + (d.cliente || "?") + ": no encontré ese cliente.");
+            if (cs.length > 1)
+                return no(QUE + " de " + d.cliente + ": hay más de un cliente con ese nombre.");
+            return { est: Object.assign(Object.assign({}, est), { ventas: [...(est.ventas || []), ventaExtra({ cid: cs[0].id, nombre: cs[0].name, tipo: pr ? "propina" : "otra", monto: m, texto, fecha: f })] }), ok: true,
+                texto: (pr ? "Propina" : texto) + " de " + cs[0].name + ": " + $(m) + " (" + iaDm(f) + "). Suma a lo que cobraste; no cambia lo que debe" };
+        }
         if (f > H)
             return no("Venta del " + iaDm(f) + ": ese día todavía no llegó.");
         const crudos = (Array.isArray(d.articulos) ? d.articulos : []).filter(x => x && String(x.nombre || "").trim()).slice(0, 20);
@@ -32668,7 +32772,7 @@ function App() {
                 if (!ses)
                     return;
                 const d = { paseos: realPs, mDogs, clients, ajustes, congeladas, ajPeriodo, guarderias, adiestramiento, ventas };
-                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl, ajustes, congeladas, ajPeriodo, articulos, routes, edgeMemory, ventas });
+                const res = resumenParaIA({ q: qHdr, hist: historialCobrado(d, td()), clients, mDogs, paseos: realPs, gg, guarderias, adiestramiento, cfg, hoy: td(), waTpl, ajustes, congeladas, ajPeriodo, articulos, routes, edgeMemory, ventas, partes });
                 if (await iaSubirResumen(fetch, ses, res, APP_VER))
                     iaUlt.current = Date.now();
                 const fm = manualFirma(svc);
@@ -32679,7 +32783,7 @@ function App() {
         }, iaEspera(iaUlt.current, Date.now()));
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc), cfg && cfg.iaSobrante, cfg && cfg.lugares, cfg && cfg.vacaciones, cfg && cfg.tiposSalud, ventas, articulos, routes, edgeMemory, cfg && cfg.parteItems, cfg && cfg.incidentes, cfg && cfg.alias, cfg && cfg.ciudadMaps, cfg && cfg.minPorKm, cfg && cfg.traerPredef, cfg && cfg.traerOtros, cfg && cfg.reglas, cfg && cfg.acuerdos, cfg && cfg.negocio, cfg && cfg.direccion, cfg && cfg.resena, cfg && cfg.servicios, cfg && cfg.uso, cfg && cfg.horizonMeses]);
+    }, [!!(cfg && cfg.ia), !!(nube && nube.ses), qHdr, realPs, clients, mDogs, guarderias, adiestramiento, gg, cfg && cfg.recordatorios, waTpl, manualFirma(svc), cfg && cfg.iaSobrante, cfg && cfg.lugares, cfg && cfg.vacaciones, cfg && cfg.tiposSalud, ventas, articulos, routes, edgeMemory, partes, cfg && cfg.parteItems, cfg && cfg.incidentes, cfg && cfg.alias, cfg && cfg.ciudadMaps, cfg && cfg.minPorKm, cfg && cfg.traerPredef, cfg && cfg.traerOtros, cfg && cfg.reglas, cfg && cfg.acuerdos, cfg && cfg.negocio, cfg && cfg.direccion, cfg && cfg.resena, cfg && cfg.servicios, cfg && cfg.uso, cfg && cfg.horizonMeses]);
     // 13a: pedidos de Tu IA. Al abrir (y al volver a la app) trae los pendientes, los aplica en orden y muestra el cartel
     // "Tu IA anotó N cosas" con Deshacer (vuelve todo lo de esa tanda, solo si no cambiaste nada después).
     const iaEstRef = useRef(null);
