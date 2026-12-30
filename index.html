@@ -3601,7 +3601,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-30a";
+const APP_VER = "2026-12-30d";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -5867,7 +5867,32 @@ function aBorrarSerieEstadias(guarderias, recurId, desdeFecha) { return (guarder
 function dropEstadiasDesde(guarderias, recurId, desdeFecha) {
     return (guarderias || []).filter(e => !(e && e.recurId === recurId && (e.desde || "") >= desdeFecha && e.estado !== "realizada"));
 }
-function reactivarEstadia(e) { const b = ensureEstadia(e || {}); return Object.assign(Object.assign({}, b), { estado: "programada" }); }
+// DEVOLUCIÓN AL REACTIVAR (30/12/2026, falla 4 del informe del 30/12; Matías: "Si"). Cancelar con "le devolví la seña"
+// deja los pagos en la estadía (o la serie de clases) y la devolución solo existe mientras está cancelada (cajaDePagos y
+// "Ver su cuenta" la restan por estar cancelada sin seña retenida). Al reactivar, la devolución desaparecía: volvía a
+// figurar "pagó $X", Cobrado subía y se le cobraba de menos. Ahora, al reactivar, la devolución queda anotada como un pago
+// negativo (tipo "devolucion", como "se lo devolví" de quitar clases), en el día que se canceló; si no está guardado
+// (cancelaciones viejas), el día del último pago, que es donde cajaDePagos ya no lo contaba. Id fijo: si dos celulares
+// reactivan la misma, la sincronización la junta en una. Con la seña retenida no se agrega nada (la plata quedó). Pura.
+function devolucionAlReactivar(x, pagado) {
+    if (!x || x.estado !== "cancelada" || x.senaRetenida || !(pagado > 0.5))
+        return null;
+    const fs = pagosDe(x).map(p => p.fecha || "").filter(Boolean).sort();
+    const fecha = x.canceladaEn || fs[fs.length - 1] || td();
+    // 30c: si ese día ya se devolvió una vez (cancelar, reactivar y cobrar dos veces el mismo día), el id no se repite: con ids repetidos
+    // la sincronización deja de juntar los pagos uno por uno.
+    const ids = new Set(pagosDe(x).map(p => p.id)), b = "dev-react-" + x.id + "-" + fecha;
+    let id = b;
+    for (let n = 2; ids.has(id); n++)
+        id = b + "-" + n;
+    return { id, fecha, monto: -pagado, tipo: "devolucion" };
+}
+function reactivarEstadia(e) {
+    const b = ensureEstadia(e || {});
+    const dev = devolucionAlReactivar(b, estadiaPagado(b));
+    const { senaRetenida, canceladaEn } = b, rest = __rest(b, ["senaRetenida", "canceladaEn"]);
+    return Object.assign(Object.assign(Object.assign({}, rest), (dev ? { pagos: [...pagosDe(b), dev] } : {})), { estado: "programada" });
+}
 // moveEstadia: cambia fechas/horarios y, si es ocurrencia RECURRENTE, recuerda la ranura
 // ORIGINAL (origDesde) para que la auto-extension no la regenere fantasma. Mismo patron que
 // paseo.moved/originalFecha. Para estadias sueltas (sin recurId) es identico a editEstadia.
@@ -7142,7 +7167,32 @@ function aplicarQuitarFaltan(a, plan, plata, hoy) {
     }
     return b;
 }
-function reactivarAdiestra(a) { const b = ensureAdiestra(a || {}); const { senaRetenida, canceladaEn } = b, rest = __rest(b, ["senaRetenida", "canceladaEn"]); return Object.assign(Object.assign({}, rest), { estado: "activa" }); }
+// QUITAR UNA SOLA CLASE (30/12/2026, falla 3 del informe del 30/12; Matías: "Si"). Con el paquete ya pago, "Quitar" bajaba el total y nadie
+// preguntaba por la plata de más. Misma cuenta y mismas dos respuestas que "Quitar las que faltan". planQuitarUna: qué queda y cuánto
+// sobra. quitarUnaClase: la saca y, si sobra, anota la respuesta ("devuelvo" | "quedo"). Sin plata de más es omitirClase. Puras.
+function planQuitarUna(a, fecha) {
+    const b = ensureAdiestra(a || {}), sin = omitirClase(b, fecha, "quitar");
+    const deMas = Math.max(0, adiestraPagado(b) - Math.max(0, adiestraTotal(sin) + adiestraRecargo(b) - adiestraDescuento(b)));
+    return { quitar: [fecha], marcar: [], quedan: adiestraFechas(sin).length, deMas, antes: adiestraTotal(b), total: adiestraTotal(sin) };
+}
+// EDITAR LA SERIE con el paquete pago (30d, 30/12/2026; Matías: "Si"): bajar la cantidad o el precio deja plata de más por otro camino.
+// clasesDeMas: lo pagado que pasa del total. planEditarSerie: lo que sobra si el cambio AGRANDA lo de más (lo que ya sobraba de antes no
+// vuelve a preguntar por cambiar una nota; cancelada, tampoco). guardarSerieClaseEn: Guardar + la respuesta ("devuelvo" | "quedo"). Puras.
+function clasesDeMas(a) { const b = ensureAdiestra(a || {}); return Math.max(0, adiestraPagado(b) - Math.max(0, adiestraTotal(b) + adiestraRecargo(b) - adiestraDescuento(b))); }
+function planEditarSerie(x, nc, T) {
+    if (!x || x.estado === "cancelada")
+        return { deMas: 0, quitar: [], marcar: [] };
+    const d = clasesDeMas(editarSerieClaseEn(x, nc, T));
+    return { deMas: d > clasesDeMas(x) + 0.5 ? d : 0, quitar: [], marcar: [] };
+}
+function guardarSerieClaseEn(x, nc, plata, T) { const pl = planEditarSerie(x, nc, T), y = editarSerieClaseEn(x, nc, T); return pl.deMas > 0 ? aplicarQuitarFaltan(y, pl, plata, T) : y; }
+function quitarUnaClase(a, fecha, plata, hoy) { return aplicarQuitarFaltan(a, planQuitarUna(a, fecha), plata, hoy); }
+function reactivarAdiestra(a) {
+    const b = ensureAdiestra(a || {});
+    const dev = devolucionAlReactivar(b, adiestraPagado(b));
+    const { senaRetenida, canceladaEn } = b, rest = __rest(b, ["senaRetenida", "canceladaEn"]);
+    return Object.assign(Object.assign(Object.assign({}, rest), (dev ? { pagos: [...pagosDe(b), dev] } : {})), { estado: "activa" });
+} // devolución al reactivar: ver devolucionAlReactivar
 // buildAdiestraPeriodo: FUENTE ÚNICA de la plata de adiestramiento en [from..to].
 //  CAJA: cobrado = pagos cuya fecha cae en el rango. Cancelada con seña DEVUELTA no
 //  cuenta (refund); con seña retenida, el pago ya está y cuenta por su fecha.
@@ -8109,6 +8159,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-30d", fecha: "30/12/2026", items: [{ t: "✂️ Quitar una clase ya paga", d: "Si quitás una clase de un paquete que ya te pagaron, o le bajás la cantidad al editar la serie, ahora te pregunta qué hacés con la plata de más: se la devolvés o te la quedás." }] },
     { ver: "2026-12-29e", fecha: "29/12/2026", items: [{ t: "✓ Al día muestra a todos", d: "En Cobros, la lista Al día ahora suma a los que tienen estadía o clases, no solo paseos. Si tocás Estadía o Clases, ves quién está al día de eso." }] },
     { ver: "2026-12-29b", fecha: "29/12/2026", items: [{ t: "💰 Cobrar es una sola ventana", d: "Al tocar Cobrar ves todo lo que ese cliente te debe, cada cosa en su renglón: paseos, clases y estadías. Si te pagó todo, un toque. Si no te pagó algo, lo destildás y queda debiendo." }, { t: "❓ Si no te paga justo, te pregunta", d: "Si te pagó menos, decís a qué va. Si te pagó de más, decís por qué: adelanto, propina u otra cosa. Todo queda anotado." }, { t: "📒 Ver su cuenta tiene todo", d: "Ahora también muestra las estadías, las clases y las propinas." }] },
     { ver: "2026-12-29a", fecha: "29/12/2026", items: [{ t: "💵 Cobrado cuenta el día en que te pagan", d: "Si un cliente te paga tarde, la plata suma en la semana y el mes en que la recibiste, no en la del paseo. Vale también para señas, estadías y clases. Te deben y Falta cobrar siguen igual. Los pagos de paseos que ya tenías anotados quedan en la fecha del paseo." }, { t: "📅 \"Te los pagaron después\"", d: "En Cobros y en Stats, si una semana o un mes te lo pagaron en otro momento, un renglón te lo dice." }] },
@@ -18423,6 +18474,7 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
     const [parteM, setParteM] = useState(null);
     const [estFin, setEstFin] = useState(null);
     const [quitarFaltan, setQuitarFaltan] = useState(null);
+    const [quitarUna, setQuitarUna] = useState(null); // {id,fecha,plata}: quitar una clase de un paquete con plata de más
     // Sugerencia nueva del día: se anota (cuál y desde cuándo) para que dure 2 días y no se repita enseguida.
     const sugNueva = !!(sugerencia && sugerencia.nuevo);
     const sugK = sugerencia && sugerencia.st && sugerencia.st.k;
@@ -18452,6 +18504,11 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
     const doDeleteClase = id => setAdiestramiento(as => borrarSerieClaseEn(as, id));
     const doMarcarDada = (id, fecha, dada) => setAdiestramiento(as => (as || []).map(x => x.id === id ? setClaseDada(x, fecha, dada) : x));
     const doMoverClase = (id, fecha, nueva, hora) => setAdiestramiento(as => (as || []).map(x => x.id === id ? moverClase(x, fecha, nueva, hora) : x));
+    // Quitar una clase: si queda plata de más, primero pregunta (cartel quitarUna); si no, la saca directo como siempre.
+    const pedirQuitarUna = (a, fecha) => { if (planQuitarUna(a, fecha).deMas > 0.5)
+        setQuitarUna({ id: a.id, fecha, plata: null });
+    else
+        doOmitirClase(a.id, fecha, "quitar"); };
     const doOmitirClase = (id, fecha, modo) => setAdiestramiento(as => (as || []).map(x => x.id === id ? omitirClase(x, fecha, modo) : x));
     const doRestaurarClase = (id, fecha) => setAdiestramiento(as => (as || []).map(x => x.id === id ? restaurarClase(x, fecha) : x));
     // doCxl: cancela un paseo. `desc` (pesos, opcional) es el descuento MANUAL que
@@ -20399,6 +20456,24 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
                 })(),
                 React.createElement("button", { onClick: () => { setClaseDel(a.id); setClaseChooser(null); }, style: { width: "100%", padding: 11, borderRadius: 10, border: "1px solid #7f1d1d", background: "transparent", color: C.red, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "Eliminar")));
         })(),
+        quitarUna && (() => {
+            const a = (adiestramiento || []).map(ensureAdiestra).find(x => x.id === quitarUna.id);
+            if (!a)
+                return null;
+            const f = quitarUna.fecha, pl = planQuitarUna(a, f), dg = dogs.find(d => d.id === a.dogId) || {}, dm = Number(f.slice(8, 10)) + "/" + Number(f.slice(5, 7));
+            const falta = pl.deMas > 0 && !quitarUna.plata;
+            const opc = (k, t) => (React.createElement("button", { key: k, className: "pc-qu-plata", "data-k": k, "aria-pressed": quitarUna.plata === k, onClick: () => setQuitarUna(q => (Object.assign(Object.assign({}, q), { plata: k }))), style: { flex: 1, padding: "10px 6px", borderRadius: 10, border: `1.5px solid ${quitarUna.plata === k ? C.grn : C.bdr}`, background: quitarUna.plata === k ? C.grn + "22" : "transparent", color: C.txt, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, t));
+            return (React.createElement(Modal, { onClose: () => setQuitarUna(null), title: "✂️ Quitar la clase del " + dm },
+                React.createElement("div", { id: "pc-qu", style: { fontSize: 14, color: C.txt, lineHeight: 1.5 } },
+                    React.createElement("div", { style: { marginBottom: 8 } }, (dg.name || "Clases") + ": " + (pl.quedan > 0 ? "quedan " + pl.quedan + (pl.quedan === 1 ? " clase" : " clases") : "no queda ninguna clase") + ". El total baja de " + $(pl.antes) + " a " + $(pl.total) + "."),
+                    pl.deMas > 0 && React.createElement("div", { id: "pc-qu-demas", style: { marginTop: 6 } },
+                        React.createElement("div", { style: { fontWeight: 700, marginBottom: 6 } }, "Ya te pagó " + $(pl.deMas) + " de más. ¿Qué hacés con esa plata?"),
+                        React.createElement("div", { style: { display: "flex", gap: 8 } },
+                            opc("devuelvo", "↩️ Se la devuelvo"),
+                            opc("quedo", "💰 Me la quedo")))),
+                React.createElement("button", { id: "pc-qu-ok", disabled: falta, onClick: () => { setAdiestramiento(as => (as || []).map(x => x && x.id === a.id ? quitarUnaClase(x, f, quitarUna.plata, T) : x)); setQuitarUna(null); }, style: Object.assign(Object.assign({}, BR("primario", false)), { width: "100%", marginTop: 14, opacity: falta ? 0.45 : 1, cursor: falta ? "default" : "pointer" }) }, "Quitar la clase"),
+                React.createElement("button", { onClick: () => setQuitarUna(null), style: Object.assign(Object.assign({}, BR("secundario", false)), { width: "100%", marginTop: 8 }) }, "Volver")));
+        })(),
         quitarFaltan && (() => {
             const a = (adiestramiento || []).map(ensureAdiestra).find(x => x.id === quitarFaltan.id);
             if (!a)
@@ -20855,7 +20930,7 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
                     React.createElement("div", { className: "pc-clase-movida", style: { fontSize: 13, color: C.mut, marginBottom: 12 } }, "Esta clase fue movida (original: " + md(base) + (a.horaDesde ? " a las " + a.horaDesde : "") + "). Ahora: " + md(claseOcc.fecha) + (hcO.desde ? " a las " + hcO.desde : "") + ". Las demás siguen igual."),
                     React.createElement("button", { onClick: () => { doRestaurarClase(a.id, claseOcc.fecha); setClaseOcc(null); }, style: Object.assign(Object.assign({}, BR("secundario", false)), { width: "100%", border: `1px solid ${C.blu}66`, marginBottom: 8 }) }, "Volver al día y horario original"),
                     React.createElement("label", { style: LBL }, "O quitar esta clase (ese día no se da)"),
-                    React.createElement("button", { onClick: () => { doOmitirClase(a.id, claseOcc.fecha, "quitar"); setClaseOcc(null); }, style: { width: "100%", padding: 11, borderRadius: 10, border: `1px solid ${C.amb}66`, background: "transparent", color: C.amb, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "Quitar (una clase menos · baja el total)"))
+                    React.createElement("button", { onClick: () => { pedirQuitarUna(a, claseOcc.fecha); setClaseOcc(null); }, style: { width: "100%", padding: 11, borderRadius: 10, border: `1px solid ${C.amb}66`, background: "transparent", color: C.amb, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "Quitar (una clase menos · baja el total)"))
                 : React.createElement(React.Fragment, null,
                     React.createElement("div", { style: { marginBottom: 16 } },
                         React.createElement("label", { style: LBL }, "Mover a otro día"),
@@ -20900,7 +20975,7 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
                     React.createElement("div", null,
                         React.createElement("label", { style: LBL }, "Omitir esta clase (ese día no se da)"),
                         React.createElement("button", { onClick: () => { doOmitirClase(a.id, claseOcc.fecha, "reprogramar"); setClaseOcc(null); }, style: { width: "100%", padding: 11, borderRadius: 10, border: `1px solid ${C.bdr}`, background: "transparent", color: C.txt, fontWeight: 700, fontSize: 13, cursor: "pointer", marginBottom: 8 } }, "Reprogramar (se corre al próximo día · mismo total)"),
-                        React.createElement("button", { onClick: () => { doOmitirClase(a.id, claseOcc.fecha, "quitar"); setClaseOcc(null); }, style: { width: "100%", padding: 11, borderRadius: 10, border: `1px solid ${C.amb}66`, background: "transparent", color: C.amb, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "Quitar (una clase menos · baja el total)")))));
+                        React.createElement("button", { onClick: () => { pedirQuitarUna(a, claseOcc.fecha); setClaseOcc(null); }, style: { width: "100%", padding: 11, borderRadius: 10, border: `1px solid ${C.amb}66`, background: "transparent", color: C.amb, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "Quitar (una clase menos · baja el total)")))));
         })()));
     return (React.createElement("div", null, enPC ? React.createElement("div", { id: "pc-dos-col", style: { display: "grid", gridTemplateColumns: "minmax(360px,460px) minmax(0,1fr)", gap: 20, alignItems: "start" } },
         React.createElement("div", { id: "pc-col-lista", style: { minWidth: 0 } }, arribaNuevo()),
@@ -29082,9 +29157,14 @@ function aplicarPedidoIA(est, ped, hoy) {
         const ok = puedeCrearClase(nc);
         if (!ok.ok)
             return no(etq + " de " + dog.name + ": " + ok.falta);
-        const y = ensureAdiestra(editarSerieClaseEn(raw, nc, H));
+        // 30d: si el cambio deja plata de más, no se guarda callado (el conector 14g no manda plata en este pedido).
+        const pe = planEditarSerie(raw, nc, H);
+        if (pe.deMas > 0 && d.plata !== "devuelvo" && d.plata !== "me_quedo")
+            return no(etq + " de " + dog.name + ": no lo cambié, porque ya te pagó y quedarían " + $(pe.deMas) + " de más. Hacelo desde la app (Agenda > la clase > ⋯ > Editar o cancelar la serie > Editar): ahí elegís si se la devolvés o te la quedás.");
+        const pq = pe.deMas > 0 ? (d.plata === "me_quedo" ? "quedo" : "devuelvo") : null;
+        const y = ensureAdiestra(guardarSerieClaseEn(raw, nc, pq, H));
         const s0 = adiestraSaldo(a), s1 = adiestraSaldo(y);
-        return { est: conAs(z => z && z.id === a.id ? editarSerieClaseEn(z, nc, H) : z), ok: true, texto: "Clases de " + dog.name + ", de ahora en más: " + hecho.join(", ") + ". Quedan " + serieTxt(y) + (s1 !== s0 ? "; le queda por pagar " + $(s1) + " (antes " + $(s0) + ")" : "") + ". Las dictadas no cambian." };
+        return { est: conAs(z => z && z.id === a.id ? guardarSerieClaseEn(z, nc, pq, H) : z), ok: true, texto: "Clases de " + dog.name + ", de ahora en más: " + hecho.join(", ") + (pq ? (pq === "quedo" ? "; te quedás " : "; le devolvés ") + $(pe.deMas) : "") + ". Quedan " + serieTxt(y) + (s1 !== s0 ? "; le queda por pagar " + $(s1) + " (antes " + $(s0) + ")" : "") + ". Las dictadas no cambian." };
     }
     if (tipo === "clases_cancelar") {
         if (d.reactivar === true) {
@@ -29497,6 +29577,16 @@ function aplicarPedidoIA(est, ped, hoy) {
             return no("Clase de " + nom + " del " + iaDm(f) + ": ya está dictada; no se cambia.");
         if (f < H)
             return no("Clase de " + nom + " del " + iaDm(f) + ": ya pasó; cambialo desde la app.");
+        // 30c: con plata de más no se quita callado. El conector 14g no manda plata en este pedido: se le dice dónde contestarlo en la app.
+        if (d.modo === "quitar") {
+            const pl = planQuitarUna(a, f);
+            if (pl.deMas > 0.5) {
+                if (d.plata !== "devuelvo" && d.plata !== "me_quedo")
+                    return no("Clase de " + nom + " del " + iaDm(f) + ": no la quité, porque ya te pagó " + $(pl.deMas) + " de más. Quitala desde la app (Agenda > la clase > ⋯ > Cambiar día u horario > Solo esta clase > Quitar): ahí elegís si se la devolvés o te la quedás.");
+                const q = d.plata === "me_quedo";
+                return { est: cambia(x => quitarUnaClase(x, f, q ? "quedo" : "devuelvo", H)), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + ": quitada (una clase menos)" + (q ? "; te quedás " + $(pl.deMas) : "; le devolvés " + $(pl.deMas)) };
+            }
+        }
         if (d.modo === "reprogramar" || d.modo === "quitar")
             return { est: cambia(x => omitirClase(x, f, d.modo)), ok: true, texto: "Clase de " + nom + " del " + iaDm(f) + (d.modo === "quitar" ? ": quitada (una clase menos)" : ": no se da; se corre al próximo día (mismas clases)") };
         if (d.modo !== "mover")
@@ -31927,6 +32017,13 @@ function App() {
         setNClase(formClaseDe(a, T, op && op.cambioDesde));
         setAddClase("editar");
     };
+    // Plata de más que dejaría Guardar en "Editar serie" (0 = no hay nada que preguntar).
+    const claseEditDeMas = (() => {
+        if (!nClase.editId || !puedeCrearClase(nClase).ok || (nClase.tipo === "recurrente" && (!(nClase.schedule || []).length || !(Number(nClase.nClases) > 0))))
+            return 0;
+        const x = (adiestramiento || []).find(z => z && z.id === nClase.editId);
+        return x ? planEditarSerie(x, nClase, T).deMas : 0;
+    })();
     const doAddClase = () => {
         if (!puedeCrearClase(nClase).ok)
             return;
@@ -31945,9 +32042,11 @@ function App() {
         if (recur && nClases < 1)
             return;
         if (nClase.editId) {
+            if (claseEditDeMas > 0 && !nClase.plata)
+                return; // primero, qué hace con la plata de más
             // El precio NO se pisa: si cambió, se agrega un tramo desde la fecha elegida y las
             // clases anteriores siguen cobrando lo que cobraban. 24/12/2026: la cuenta es editarSerieClaseEn (la de Tu IA).
-            setAdiestramiento(as => (as || []).map(x => x.id !== nClase.editId ? x : editarSerieClaseEn(x, nClase, T)));
+            setAdiestramiento(as => (as || []).map(x => x.id !== nClase.editId ? x : guardarSerieClaseEn(x, nClase, nClase.plata, T)));
         }
         else {
             setAdiestramiento(as => [...(as || []), armarClaseNueva(nClase, T)]);
@@ -34769,10 +34868,13 @@ function App() {
                         React.createElement("div", null,
                             React.createElement("label", { style: LBL }, "Notas (opcional)"),
                             React.createElement("input", { value: nClase.notas, onChange: e => setNClase(c => (Object.assign(Object.assign({}, c), { notas: e.target.value }))), style: INP }))),
+                    claseEditDeMas > 0 && React.createElement("div", { id: "pc-ce-demas", style: { marginTop: 14, background: C.cl, borderRadius: 10, padding: "10px 14px", border: `1px solid ${C.amb}66` } },
+                        React.createElement("div", { style: { fontSize: 14, fontWeight: 700, color: C.txt, marginBottom: 8, lineHeight: 1.4 } }, "Con este cambio te pagó " + $(claseEditDeMas) + " de más. ¿Qué hacés con esa plata?"),
+                        React.createElement("div", { style: { display: "flex", gap: 8 } }, [["devuelvo", "↩️ Se la devuelvo"], ["quedo", "💰 Me la quedo"]].map(([k, t]) => (React.createElement("button", { key: k, className: "pc-ce-plata", "data-k": k, "aria-pressed": nClase.plata === k, onClick: () => setNClase(c => (Object.assign(Object.assign({}, c), { plata: k }))), style: { flex: 1, padding: "10px 6px", borderRadius: 10, border: `1.5px solid ${nClase.plata === k ? C.grn : C.bdr}`, background: nClase.plata === k ? C.grn + "22" : "transparent", color: C.txt, fontWeight: 700, fontSize: 13, cursor: "pointer" } }, t))))),
                     nClase.dogId && !puedeCrearClase(nClase).ok && React.createElement("div", { id: "pc-clase-falta", style: { fontSize: 12, color: C.amb, marginTop: 12 } }, puedeCrearClase(nClase).falta),
                     React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 16 } },
                         React.createElement("button", { onClick: () => { setAddClase(null); setNClase(CLASE_INIT); }, style: Object.assign(Object.assign({}, BR("secundario", false)), { flex: 1 }) }, "Cancelar"),
-                        React.createElement("button", { onClick: doAddClase, disabled: !puedeCrearClase(nClase).ok, style: Object.assign(Object.assign({}, Btn(puedeCrearClase(nClase).ok ? C.blu : C.cl, puedeCrearClase(nClase).ok ? "#0f1118" : C.mut)), { flex: 2, cursor: puedeCrearClase(nClase).ok ? "pointer" : "not-allowed" }) }, nClase.editId ? "Guardar" : (nClase.tipo === "recurrente" ? "Crear clases" : "Crear clase"))))),
+                        React.createElement("button", { id: "pc-clase-guardar-serie", onClick: doAddClase, disabled: !puedeCrearClase(nClase).ok || (claseEditDeMas > 0 && !nClase.plata), style: Object.assign(Object.assign({}, Btn(puedeCrearClase(nClase).ok && !(claseEditDeMas > 0 && !nClase.plata) ? C.blu : C.cl, puedeCrearClase(nClase).ok && !(claseEditDeMas > 0 && !nClase.plata) ? "#0f1118" : C.mut)), { flex: 2, cursor: puedeCrearClase(nClase).ok && !(claseEditDeMas > 0 && !nClase.plata) ? "pointer" : "not-allowed" }) }, nClase.editId ? "Guardar" : (nClase.tipo === "recurrente" ? "Crear clases" : "Crear clase"))))),
                 showWarnings && (React.createElement("div", { style: { position: "fixed", inset: 0, background: "rgba(0,0,0,.95)", zIndex: 600, overflowY: "auto", padding: 16 } },
                     React.createElement("div", { style: { background: "#1a0505", borderRadius: 16, padding: 16, border: "1px solid #4a1515", maxWidth: 480, margin: "0 auto" } },
                         React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 } },
