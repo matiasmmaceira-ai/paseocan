@@ -3601,7 +3601,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-29e";
+const APP_VER = "2026-12-30a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -16128,6 +16128,10 @@ const INIT_DOGS = [];
 // Portada (18/12/2026): para qué sirve, en tres renglones. [ícono, título, línea chica] (23/12: sin fondo de color)
 const PORTADA_SIRVE = [["📅", "Quién sale hoy", "La agenda se arma sola"], ["💲", "Quién te debe", "Por semana, mes o paseo"], ["💬", "Avisos por WhatsApp", "El mensaje sale armado"]];
 const C = { bg: "#0f1a14", card: "#1a2820", cl: "#223328", bdr: "#2d4a36", grn: "#22c55e", gdk: "#16a34a", amb: "#f59e0b", red: "#ef4444", blu: "#3b82f6", txt: "#f0fdf4", mut: "#86efac", dim: "#7f9c88", wa: "#25D366" };
+// desdePrecio (30/12/2026, revisión de la 24e, falla 14): el precio de antes del primer aumento se guarda con una fecha de
+// relleno ("2020-01-01", o "2019-12-29" al correrla al inicio de su semana) para que valga en todo lo anterior. Esa fecha no
+// es real: en pantalla decía "desde 1 ene 2020" en un cliente nuevo. Es solo el texto; lo guardado no cambia. Pura.
+const desdePrecio = (f, fmt) => String(f || "") < "2021-01-01" ? "precio inicial" : "desde " + fmt(f);
 // HistorialPrecios: muestra los tramos de precio de un grupo fijo (aumentos).
 // Solo se muestra si hay más de un tramo (es decir, si hubo al menos un cambio).
 function HistorialPrecios({ grp, unidad }) {
@@ -16152,7 +16156,7 @@ function HistorialPrecios({ grp, unidad }) {
                 React.createElement("div", { style: { fontSize: 12, color: C.mut, display: "flex", alignItems: "center", gap: 4 } },
                     subio && React.createElement("span", { style: { color: C.amb } }, "\u2191"),
                     bajo && React.createElement("span", { style: { color: C.blu } }, "\u2193"),
-                    React.createElement("span", null, "desde " + fmtFecha(t.desde)))));
+                    React.createElement("span", null, desdePrecio(t.desde, fmtFecha)))));
         })));
 }
 const INP = { padding: "10px 14px", borderRadius: 10, border: `1.5px solid ${C.bdr}`, fontSize: 14, background: C.cl, color: C.txt, width: "100%", boxSizing: "border-box", outline: "none" };
@@ -23496,7 +23500,7 @@ function Clientes({ onRecordame, datosRes, onCompletarDatos, clienteEditar, onCl
                                 t.actual && React.createElement("span", { style: { fontSize: 12, color: C.grn, marginLeft: 6, fontWeight: 700 } }, "ACTUAL")),
                             React.createElement("span", { style: { color: C.mut, display: "flex", gap: 4, alignItems: "center" } },
                                 t.ant != null && React.createElement("span", { style: { color: fc } }, flecha),
-                                React.createElement("span", null, "desde " + fmt(t.desde)))));
+                                React.createElement("span", null, desdePrecio(t.desde, fmt)))));
                     }))))))));
         })(),
         editC && (React.createElement(Modal, { onClose: () => setEditC(null), title: "Editar " + editC.name },
