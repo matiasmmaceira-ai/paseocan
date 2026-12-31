@@ -2061,6 +2061,12 @@ function recorridoDe(plan, fecha) {
     return plan.gid || null;
 }
 // Paseos que siguen al plan (no tienen recorrido propio): programados o ausentes de hoy en adelante.
+// saleEseDia (31/12/2026, BUG-197, Matías: "Arriba dice 3 paseos y en la ruta 1"): un paseo que se hace o se va a hacer.
+// Ni el cancelado ni el que está con ausencia. Para CONTAR paseos y armar el camino; la plata sigue con sus reglas. Pura.
+function saleEseDia(p) { return !!p && p.status !== "cancelado" && p.status !== "ausente"; }
+// paseosDeHoyN: el "Paseos hoy" del encabezado (un perro que sale con dos grupos cuenta dos).
+function paseosDeHoyN(paseos, T) { const ids = new Set(); (paseos || []).forEach(p => { if (p && p.fecha === T && saleEseDia(p))
+    ids.add(p.dogId + "" + p.gid); }); return ids.size; }
 function sigueAlPlan(p, hoy) { return !!p && (p.status === "programado" || p.status === "ausente") && p.fecha >= hoy && !p.recSoloHoy && !p.moved; }
 // reubicarSegunPlan: los paseos que siguen al plan toman el recorrido que el plan dice para su día (lo usan
 // asignarRecorrido y Editar perro al cambiar "Sale con"). Solo cambia gid: nunca plata, estado ni fecha.
@@ -3601,7 +3607,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-30g";
+const APP_VER = "2026-12-31a";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -12006,7 +12012,7 @@ function horasPerroDia(route, dog, gg, mDogs, paseos, fecha, edgeMemory, lugares
     const paseosDelDia = paseos.filter(p => p.fecha === fecha && p.gid === gid);
     let allStops;
     if (paseosDelDia.length > 0) {
-        const dogIdsEseDia = [...new Set(paseosDelDia.map(p => p.dogId))];
+        const dogIdsEseDia = [...new Set(paseosDelDia.filter(p => p.status !== "ausente").map(p => p.dogId))]; // BUG-197: el que está con ausencia no se busca
         allStops = dogIdsEseDia
             .map(id => mDogs.find(d => d.id === id))
             .filter(Boolean);
@@ -12741,7 +12747,7 @@ function mensajesDelCliente(c, { mDogs, paseos, guarderias, adiestramiento, cfg,
         conPide("datos", pedidoDatos(c, cd, waTpl, sal));
     }
     // ── Paseos
-    const psHoy = (paseos || []).filter(p => p.fecha === T && cd.some(d => d.id === p.dogId) && p.status !== "cancelado");
+    const psHoy = (paseos || []).filter(p => p.fecha === T && cd.some(d => d.id === p.dogId) && saleEseDia(p));
     if (psHoy.some(p => p.status === "programado")) {
         const nomHoy = listaY(cd.filter(d => psHoy.some(p => p.dogId === d.id)).map(d => d.name));
         add("paseos", "llegada", "📅", "Aviso de llegada", nomHoy + " · hoy", fill("agenda", { perro: nomHoy }));
@@ -25301,7 +25307,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                         return;
                     const mPK = velMin || 15;
                     const stay = esSinPlaza(route) ? 0 : ((_b = route.stayMins) !== null && _b !== void 0 ? _b : 60);
-                    const dayStops = ps.filter(q => q.fecha === p.fecha && q.gid === p.gid && q.status !== "cancelado").map(q => mDogs.find(d => d.id === q.dogId)).filter(Boolean);
+                    const dayStops = ps.filter(q => q.fecha === p.fecha && q.gid === p.gid && saleEseDia(q)).map(q => mDogs.find(d => d.id === q.dogId)).filter(Boolean);
                     const cxlDay = ps.filter(q => q.fecha === p.fecha && q.gid === p.gid && q.status === "cancelado").map(q => q.dogId);
                     const tlDia = buildRouteTimeline(route, dayStops, cxlDay, edgeMemory, mDogs, d => locNode(d.cid), undefined, lugares);
                     const minsLeg = ((tlDia === null || tlDia === void 0 ? void 0 : tlDia.legMins) || []).reduce((s, m) => s + (m || 0), 0);
@@ -28845,7 +28851,7 @@ function aplicarPedidoIA(est, ped, hoy) {
             return no("Informe del paseo: no encontré a " + r.falta.join(", ") + ".");
         if (!r.perros.length)
             return no("Informe del paseo: no encontré ese perro.");
-        const sin = r.perros.filter(x => !(est.paseos || []).some(p => p && p.dogId === x.id && p.fecha === F && p.status !== "cancelado"));
+        const sin = r.perros.filter(x => !(est.paseos || []).some(p => p && p.dogId === x.id && p.fecha === F && saleEseDia(p)));
         if (sin.length)
             return no("Informe del paseo del " + iaDm(F) + ": " + sin.map(x => x.name).join(", ") + " no salió ese día.");
         const B = Array.isArray(est.parteBuenos) ? est.parteBuenos : PARTE_ITEMS_OBJ, I = Array.isArray(est.incidentes) ? est.incidentes : INCIDENTES_DEF;
@@ -31887,7 +31893,7 @@ function App() {
     // Cobrado del mes en curso, NETO de descuentos (fuente unica cobradoNetoPeriodo).
     // 29/12/2026: por el día en que te pagaron (cajaPaseos), igual que Cobros y Stats.
     const totCob = useMemo(() => cajaPaseos(realPs, mDogs, mesActual + "-01", mesActual + "-31", ajPeriodo).total, [realPs, mesActual, mDogs, ajPeriodo]);
-    const hoyN = useMemo(() => { const ids = new Set(); realPs.filter(p => p.fecha === T && p.status !== "cancelado").forEach(p => ids.add(p.dogId + "" + p.gid)); return ids.size; }, [realPs, T]);
+    const hoyN = useMemo(() => paseosDeHoyN(realPs, T), [realPs, T]);
     // Aporte de estadías al header mensual (mismo criterio que Stats/Cobros vía fuente única):
     // cobrado = pagos de estadías con fecha en el mes (29/12/2026). No toca el motor.
     const estCobMes = useMemo(() => { const mf = mesActual + "-01"; const mt = mesActual + "-" + new Date(parseInt(mesActual.slice(0, 4)), parseInt(mesActual.slice(5, 7)), 0).getDate(); return cajaEstadias(guarderias, mf, mt); }, [guarderias, mesActual]);
