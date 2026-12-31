@@ -3653,7 +3653,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-31h";
+const APP_VER = "2026-12-31i";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -18326,6 +18326,9 @@ function navActual({ tab, sec, showWaTpl, showCfg, sub, forms }) {
 // ✏️ Editar de la Agenda y Armar mi recorrido. t = tramo de tramosActivos (min, cuaT, esp, ok, enCua). puerta: termina en lo
 // de un perro (ahí se suma la espera). onCua / onMin guardan.
 // Alto de la banda del ejemplo (también queda fija arriba): la franja "Editando el grupo" va debajo.
+// La letra de las dos filas de botones del grupo (31i): 13, o lo que entre en un tercio de la caja. ancho = el de la pantalla ya
+// descontado el tamaño de letra; 70 es lo que se llevan los márgenes de la caja y las separaciones; "📋 Informe" ocupa 5,5 veces la letra.
+function letraFila(ancho) { const col = ((Number(ancho) || 360) - 70) / 3; return Math.max(8, Math.min(13, Math.floor((col - 7) / 5.6 * 10) / 10)); }
 function topeEdicion() { try {
     const b = DEMO.on && document.getElementById("pc-demo-banda");
     return b ? b.offsetHeight || 0 : 0;
@@ -19854,10 +19857,11 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
                                         onRutaInforme(); };
                                     const verMapa = sinTiempos ? null : modo === "ida" ? (origenR && destinoR && oa.length > 0 ? () => window.open(mapsRoute([origenR, ...oa.map(d => dirIdaR(d) || "").filter(Boolean), destinoR]), "_blank") : null)
                                         : modo === "vuelta" ? (origenR && destinoR && ra.length > 0 ? () => window.open(mapsRoute([destinoR, ...ra.map(d => dirVtaR(d) || "").filter(Boolean), finishR]), "_blank") : null) : null;
-                                    // 31/12/2026 (Matías: "los noto desparejos"): tres columnas iguales en las dos filas, todo de 40 px. auto-fit: si falta un
-                                    // botón, los que quedan se reparten el ancho; con la letra muy grande bajan de renglón en vez de cortarse.
-                                    const grilla = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(90px,1fr))", gap: 6 };
-                                    const acc = { minWidth: 0, height: 40, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "0 4px", borderRadius: 10, fontSize: 13, whiteSpace: "nowrap" };
+                                    // 31/12/2026 (Matías: "los noto desparejos"; 31i, con su captura en letra grande): SIEMPRE tres columnas iguales de 40 px, con
+                                    // cualquier tamaño de letra; si falta un botón, los que quedan se reparten el ancho. Si el texto no entra, se achica (letraFila).
+                                    const grilla = { display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0,1fr)", gap: 6 };
+                                    const letra = letraFila(((typeof window !== "undefined" && window.innerWidth) || 360) / normScale(cfg && cfg.textScale));
+                                    const acc = { minWidth: 0, height: 40, display: "flex", alignItems: "center", justifyContent: "center", gap: 4, padding: "0 2px", borderRadius: 10, fontSize: letra, whiteSpace: "nowrap" };
                                     const puedeEditar = !!gg2 && caminar && modo !== "informe";
                                     // 26/12/2026: con todo el grupo cancelado (lluvia, feriado, vos) también se les puede avisar.
                                     const aAvisar = oa.length ? oa.map(d => d.id) : (todosCxl ? [...new Set(gps.filter(p => p.cancelBy === "me" || esCxlExterna(p)).map(p => p.dogId))] : []);
@@ -19871,7 +19875,7 @@ function Agenda({ abrirRec, onAbrirRecUsado, onRecorridoAbierto, abrirSumar, onA
                                             conVistas && React.createElement("button", { className: "pc-ag-vista", "data-k": "informe", onClick: () => irA("informe"), style: BR("secundario", false, Object.assign(Object.assign({}, acc), (modo === "informe" ? { background: C.grn + "26", color: C.grn } : {}))) }, "📋 Informe"),
                                             !conVistas && botonEditar),
                                         conVistas && React.createElement("div", { className: "pc-ag-fila", style: grilla },
-                                            React.createElement("div", { id: "pc-ag-vistas", style: { gridColumn: puedeEditar ? "span 2" : "1/-1", height: 40, display: "flex", gap: 3, padding: 3, borderRadius: 12, background: C.cl, border: `1px solid ${C.bdr}` } }, segs.map(([k, l]) => React.createElement("button", { key: k, className: "pc-ag-vista", "data-k": k, onClick: () => irA(k), style: { flex: "1 1 0", minWidth: 0, padding: "0 4px", borderRadius: 9, border: "none", background: modo === k ? C.grn + "26" : "transparent", color: modo === k ? C.grn : C.mut, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" } }, l))),
+                                            React.createElement("div", { id: "pc-ag-vistas", style: { gridColumn: puedeEditar ? "span 2" : "auto", minWidth: 0, height: 40, display: "flex", gap: 3, padding: 3, borderRadius: 12, background: C.cl, border: `1px solid ${C.bdr}` } }, segs.map(([k, l]) => React.createElement("button", { key: k, className: "pc-ag-vista", "data-k": k, onClick: () => irA(k), style: { flex: "1 1 0", minWidth: 0, padding: "0 2px", borderRadius: 9, border: "none", background: modo === k ? C.grn + "26" : "transparent", color: modo === k ? C.grn : C.mut, fontSize: Math.min(12.5, letra), fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" } }, l))),
                                             botonEditar)));
                                 })(),
                                 modo === "informe" && tl && (() => {
