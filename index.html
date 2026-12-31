@@ -3607,7 +3607,7 @@ function nombreDato(k) { return NOMBRE_DATO[k] || k; }
 // HTML: la base solo deja hacer lo que permiten sus reglas (RLS). NUNCA poner acá la secret/service_role.
 const SUPA_URL = "https://zwuakvfsgesdeiioimcj.supabase.co";
 const SUPA_KEY = "sb_publishable_aIkR9AH_aUigZVcm_eNlKQ_1eMtomWx";
-const APP_VER = "2026-12-31a";
+const APP_VER = "2026-12-31b";
 // Contador anónimo (Matías: "¿vamos a saber cuánta gente la está usando?"): una vez por día que se abre
 // la app, manda un número al azar de este celular + la versión (desde el 21/11 también % de espacio, rango de
 // paseos y si usa la nube: ver usoParaContar). Sin nombre, mail ni datos de clientes o plata. La
@@ -8169,6 +8169,7 @@ function avisosDeLaApp({ servicios, svcOferta, backup, shareMsg, primeros, nube,
 // Solo lo que el paseador nota (nunca lo interno). La más nueva va PRIMERO. Una versión sin nada visible no se agrega.
 // En el celular se guarda la última vista (pc_novedades_visto, no viaja: cada aparato la ve una vez).
 const NOVEDADES = [
+    { ver: "2026-12-31b", fecha: "31/12/2026", items: [{ t: "⏱️ Cuánto te rinde cada cliente", d: "En Stats > Clientes hay una solapa nueva, Por hora: cuánto te deja cada cliente por hora de paseo, desde cuándo paga lo mismo y un botón para avisarle el aumento." }, { t: "📊 Tu mes contra el promedio", d: "En Stats > Plata, este mes se compara con lo que solías llevar cobrado a esta misma altura, no contra meses enteros." }] },
     { ver: "2026-12-30f", fecha: "30/12/2026", items: [{ t: "🤖 Tu IA hace más cosas", d: "Si conectaste tu IA, ahora le podés pedir que anote una propina, que te arme los mensajes de un cliente (informe del paseo, estado de cuenta, aviso de aumento, confirmación de estadía, acuerdo) o un aviso para todo un grupo, y que mire tu agenda hasta un mes adelante. Mandar, mandás siempre vos." }] },
     { ver: "2026-12-30e", fecha: "30/12/2026", items: [{ t: "🏠 Estadía en curso, sin apuro", d: "Si el perro sigue en tu casa, lo que falta pagar de esa estadía ya no sale como deuda vencida. Sigue sumando en Te deben, como estadía en curso." }, { t: "📅 El detalle del que paga por mes", d: "En Cobros por mes, la ficha del que paga a fin de mes decía Este mes $0 aunque el total estaba bien. Ahora muestra el monto del mes." }] },
     { ver: "2026-12-30d", fecha: "30/12/2026", items: [{ t: "✂️ Quitar una clase ya paga", d: "Si quitás una clase de un paquete que ya te pagaron, o le bajás la cantidad al editar la serie, ahora te pregunta qué hacés con la plata de más: se la devolvés o te la quedás." }] },
@@ -24129,8 +24130,17 @@ function comparaMesAnterior(d, selMo, hoy) {
     const pct = cobPrev > 0 ? Math.round((cob - cobPrev) / cobPrev * 100) : null;
     return { cob, cobPrev, pct, prev, alDia: esActual ? diaHoy : null };
 }
-// promediosPlata: sobre los meses CERRADOS (no el de hoy) con plata.
-function promediosPlata(hist) {
+// promedioAlDia (31/12/2026): cuánto llevabas cobrado, en promedio, a esta altura del mes (del 1 al día de hoy) en los
+// mismos meses cerrados del promedio. Antes "vs el promedio" comparaba medio mes contra meses enteros y daba siempre mal.
+function promedioAlDia(d, hist, hoy) {
+    const cerr = (hist || []).filter(h => !h.enCurso && h.total > 0);
+    if (!cerr.length)
+        return null;
+    const dia = Number(hoy.slice(8, 10));
+    return { dia, prom: Math.round(cerr.reduce((s, h) => s + cajaGeneral(d, h.ym + "-01", h.ym + "-" + p2(Math.min(dia, Number(finDeMes(h.ym).slice(8, 10))))).total, 0) / cerr.length) };
+}
+// promediosPlata: sobre los meses CERRADOS (no el de hoy) con plata. alDia = promedioAlDia: contra eso se compara este mes.
+function promediosPlata(hist, alDia) {
     const cerr = (hist || []).filter(h => !h.enCurso && h.total > 0);
     const n = cerr.length;
     const prom = k => n ? Math.round(cerr.reduce((s, h) => s + h[k], 0) / n) : 0;
@@ -24138,7 +24148,8 @@ function promediosPlata(hist) {
     const mejor = k => { let b = null; (hist || []).forEach(h => { if (h[k] > 0 && (!b || h[k] > b.v))
         b = { ym: h.ym, v: h[k] }; }); return b; };
     const act = (hist || []).find(h => h.enCurso) || { pas: 0, est: 0, adi: 0, ven: 0, total: 0 };
-    return { cerrados: n, prom: p, actual: act, vsProm: p.total > 0 ? Math.round((act.total - p.total) / p.total * 100) : null,
+    const ref = alDia ? alDia.prom : p.total;
+    return { cerrados: n, prom: p, actual: act, vsProm: ref > 0 ? Math.round((act.total - ref) / ref * 100) : null,
         mejor: { total: mejor("total"), pas: mejor("pas"), est: mejor("est"), adi: mejor("adi"), ven: mejor("ven") } };
 }
 // metricasPaseosPorMes: paseos hechos, mis cancelaciones y lo cobrado NETO (pa menos
@@ -24470,6 +24481,119 @@ function StatPaseoPanel({ cob, rest, realizados, cxlCli, cxlYo, cxlExt = 0, titu
                 React.createElement("div", { style: { fontSize: 12, color: C.mut } }, "Falta cobrar"),
                 React.createElement("div", { style: { fontSize: 16, fontWeight: 800, color: "#fcd34d" } }, $(Math.round(rest)))))));
 }
+// ── CUÁNTO TE RINDE CADA CLIENTE (31/12/2026, Matías: "Las 3 hacé") ──
+// jornadaMins: minutos casa a casa de la salida de ese grupo (misma cuenta que diaMasCargado).
+function jornadaMins(m) { if (!m)
+    return 0; return (m.legMinsSum != null || m.returnMinsSum != null) ? (m.legMinsSum || 0) + (m.stayMins || m.canilMin || 0) + (m.returnMinsSum || 0) : (m.minsFuera || 0); }
+// rindePorHora: solo PASEOS. Plata = lo que vale lo trabajado (el "real" del motor), no la caja: el que paga tarde no
+// queda en cero. Tiempo = la salida es del GRUPO y se reparte entre los perros que fueron. Se miran semanas enteras ya
+// cerradas (13), y para el que paga por mes, los últimos 3 meses cerrados: la plata y las horas salen de los MISMOS paseos.
+const RINDE_MIN = 4; // con menos paseos hechos no se muestra: un par de días no dicen nada
+function rindePorHora({ paseos, mDogs, clients, ajustes, congeladas, ajPeriodo }, hoy) {
+    const ini = wkRange(hoy).from, sem = [addDays(ini, -91), addDays(ini, -1)], ym = hoy.slice(0, 7), mes = [addMos(ym, -3) + "-01", finDeMes(addMos(ym, -1))];
+    const dogDe = {};
+    (mDogs || []).forEach(d => { dogDe[d.id] = d; });
+    const kSal = p => p.fecha + "|" + (p.gid || "suelto" + p.id);
+    const sal = {};
+    (paseos || []).forEach(p => { if (!p || !p.fecha || !paseoHecho(p, hoy))
+        return; const k = kSal(p), x = sal[k] = sal[k] || { n: 0, min: 0 }; x.n++; if (!x.min)
+        x.min = jornadaMins(p.metrics); });
+    const a = sem[0] < mes[0] ? sem[0] : mes[0], b = sem[1] > mes[1] ? sem[1] : mes[1];
+    const porCli = {};
+    (paseos || []).forEach(p => {
+        if (!p || !p.fecha || p.fecha < a || p.fecha > b)
+            return;
+        const d = dogDe[p.dogId];
+        if (!d)
+            return;
+        const g = (d.groups || []).find(x => isPaseoDeGrupo(p, x));
+        if (!g)
+            return;
+        const v = g.billingType === "fijo_mensual" ? mes : sem;
+        if (p.fecha < v[0] || p.fecha > v[1])
+            return;
+        (porCli[d.cid] = porCli[d.cid] || []).push(p);
+    });
+    const filas = [];
+    (clients || []).forEach(cl => {
+        if (!cl || cl.baja)
+            return;
+        const ps = porCli[cl.id] || [];
+        const ds = (mDogs || []).filter(d => d.cid === cl.id);
+        if (!ds.some(d => !d.baja))
+            return;
+        const hechos = ps.filter(p => paseoHecho(p, hoy));
+        const con = hechos.filter(p => sal[kSal(p)].min > 0);
+        if (hechos.length < RINDE_MIN || con.length * 2 < hechos.length)
+            return;
+        const mins = con.reduce((s, p) => s + sal[kSal(p)].min / sal[kSal(p)].n, 0) * hechos.length / con.length;
+        if (!(mins > 0))
+            return;
+        const aj = {};
+        Object.keys(ajPeriodo || {}).forEach(k => { const r = k.slice(k.indexOf(":") + 1).split(":"); if (k.slice(0, k.indexOf(":")) === cl.id && r.length === 2 && r[0] >= a && r[1] <= b)
+            aj[k] = ajPeriodo[k]; });
+        const plata = buildPeriodoFinanciero(ps, ds, [cl], addDays(a, -45), addDays(b, 45), ajustes, congeladas, aj, hoy).real;
+        filas.push({ cl, perros: ds.filter(d => !d.baja && hechos.some(p => p.dogId === d.id)), plata, mins, n: hechos.length, porHora: Math.round(plata / (mins / 60)) });
+    });
+    const tp = filas.reduce((s, f) => s + f.plata, 0), tm = filas.reduce((s, f) => s + f.mins, 0);
+    return { filas: filas.sort((x, y) => y.porHora - x.porHora), prom: tm > 0 ? Math.round(tp / (tm / 60)) : 0 };
+}
+// precioQuieto: desde cuándo el perro paga lo mismo. Abono: el historial de precios. Por paseo (o si cambió la forma de
+// pagar): el plan partido por fecha. exacto=false = no hay un precio anterior anotado: "al menos desde" su primer paseo.
+// prox = aumento ya cargado para más adelante.
+function precioQuieto(dog, paseos, T) {
+    const gs = gruposReales(dog).map(ensureGrupo);
+    const abono = g => g.billingType === "fijo_semanal" || g.billingType === "fijo_mensual";
+    const val = (g, f) => abono(g) ? precioFijo(g, f) : Number(g.unitPrice) || 0;
+    let g = gs.find(x => enVigenciaGrupo(x, T) && val(x, T) > 0);
+    if (!g)
+        return null;
+    const monto = val(g, T), tipo = g.billingType, unidad = tipo === "fijo_mensual" ? "mes" : abono(g) ? "semana" : "paseo";
+    const fut = [].concat(...gs.map(x => x.gid !== g.gid ? [] : (abono(x) && x.billingType === tipo ? (x.historialPrecios || []) : []).concat(x.desde && x.billingType === tipo ? [{ desde: x.desde, monto: val(x, x.desde) }] : [])))
+        .filter(t => t.desde > T && t.monto > monto).map(t => t.desde).sort();
+    const base = { id: dog.id, nombre: dog.name, monto, unidad, prox: fut[0] || null };
+    for (let i = 0; i < 50; i++) {
+        const hs = abono(g) ? [...(g.historialPrecios || [])].filter(t => t.desde <= T && !(g.hasta && t.desde > g.hasta)).sort((x, y) => y.desde.localeCompare(x.desde)) : [];
+        const k = hs.findIndex(t => t.monto !== monto);
+        if (k > 0)
+            return Object.assign(Object.assign({}, base), { desde: hs[k - 1].desde, exacto: true });
+        const ant = g.desde ? gs.filter(x => x !== g && x.gid === g.gid && x.hasta && x.hasta < g.desde).sort((x, y) => y.hasta.localeCompare(x.hasta))[0] : null;
+        if (!ant) {
+            const f = (paseos || []).filter(p => p && p.dogId === dog.id && isPaseoDeGrupo(p, g) && paseoHecho(p, T)).map(p => p.fecha).sort()[0] || null;
+            return f ? Object.assign(Object.assign({}, base), { desde: f, exacto: false }) : null;
+        }
+        if (ant.billingType !== tipo || val(ant, ant.hasta) !== monto)
+            return Object.assign(Object.assign({}, base), { desde: g.desde, exacto: true });
+        g = ant;
+    }
+    return null;
+}
+// Los perros de un cliente que pagan igual desde la misma fecha van en un solo renglón ("Lara y Cody").
+function preciosQuietosCliente(cd, paseos, T) {
+    const o = [];
+    (cd || []).filter(d => d && !d.baja).forEach(d => {
+        const q = precioQuieto(d, paseos, T);
+        if (!q)
+            return;
+        const y = o.find(x => x.monto === q.monto && x.unidad === q.unidad && x.desde === q.desde && x.exacto === q.exacto && x.prox === q.prox);
+        if (y)
+            y.nombres.push(q.nombre);
+        else
+            o.push(Object.assign(Object.assign({}, q), { nombres: [q.nombre] }));
+    });
+    return o;
+}
+const QUIETO_DIAS = 90; // desde acá se ofrece avisar un aumento
+function haceTxt(desde, T) {
+    const d = Math.round((Date.parse(T) - Date.parse(desde)) / 86400000);
+    if (d < 60)
+        return d + (d === 1 ? " día" : " días");
+    let m = (Number(T.slice(0, 4)) - Number(desde.slice(0, 4))) * 12 + Number(T.slice(5, 7)) - Number(desde.slice(5, 7));
+    if (T.slice(8, 10) < desde.slice(8, 10))
+        m--;
+    return m < 12 ? m + (m === 1 ? " mes" : " meses") : Math.floor(m / 12) + (m < 24 ? " año" : " años");
+}
+function convieneAvisar(qs, T) { return (qs || []).some(q => !q.prox && (Date.parse(T) - Date.parse(q.desde)) / 86400000 >= QUIETO_DIAS); }
 // diaMasCargado (28/10/2026): por día de la semana, en el mes `ym`, el PROMEDIO de un día
 // trabajado: perros paseados (1 decimal) y horas fuera (jornada casa a casa; si ese día salieron
 // dos grupos, se suman). `dias` = cuántos de ese día hubo con paseos hechos.
@@ -24485,7 +24609,7 @@ function diaMasCargado(paseos, ym, hoy) {
             return;
         x.vistos[k] = true;
         const m = p.metrics;
-        const j = (m.legMinsSum != null || m.returnMinsSum != null) ? (m.legMinsSum || 0) + (m.stayMins || m.canilMin || 0) + (m.returnMinsSum || 0) : (m.minsFuera || 0);
+        const j = jornadaMins(m);
         x.mins[p.fecha] = (x.mins[p.fecha] || 0) + j;
     });
     return r.map(x => {
@@ -24547,6 +24671,9 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
     const tenTab = LINEA_INDEPENDIENTE ? tenTabSolo : lineaTab, setTenTab = LINEA_INDEPENDIENTE ? setTenTabSolo : setLineaTab;
     const [cliTab, setCliTab] = useState("tot");
     const [cliVista, setCliVista] = useState("cli");
+    const [aumMsg, setAumMsg] = useState(null);
+    const verRinde = svcVe(svc, "rut"); // sin rutas no hay tiempos propios: no se inventa un $/hora
+    const rinde = useMemo(() => verRinde && cliVista === "hora" ? rindePorHora({ paseos, mDogs, clients, ajustes, congeladas, ajPeriodo }, T) : { filas: [], prom: 0 }, [verRinde, cliVista, paseos, mDogs, clients, ajustes, congeladas, ajPeriodo, T]);
     const [verTodosCli, setVerTodosCli] = useState(false);
     const [verTodosPerros, setVerTodosPerros] = useState(false);
     const [rutDay, setRutDay] = useState(T);
@@ -24714,7 +24841,7 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                                 React.createElement("div", { style: { fontWeight: 800, fontSize: 14, color: isCurr ? C.grn : C.txt } }, $(ing)),
                                 React.createElement("span", { style: { color: C.mut } }, ">")));
                         })))))))),
-        secV === "clientes" && (React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 12, background: C.cl, borderRadius: 12, padding: 3 } }, [["cli", "👤 Clientes"], ["perros", "🐶 Perros"]].map(([v, l]) => (React.createElement("button", { key: v, className: "pc-st-cliv", onClick: () => setCliVista(v), style: { flex: 1, padding: "9px 2px", borderRadius: 9, border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer", background: cliVista === v ? C.grn : "transparent", color: cliVista === v ? "#0f1a14" : C.mut } }, l))))),
+        secV === "clientes" && (React.createElement("div", { style: { display: "flex", gap: 6, marginBottom: 12, background: C.cl, borderRadius: 12, padding: 3 } }, [["cli", "👤 Clientes"], ["perros", "🐶 Perros"]].concat(verRinde ? [["hora", "⏱️ Por hora"]] : []).map(([v, l]) => (React.createElement("button", { key: v, className: "pc-st-cliv", onClick: () => setCliVista(v), style: { flex: 1, padding: "9px 2px", borderRadius: 9, border: "none", fontWeight: 700, fontSize: 13, cursor: "pointer", background: cliVista === v ? C.grn : "transparent", color: cliVista === v ? "#0f1a14" : C.mut } }, l))))),
         secV === "clientes" && cliVista === "cli" && (() => {
             const cliEnr = clStats.map(cs => {
                 const dogIds = new Set(cs.cd.map(d => d.id));
@@ -24808,6 +24935,39 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                     React.createElement("button", { onClick: () => setVerTodosCli(v => !v), style: { width: "100%", padding: "10px 0", borderRadius: 10, border: `1px solid ${C.bdr}`, background: "transparent", color: C.mut, fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: verTodosCli ? 10 : 14 } }, (verTodosCli ? "▲ Ocultar el resto (" : "▼ Ver todos (") + (lista.length - 3) + ")"),
                     verTodosCli && React.createElement("div", null, lista.slice(3).map((cs, i) => FilaRica(cs, i + 3)))))));
         })(),
+        secV === "clientes" && cliVista === "hora" && verRinde && (() => {
+            const max = Math.max(1, ...rinde.filas.map(f => f.porHora));
+            const abrirAum = f => { const m = mensajesDelCliente(f.cl, { mDogs: mDogs.filter(d => !d.baja), paseos, guarderias: [], adiestramiento: [], cfg, waTpl, partes: {}, routes: [], gg: [], edgeMemory: {}, ec: null, T }).filter(x => /^aum:/.test(x.id)).sort((x, y) => (x.sec === "general" ? 0 : 1) - (y.sec === "general" ? 0 : 1))[0]; if (m)
+                setAumMsg({ msg: m, phone: f.cl.phone }); };
+            return (React.createElement("div", { id: "pc-st-hora" },
+                rinde.filas.length === 0 ? React.createElement("div", { style: Object.assign(Object.assign({}, CARD), { fontSize: 13, color: C.mut, textAlign: "center", padding: "20px 12px", lineHeight: 1.5 }) }, "Todavía no hay suficientes paseos hechos con su recorrido. Se llena solo a medida que marcás tus paseos.") : React.createElement(React.Fragment, null,
+                    React.createElement("div", { style: { background: "#14532d", borderRadius: 16, padding: 16, marginBottom: 12, border: "1px solid #166534" } },
+                        React.createElement("div", { style: { fontSize: 13, color: C.grn, opacity: .85 } }, "Por hora de paseo te quedan, en promedio"),
+                        React.createElement("div", { id: "pc-st-hora-prom", style: { fontSize: 30, fontWeight: 800, color: C.txt, lineHeight: 1.15 } }, $(rinde.prom)),
+                        React.createElement("div", { style: { fontSize: 12, color: C.grn, opacity: .8, lineHeight: 1.4 } }, "Últimos 3 meses, sin contar la semana en curso. Cada salida se reparte entre los perros que fueron, con los tiempos de tus rutas.")),
+                    rinde.filas.map(f => {
+                        const qs = preciosQuietosCliente(f.perros, paseos, T);
+                        const bajo = f.porHora < rinde.prom;
+                        const col = bajo ? C.amb : C.grn;
+                        const dc = Number(f.cl.descuento) || 0;
+                        return (React.createElement("div", { key: f.cl.id, className: "pc-st-hora-cli", "data-cid": f.cl.id, style: Object.assign(Object.assign({}, CARD), { marginBottom: 10 }) },
+                            React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 } },
+                                React.createElement("div", { style: { minWidth: 0 } },
+                                    React.createElement("div", { style: { fontWeight: 800, fontSize: 15, color: C.txt } }, f.cl.name),
+                                    React.createElement("div", { style: { fontSize: 12, color: C.mut } }, listaY(f.perros.map(d => d.name)) + " · " + f.n + " paseos")),
+                                React.createElement("div", { style: { textAlign: "right", flexShrink: 0 } },
+                                    React.createElement("div", { className: "pc-st-hora-n", style: { fontWeight: 800, fontSize: 16, color: col } }, $(f.porHora)),
+                                    React.createElement("div", { style: { fontSize: 12, color: C.mut } }, "por hora"))),
+                            React.createElement("div", { style: { height: 8, borderRadius: 4, background: C.cl, overflow: "hidden", margin: "8px 0" } },
+                                React.createElement("div", { style: { height: 8, borderRadius: 4, width: Math.max(2, Math.round(f.porHora / max * 100)) + "%", background: col } })),
+                            qs.length === 0 && React.createElement("div", { className: "pc-st-sinplan", style: { fontSize: 13, color: C.mut } }, "Hoy no tiene paseos fijos"),
+                            qs.map((q, i) => (React.createElement("div", { key: i, className: "pc-st-quieto", style: { fontSize: 13, color: C.txt, lineHeight: 1.45 } },
+                                (qs.length > 1 ? listaY(q.nombres) + ": " : "") + $(dc > 0 ? Math.round(q.monto * (1 - dc / 100)) : q.monto) + " por " + q.unidad + (q.nombres.length > 1 ? " cada uno" : ""),
+                                React.createElement("span", { style: { color: C.mut } }, q.prox ? " · aumenta el " + fechaCorta(q.prox) : " · igual hace " + (q.exacto ? "" : "al menos ") + haceTxt(q.desde, T))))),
+                            waOk && convieneAvisar(qs, T) && React.createElement("button", { className: "pc-st-aum", onClick: () => abrirAum(f), style: { marginTop: 10, width: "100%", padding: "10px", borderRadius: 10, border: `1px solid ${C.grn}88`, background: "transparent", color: C.grn, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" } }, "📈 Avisarle un aumento")));
+                    })),
+                aumMsg && React.createElement(PreviaWa, { key: aumMsg.msg.id, msg: aumMsg.msg, phone: aumMsg.phone, onClose: () => setAumMsg(null) })));
+        })(),
         secV === "clientes" && cliVista === "perros" && (() => {
             const dogEnr = dogStats.map(ds => {
                 // Antigüedad del perro: prioridad inicioManual (fecha real declarada) >
@@ -24870,7 +25030,8 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
             const metricasMes = metricasPaseosPorMes(paseos, mDogs, T, ajPeriodo);
             const clientesPorMes = {};
             Object.keys(metricasMes).forEach(ym => { clientesPorMes[ym] = metricasMes[ym].clientes; });
-            const pp = promediosPlata(hist);
+            const alDia = promedioAlDia(dPlata, hist, T);
+            const pp = promediosPlata(hist, alDia);
             const Tym = T.slice(0, 7);
             const mesesCerrados = Object.keys(metricasMes).filter(ym => ym < Tym && metricasMes[ym].completados > 0);
             // Promedios POR UNIDAD sobre meses cerrados (ticket, cantidades). La plata
@@ -24944,7 +25105,8 @@ function Stats({ svc, cfg, setCfg, onGoFicha, waTpl, paseos, clients, selWk, onW
                         React.createElement("span", { style: { fontSize: 13, color: C.grn } }, "Este mes ya cobraste"),
                         React.createElement("span", { style: { textAlign: "right" } },
                             React.createElement("span", { id: "pc-st-este-mes", style: { display: "block", fontSize: 15, fontWeight: 800, color: C.txt } }, $(Math.round(pp.actual.total))),
-                            pp.vsProm !== null && React.createElement("span", { style: { display: "block", fontSize: 12, fontWeight: 700, color: pp.vsProm >= 0 ? C.grn : "#fca5a5" } }, (pp.vsProm >= 0 ? "▲ " : "▼ ") + Math.abs(pp.vsProm) + "% vs el promedio"))),
+                            pp.vsProm !== null && React.createElement("span", { style: { display: "block", fontSize: 12, fontWeight: 700, color: pp.vsProm >= 0 ? C.grn : "#fca5a5" } }, (pp.vsProm >= 0 ? "▲ " : "▼ ") + Math.abs(pp.vsProm) + "%"))),
+                    alDia && alDia.prom > 0 && React.createElement("div", { id: "pc-st-aldia", style: { fontSize: 12, color: C.grn, opacity: .8, marginTop: 2 } }, "Al día " + alDia.dia + " solés llevar " + $(alDia.prom)),
                     mixTot > 0 && (React.createElement("div", { style: { marginTop: 12 } },
                         React.createElement("div", { style: { fontSize: 12, color: C.grn, opacity: .85, marginBottom: 6 } }, "Un mes normal se reparte así:"),
                         React.createElement("div", { style: { display: "flex", height: 12, borderRadius: 6, overflow: "hidden", background: "rgba(0,0,0,.3)", marginBottom: 8 } }, ORIGEN_PLATA.map(([k, , , col]) => (pp.prom[k] > 0 ? React.createElement("div", { key: k, style: { width: (pp.prom[k] / mixTot * 100) + "%", background: col } }) : null))),
